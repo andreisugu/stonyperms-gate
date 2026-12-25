@@ -5,7 +5,7 @@
   StonyPerms Gate
 </h1>
 
-**Contextual permissions engine, multi-backend storage (`JSON`, `SQLite`, `MariaDB/MySQL`, `PostgreSQL`), StonyPermsWeb suite, and scoped HTTP + SSE platform for Minekube Gate.**
+**Contextual permissions engine, multi-backend storage (`JSON`, `SQLite`, `MariaDB/MySQL`, `PostgreSQL`), StonyPermsWeb suite, and scoped HTTP + SSE platform for Minekube Gate — syncing live with Paper / Folia, Fabric / Quilt, NeoForge, Velocity, and PumpkinMC backends.**
 
 <p>
   <a href="https://github.com/andreisugu/stonyperms-gate/actions/workflows/ci.yml"><img src="https://github.com/andreisugu/stonyperms-gate/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
@@ -41,7 +41,8 @@
 - **Primary Group Calculation & Tracks:** Supports `stored`, `parents-by-weight`, and `all-parents-by-weight` primary group resolution alongside ordered promotion tracks (`promote`, `demote`, `settrack`, `cleartrack`), cascading group rename (`/sp group <group> rename <new>`), and atomic track rename (`/sp track <track> rename <new>`).
 - **Dynamic Contexts, Temp Modifiers & Affix Stacking:** Per-server contexts (`server=lobby`) and expiring nodes/parents/meta/prefixes/suffixes with `accumulate`, `replace`, and `deny` collision modifiers, plus optional priority-ordered prefix/suffix stacking with custom spacers and deduplication.
 - **Multi-Backend Storage (`json`, `sqlite`, `mariadb`/`mysql`, `postgresql`):** Crash-safe atomic flat-file JSON by default or pure-Go (`CGO_ENABLED=0`) SQL databases implementing the canonical schema v1 defined in [`spec/SPEC.md`](spec/SPEC.md) — interoperable with [`stonyperms-java`](https://github.com/andreisugu/stonyperms-java) standalone mode.
-- **v0.2 Scoped HTTP API & Live SSE Stream:** Opt-in cross-server synchronization (`GET /v1/events` SSE invalidation, `ETag` snapshots, batch queries, idempotent audited writes, and multi-token rotation) for Paper, Fabric, web stores, and stats pipelines.
+- **v0.2 Scoped HTTP API & Live SSE Stream:** Opt-in cross-server synchronization (`GET /v1/events` SSE invalidation, `ETag` snapshots, batch queries, idempotent audited writes, and multi-token rotation) for Paper / Folia, Fabric / Quilt, web stores, and stats pipelines.
+- **Full Backend Family Support:** Backends connect via [`stonyperms-java`](https://github.com/andreisugu/stonyperms-java) — Paper / Folia (same jar with `folia-supported: true` and region-safe `EntityScheduler` / `GlobalRegionScheduler` / `AsyncScheduler` execution), Fabric / Quilt (Quilt Loader with Quilted Fabric API / QFAPI + `fabric-permissions-api`), NeoForge (`PermissionAPI`), and Velocity — plus [`stonyperms-pumpkin`](https://github.com/andreisugu/stonyperms-pumpkin) for PumpkinMC.
 - **Built-In StonyPermsWeb Suite ([`stonyperms.192015145.xyz`](https://stonyperms.192015145.xyz/)):** Embedded (`//go:embed`) & GitHub-Pages-hosted Web Permissions Editor (`/sp editor`), Verbose Viewer (`/sp verbose record` + `paste`), Permission Tree Viewer (`/sp tree`), built-in Wiki, and `Ctrl+K` quick search with one-click **Live Save** and portable `sp1_` `/sp applyedits` codes.
 - **Cross-Language Conformance Spec (`spec/`):** Shared evaluation fixtures, mutation vectors, SQL schema v1, and SHA-256 manifest verified in CI alongside [`stonyperms-java`](https://github.com/andreisugu/stonyperms-java) and [`stonyperms-pumpkin`](https://github.com/andreisugu/stonyperms-pumpkin).
 
@@ -110,7 +111,7 @@ Database passwords are resolved in priority order without committing secrets to 
 | :--- | :--- | :--- |
 | **Web Permissions Editor** | `/sp editor [filter]`<br>`/sp user <user> editor`<br>`/sp group <group> editor`<br>`/sp track <track> editor` | Edit groups, tracks, users, weights, prefixes/suffixes, meta keys, expiry & contexts with autocomplete and **Live Save** (`POST /v1/editor/sessions/{token}/save`) or portable `/sp applyedits <code>`. |
 | **Verbose Viewer** | `/sp verbose record [filter]`<br>`/sp verbose paste` | Silently capture evaluated checks in Gate (`2000` bounded ring) and inspect `true` / `false` / `undefined` results & resolution sources in the browser. |
-| **Permission Tree** | `/sp tree [root]` | Browse registered Gate + stored + Paper/Fabric plugin permissions as an expandable tree. |
+| **Permission Tree** | `/sp tree [root]` | Browse registered Gate + stored + Paper / Folia, Fabric / Quilt, and NeoForge plugin permissions as an expandable tree. |
 | **Built-In Wiki & Demo** | [Live StonyPermsWeb](https://stonyperms.192015145.xyz/) | Hosted on GitHub Pages with interactive **View Demo**, full command wiki, and `Ctrl+K` global search; embedded directly on Gate's HTTP server when `api_enabled = true`. |
 
 Set `api_editor_public_url` in `config/stonyperms.toml` if Gate sits behind an HTTPS reverse proxy; when `api_enabled = false`, `/sp editor` automatically encodes a compressed `sp1_` snapshot URL pointing at [StonyPermsWeb](https://stonyperms.192015145.xyz/editor) so edits can be applied in chat via `/sp applyedits <code>`.
@@ -353,7 +354,7 @@ never compared with it.
 | Project | Role | Stack |
 | :--- | :--- | :--- |
 | **[`stonyperms-gate`](https://github.com/andreisugu/stonyperms-gate)** *(this repo)* | Context-aware permissions, SQL/JSON storage, Web UI & v0.2 HTTP + SSE API | `Go 1.26` |
-| [`stonyperms-java`](https://github.com/andreisugu/stonyperms-java) | Paper & Fabric standalone/bridge permissions, SQL/JSON, `/stonyperms` & `/sp`, Vault & PAPI | `Java 25` |
+| [`stonyperms-java`](https://github.com/andreisugu/stonyperms-java) | Paper / Folia & Fabric / Quilt & NeoForge standalone/bridge permissions, Velocity hub, SQL/JSON, `/stonyperms` & `/sp`, Vault & PAPI | `Java 25` |
 | [`stonyperms-pumpkin`](https://github.com/andreisugu/stonyperms-pumpkin) | PumpkinMC WASM bridge/standalone permissions, JSON/SQL, `/spb` | `Rust` |
 | [`gate-bettertab`](https://github.com/andreisugu/gate-bettertab) | Animated RGB / MiniMessage TAB lists, 1.21.2+ sorting, `/nick` & StonyPerms roles | `Go 1.26` |
 | [`gate-discord4gate`](https://github.com/andreisugu/gate-discord4gate) | Bidirectional Discord <> Minecraft chat, slash commands & webhook avatars | `Go 1.26` |

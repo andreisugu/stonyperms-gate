@@ -9,7 +9,7 @@
 
 **StonyPerms Gate** is a context-aware permissions engine, multi-backend storage manager, embedded **StonyPermsWeb** UI host, and scoped HTTP + live SSE permissions hub for **Minekube Gate** (`v0.84.17`, Go `1.26.9`).
 
-Keep your proxy as the single source of truth across your entire Minecraft network — Paper, Fabric, Velocity, and PumpkinMC backends sync live over HTTP + Server-Sent Events with identical evaluation semantics verified against a shared cross-language conformance spec.
+Keep your proxy as the single source of truth across your entire Minecraft network — Paper / Folia, Fabric / Quilt, Velocity, and PumpkinMC backends sync live over HTTP + Server-Sent Events with identical evaluation semantics verified against a shared cross-language conformance spec.
 
 ---
 
@@ -102,8 +102,8 @@ api_sse_enabled = true
 | :--- | :--- | :--- |
 | **StonyPerms Gate** *(this listing)* | Minekube Gate (`v0.84.17`) | [Releases](https://github.com/andreisugu/stonyperms-gate/releases/latest) · [Go Docs](https://pkg.go.dev/github.com/andreisugu/stonyperms-gate) |
 | **StonyPerms Velocity** | Velocity Proxy Hub & Bridge | [Releases](https://github.com/andreisugu/stonyperms-java/releases/latest) |
-| **StonyPerms Paper** | Paper Server (Vault + PlaceholderAPI) | [Releases](https://github.com/andreisugu/stonyperms-java/releases/latest) |
-| **StonyPerms Fabric** | Fabric Server (`fabric-permissions-api`) | [Releases](https://github.com/andreisugu/stonyperms-java/releases/latest) |
+| **StonyPerms Paper** | Paper / Folia Server (Vault + PlaceholderAPI) | [Releases](https://github.com/andreisugu/stonyperms-java/releases/latest) |
+| **StonyPerms Fabric** | Fabric / Quilt Server (`fabric-permissions-api` + QFAPI) | [Releases](https://github.com/andreisugu/stonyperms-java/releases/latest) |
 | **StonyPerms NeoForge** | NeoForge Server (`PermissionAPI`) | [Releases](https://github.com/andreisugu/stonyperms-java/releases/latest) |
 | **StonyPerms Pumpkin** | PumpkinMC WebAssembly Plugin | [Releases](https://github.com/andreisugu/stonyperms-pumpkin/releases/latest) |
 

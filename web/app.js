@@ -704,9 +704,9 @@
       <div class="home-wrap">
         <section class="hero">
           <div class="hero-copy">
-            <div class="hero-kicker">Minekube Gate · Velocity · Paper · Fabric · NeoForge · PumpkinMC</div>
+            <div class="hero-kicker">Minekube Gate · Velocity · Paper / Folia · Fabric / Quilt · NeoForge · PumpkinMC</div>
             <h1>StonyPerms &amp; StonyPermsWeb</h1>
-            <p>Authoritative permissions engine for Gate proxies and backend Minecraft servers via <strong>StonyPerms Java</strong> and <strong>StonyPerms Pumpkin</strong>. Manage groups, inheritance trees, promotion tracks, contextual nodes, and verbose traces right from your browser.</p>
+            <p>Authoritative permissions engine for Gate proxies and backend Minecraft servers via <strong>StonyPerms Java</strong> (Paper / Folia, Fabric / Quilt, NeoForge, Velocity) and <strong>StonyPerms Pumpkin</strong>. Manage groups, inheritance trees, promotion tracks, contextual nodes, and verbose traces right from your browser.</p>
             <div class="hero-actions">
               <button type="button" class="btn btn-primary" id="home-open-demo">View Interactive Demo</button>
               <a href="#/editor" class="btn btn-secondary" data-route="/editor">Web Editor</a>
@@ -731,12 +731,12 @@
           </div>
           <div class="feature-card">
             <h3>Permission Tree Inspector</h3>
-            <p>Explore Gate, Velocity, plugin, Paper/Bukkit, Fabric, and NeoForge permission hierarchies in an expandable interactive tree.</p>
+            <p>Explore Gate, Velocity, plugin, Paper / Folia (Bukkit), Fabric / Quilt, NeoForge, and PumpkinMC permission hierarchies in an expandable interactive tree.</p>
             <code>/sp tree [prefix]</code>
           </div>
           <div class="feature-card">
             <h3>StonyPerms Java R/W</h3>
-            <p>Sync resolved snapshots, SSE live updates, Vault prefix/suffix chat metadata, and <code>/stonyperms editor</code> across Velocity, Paper, Fabric &amp; NeoForge.</p>
+            <p>Sync resolved snapshots, SSE live updates, Vault prefix/suffix chat metadata, and <code>/stonyperms editor</code> across Velocity, Paper / Folia (region-safe <code>EntityScheduler</code> / <code>GlobalRegionScheduler</code> / <code>AsyncScheduler</code>), Fabric / Quilt (QFAPI-compatible) &amp; NeoForge.</p>
             <code>/stonyperms user &lt;player&gt; editor</code>
           </div>
           <div class="feature-card">
@@ -1571,8 +1571,8 @@
     {
       name: 'StonyPerms Java',
       gem: './assets/gem-java.svg',
-      platform: 'Velocity 4.4, Paper, Fabric &amp; NeoForge (MC 26.4.1)',
-      what: 'Full Velocity proxy hub (HTTP/SSE + embedded Web UI) and Paper/Fabric/NeoForge bridge or standalone adapters with <code>/stonyperms</code>, Vault and PlaceholderAPI.',
+      platform: 'Velocity 4.4, Paper / Folia, Fabric / Quilt &amp; NeoForge (MC 26.4.1)',
+      what: 'Full Velocity proxy hub (HTTP/SSE + embedded Web UI) plus Paper/Folia (Vault + PlaceholderAPI, <code>folia-supported: true</code> with region-safe <code>EntityScheduler</code>/<code>GlobalRegionScheduler</code>/<code>AsyncScheduler</code> execution), Fabric/Quilt (Quilted Fabric API + <code>fabric-permissions-api</code>), and NeoForge bridge or standalone adapters with <code>/stonyperms</code> and <code>/sp</code>.',
       asset: '<code>stonyperms-java-{velocity,paper,fabric,neoforge,core}.jar</code>',
       release: 'https://github.com/andreisugu/stonyperms-java/releases/latest',
       extra: ['Nightly', 'https://github.com/andreisugu/stonyperms-java/releases/tag/nightly']

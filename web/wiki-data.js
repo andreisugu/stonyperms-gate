@@ -5,7 +5,7 @@ window.STONYPERMS_WIKI = [
     title: "Home",
     html: `
       <h1>StonyPerms Documentation</h1>
-      <p><strong>StonyPerms</strong> is a lightweight, high-performance permissions engine built natively for <strong>Minekube Gate</strong> and <strong>Velocity</strong>, paired with <strong>StonyPerms Java</strong> for Paper, Fabric, and NeoForge backend servers and <strong>StonyPermsWeb</strong> for visual permission management.</p>
+      <p><strong>StonyPerms</strong> is a lightweight, high-performance permissions engine built natively for <strong>Minekube Gate</strong> and <strong>Velocity</strong>, paired with <strong>StonyPerms Java</strong> for <strong>Paper / Folia</strong>, <strong>Fabric / Quilt</strong>, and <strong>NeoForge</strong> backend servers and <strong>StonyPermsWeb</strong> for visual permission management.</p>
       <h2>Highlights</h2>
       <ul>
         <li>Weighted group inheritance trees with cycle detection</li>
@@ -26,21 +26,53 @@ window.STONYPERMS_WIKI = [
     title: "Installation",
     html: `
       <h1>Installation</h1>
-      <p>Run <code>stonyperms-gate</code> inside your custom Minekube Gate proxy binary (or <code>stonyperms-java-velocity</code> on a Velocity proxy with <code>[http_api].enabled = true</code>), then optionally install <code>stonyperms-java</code> on Paper, Fabric, or NeoForge backends and <code>stonyperms-pumpkin</code> on PumpkinMC servers.</p>
+      <p>Run <code>stonyperms-gate</code> inside your custom Minekube Gate proxy binary (or <code>stonyperms-java-velocity</code> on a Velocity proxy with <code>[http_api].enabled = true</code>), then optionally install <code>stonyperms-java</code> on <strong>Paper / Folia</strong>, <strong>Fabric / Quilt</strong>, or <strong>NeoForge</strong> backends and <code>stonyperms-pumpkin</code> on PumpkinMC servers.</p>
       <h2>1. Minekube Gate</h2>
       <pre><code>go get github.com/andreisugu/stonyperms-gate@latest</code></pre>
       <p>Register <code>stonyperms.Plugin</code> in your Gate proxy <code>Plugins</code> slice and start Gate once to generate <code>config/stonyperms.toml</code>.</p>
-      <h2>2. Velocity, Paper, Fabric &amp; NeoForge (StonyPerms Java)</h2>
-      <p>Drop the Velocity shaded JAR into Velocity's <code>plugins/</code> (runs standalone with optional embedded HTTP/SSE API + Web UI), the Paper/Folia shaded JAR into <code>plugins/</code>, or the Fabric / NeoForge mod JAR into <code>mods/</code> (for NeoForge set <code>permissionHandler = "stonyperms:handler"</code> in <code>config/neoforge-synced.toml</code>), then point backend configs at your Gate or Velocity HTTP endpoint (e.g. <code>http://127.0.0.1:8737</code>) with matching read/write bearer tokens.</p>
+      <h2>2. Velocity, Paper / Folia, Fabric / Quilt &amp; NeoForge (StonyPerms Java)</h2>
+      <p>Drop the Velocity shaded JAR into Velocity's <code>plugins/</code> (runs standalone with optional embedded HTTP/SSE API + Web UI), the <strong>Paper / Folia</strong> shaded JAR into <code>plugins/</code> (the same jar declares <code>folia-supported: true</code> and routes Folia work through <code>EntityScheduler</code>, <code>GlobalRegionScheduler</code>, and <code>AsyncScheduler</code>), or the <strong>Fabric / Quilt</strong> mod JAR into <code>mods/</code> (on Quilt Loader install <strong>Quilted Fabric API / QFAPI</strong> instead of Fabric API alongside <code>fabric-permissions-api</code>). For NeoForge set <code>permissionHandler = "stonyperms:handler"</code> in <code>config/neoforge-synced.toml</code>. Then point backend configs at your Gate or Velocity HTTP endpoint (e.g. <code>http://127.0.0.1:8737</code>) with matching read/write bearer tokens. See <a href="#/wiki/platform-support">Paper / Folia &amp; Fabric / Quilt</a> for loader-specific steps.</p>
       <h2>3. PumpkinMC Backends (StonyPerms Pumpkin)</h2>
       <p>Drop the <code>.wasm</code> component into Pumpkin's <code>plugins/</code> folder and pre-approve <code>http.outbound</code>, <code>fs.read.data</code>, and <code>fs.write.data</code>. Bridge mode caches Gate snapshots; standalone mode reads the canonical JSON store. See the <a href="#/wiki/stonyperms-pumpkin">StonyPerms Pumpkin</a> page for configuration and commands.</p>
       <h2>Downloads</h2>
       <ul>
         <li><a href="https://github.com/andreisugu/stonyperms-gate/releases/latest" target="_blank" rel="noopener noreferrer">StonyPerms Gate release</a> (compiled into your Gate binary)</li>
-        <li><a href="https://github.com/andreisugu/stonyperms-java/releases/latest" target="_blank" rel="noopener noreferrer">StonyPerms Java release</a> (Velocity, Paper, Fabric, NeoForge, core jars)</li>
+        <li><a href="https://github.com/andreisugu/stonyperms-java/releases/latest" target="_blank" rel="noopener noreferrer">StonyPerms Java release</a> (Velocity, Paper / Folia, Fabric / Quilt, NeoForge, core jars)</li>
         <li><a href="https://github.com/andreisugu/stonyperms-pumpkin/releases/latest" target="_blank" rel="noopener noreferrer">StonyPerms Pumpkin release</a> (<code>.wasm</code> component)</li>
         <li><a href="https://github.com/andreisugu/gate-plugin-builder" target="_blank" rel="noopener noreferrer">gate-plugin-builder</a> (bundles the Gate module and plugins)</li>
       </ul>
+    `
+  },
+  {
+    category: "GUIDES",
+    slug: "platform-support",
+    title: "Paper / Folia & Fabric / Quilt",
+    html: `
+      <h1>Paper / Folia &amp; Fabric / Quilt Install &amp; Thread-Safety Notes</h1>
+      <p><strong>StonyPerms Java</strong> ships one Paper artifact and one Fabric artifact. The Paper jar also runs natively on <strong>Folia</strong>, and the Fabric jar also runs on <strong>Quilt Loader</strong> with <strong>Quilted Fabric API (QFAPI)</strong>.</p>
+      <h2>Paper &amp; Folia (regionized multithreading)</h2>
+      <ol>
+        <li>Place <code>stonyperms-java-paper-&lt;version&gt;.jar</code> into <code>plugins/</code> on either Paper or Folia. No separate Folia build is required.</li>
+        <li>The plugin declares <code>folia-supported: true</code>, so Folia loads it directly and routes region-sensitive work through Folia's schedulers instead of the legacy global tick loop.</li>
+        <li>Start once to generate <code>plugins/StonyPerms/config.yml</code>, then configure <code>mode: "bridge"</code> (default) or <code>mode: "standalone"</code>.</li>
+      </ol>
+      <h3>Folia region-thread safety</h3>
+      <ul>
+        <li><strong><code>EntityScheduler</code></strong> runs per-entity/player work on the owning region thread — permission attachment materialization, targeted player refreshes after SSE updates, and chat/tablist updates.</li>
+        <li><strong><code>GlobalRegionScheduler</code></strong> runs global/world-level ticks and scheduled refreshes that are not tied to a single entity region.</li>
+        <li><strong><code>AsyncScheduler</code></strong> runs non-region I/O such as bridge HTTP fetches, SSE reconnect work, and SQL queries, handing results back to the appropriate region scheduler before touching Bukkit state.</li>
+        <li>On regular Paper the same code falls back to the standard Bukkit scheduler. On Folia, StonyPerms avoids cross-region data access; third-party plugins that call StonyPerms from their own threads remain responsible for using Folia's region-safe APIs.</li>
+        <li>Folia's <code>26.4.1</code> line currently tracks the same Paper prerelease API line as Paper; pin a Folia build close to the Paper API pin and re-test after server upgrades. See <a href="https://github.com/andreisugu/stonyperms-java/blob/main/docs/limitations.md" target="_blank" rel="noopener noreferrer">docs/limitations.md</a>.</li>
+      </ul>
+      <p><strong>Recommended Paper / Folia platform tags:</strong> <code>Paper</code>, <code>Folia</code>, <code>Bukkit</code>, <code>Vault</code>, <code>PlaceholderAPI</code>.</p>
+      <h2>Fabric &amp; Quilt (Quilt Loader + QFAPI)</h2>
+      <ol>
+        <li>On Fabric, place <code>stonyperms-java-fabric-&lt;version&gt;.jar</code>, <strong>Fabric API</strong>, and <code>fabric-permissions-api</code> into <code>mods/</code>.</li>
+        <li>On <strong>Quilt Loader</strong>, place the same <code>stonyperms-java-fabric-&lt;version&gt;.jar</code> into <code>mods/</code> with <strong>Quilted Fabric API (QFAPI)</strong> matching your Minecraft version and <code>fabric-permissions-api</code>. Do not install both Fabric API and QFAPI together.</li>
+        <li>The Fabric mod's metadata and entrypoints load through Quilt's Fabric compatibility layer; there is no separate Quilt artifact. Use a Quilt Loader build whose Fabric compatibility satisfies the mod's declared <code>fabricloader</code> dependency, keep QFAPI and <code>fabric-permissions-api</code> pinned for Minecraft 26.4.1, and run Java 25+.</li>
+        <li>Start once to generate <code>config/stonyperms.json</code>, then configure <code>mode: "bridge"</code> or <code>mode: "standalone"</code>.</li>
+      </ol>
+      <p><strong>Recommended Fabric / Quilt platform tags:</strong> <code>Fabric</code>, <code>Quilt</code>, <code>Server</code>, <code>fabric-permissions-api</code>.</p>
     `
   },
   {
@@ -263,7 +295,7 @@ window.STONYPERMS_WIKI = [
     title: "Permission Tree",
     html: `
       <h1>Permission Tree Viewer</h1>
-      <p>Build an interactive hierarchy of all known Gate proxy permissions, stored nodes, and backend Paper/Bukkit/Fabric/NeoForge registered nodes:</p>
+      <p>Build an interactive hierarchy of all known Gate proxy permissions, stored nodes, and backend Paper / Folia / Bukkit / Fabric / Quilt / NeoForge registered nodes:</p>
       <pre><code>/sp tree [prefix]
 /stonyperms tree [prefix]</code></pre>
     `
@@ -286,9 +318,9 @@ window.STONYPERMS_WIKI = [
     slug: "stonyperms-java",
     title: "StonyPerms Java",
     html: `
-      <h1>StonyPerms Java (Velocity, Paper, Fabric &amp; NeoForge)</h1>
+      <h1>StonyPerms Java (Velocity, Paper / Folia, Fabric / Quilt &amp; NeoForge)</h1>
       <p><img src="./assets/gem-java.svg" alt="StonyPerms Java gem" width="96" height="96" loading="lazy" decoding="async"></p>
-      <p>Provides a full Gate-equivalent <strong>Velocity</strong> proxy hub (standalone storage + Gate-compatible HTTP/SSE API + embedded StonyPermsWeb UI) alongside <strong>Paper/Folia</strong>, <strong>Fabric</strong>, and <strong>NeoForge</strong> adapters with native permission lookups, Vault prefixes/suffixes, PlaceholderAPI placeholders (<code>%stonyperms_*%</code>), and full <code>/stonyperms</code> / <code>/sp</code> commands.</p>
+      <p>Provides a full Gate-equivalent <strong>Velocity</strong> proxy hub (standalone storage + Gate-compatible HTTP/SSE API + embedded StonyPermsWeb UI) alongside <strong>Paper / Folia</strong> (<code>folia-supported: true</code> with region-safe <code>EntityScheduler</code>, <code>GlobalRegionScheduler</code>, and <code>AsyncScheduler</code> execution), <strong>Fabric / Quilt</strong> (Quilt Loader with Quilted Fabric API / QFAPI and <code>fabric-permissions-api</code>), and <strong>NeoForge</strong> adapters with native permission lookups, Vault prefixes/suffixes, PlaceholderAPI placeholders (<code>%stonyperms_*%</code>), and full <code>/stonyperms</code> / <code>/sp</code> commands.</p>
     `
   },
   {

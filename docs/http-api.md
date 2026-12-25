@@ -1,10 +1,10 @@
 # StonyPerms HTTP API (v0.2 / Schema v1)
 
-The optional HTTP API exposes StonyPerms' **evaluated** permission snapshots, live change events, and opt-in cross-server read/write management so Paper plugins, Fabric mods, web services, and store delivery agents can integrate with StonyPerms on Gate as the single source of truth.
+The optional HTTP API exposes StonyPerms' **evaluated** permission snapshots, live change events, and opt-in cross-server read/write management so Paper / Folia plugins, Fabric / Quilt mods, web services, and store delivery agents can integrate with StonyPerms on Gate as the single source of truth.
 
 First-party consumers:
 
-- [`andreisugu/stonyperms-java`](https://github.com/andreisugu/stonyperms-java) (Paper & Fabric adapters + `/stonyperms` + `StonyPermsAPI` + Vault / PlaceholderAPI)
+- [`andreisugu/stonyperms-java`](https://github.com/andreisugu/stonyperms-java) (Paper / Folia & Fabric / Quilt adapters + `/stonyperms` + `StonyPermsAPI` + Vault / PlaceholderAPI)
 - Chaonius web profile/stats & PayNow store fulfillment
 
 ## Design principles
@@ -107,7 +107,7 @@ Zero-downtime rotation flow:
 3. Roll out the new token to consumers and restart them.
 4. Remove the old token line from the Gate token file and reload/restart Gate.
 
-> **Important `stonyperms-java` compatibility note:** While `stonyperms-gate` supports up to 4 newline-separated tokens in its token files, `stonyperms-java` (Paper and Fabric) currently reads each backend token file as a **single-line trimmed string**. Never copy a multi-line proxy rotation file directly onto a Paper or Fabric backend; give each bridge backend its own **single-token `0600` file** (for example, rotating a backend onto a second active line staged on the proxy, then pruning the old line on the proxy).
+> **Important `stonyperms-java` compatibility note:** While `stonyperms-gate` supports up to 4 newline-separated tokens in its token files, `stonyperms-java` (Paper, Folia, Fabric, and Quilt) currently reads each backend token file as a **single-line trimmed string**. Never copy a multi-line proxy rotation file directly onto a Paper, Folia, Fabric, or Quilt backend; give each bridge backend its own **single-token `0600` file** (for example, rotating a backend onto a second active line staged on the proxy, then pruning the old line on the proxy).
 
 ---
 
