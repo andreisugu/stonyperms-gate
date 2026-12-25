@@ -23,6 +23,7 @@ jobs:
         with:
           go-version-file: go.mod
       - run: (cd spec && sha256sum -c SHA256SUMS)
+      - run: ./scripts/generate-storefronts.sh --check
       - run: go vet ./...
       - run: go test -race -count=1 ./...
 

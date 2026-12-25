@@ -140,7 +140,7 @@ api_write_enabled = false
 # api_write_token_file = "config/stonyperms-api-write.token"
 ```
 
-Read the complete contract, endpoints, security rules, and token generation steps in [`docs/http-api.md`](docs/http-api.md).
+Read the complete contract, endpoints, security rules, and token generation steps in [`docs/http-api.md`](docs/http-api.md). Auto-updated storefront descriptions and PNG assets live in [`docs/storefront/`](docs/storefront/README.md).
 
 ---
 
