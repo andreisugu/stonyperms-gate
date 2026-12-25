@@ -58,7 +58,7 @@ github.com/andreisugu/stonyperms-gate
 
 ### In Go Code
 ```bash
-go get github.com/andreisugu/stonyperms-gate@v0.4.0
+go get github.com/andreisugu/stonyperms-gate@v0.5.0
 ```
 
 ```go
