@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: '11 13 * * *'
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Dry run (log findings without opening issues)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -17,7 +22,16 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Run upstream watcher unit tests
+        run: python3 -m unittest discover -s scripts -p 'test_check_upstream.py' -v
+
       - name: Check upstream Minekube Gate releases
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python3 scripts/check-upstream.py
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [[ "${DRY_RUN}" == "true" ]]; then
+            python3 scripts/check-upstream.py --dry-run
+          else
+            python3 scripts/check-upstream.py
+          fi

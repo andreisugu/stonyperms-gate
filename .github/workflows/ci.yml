@@ -24,6 +24,7 @@ jobs:
           go-version-file: go.mod
       - run: (cd spec && sha256sum -c SHA256SUMS)
       - run: ./scripts/generate-storefronts.sh --check
+      - run: python3 -m unittest discover -s scripts -p 'test_check_upstream.py' -v
       - run: go vet ./...
       - run: go test -race -count=1 ./...
 
