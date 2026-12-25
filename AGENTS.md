@@ -8,6 +8,24 @@ next to this checkout:
 - `../stonyperms-java` — Java 25 multi-module repo (`core`, `paper`, `fabric`, `velocity`); `velocity` hosts a full Gate-compatible HTTP/SSE hub and bundles `web/`
 - `../stonyperms-pumpkin` — Rust WASM component (`stonyperms-core`, `stonyperms-pumpkin`) for PumpkinMC
 
+## Family Parity Invariant
+
+All three repositories form one product family and MUST maintain **feature, behavioral, and
+contract parity** — never add a capability, bug fix, or protocol change to one member and leave the
+others silently behind:
+
+- **Hub parity (`stonyperms-gate` ↔ `stonyperms-java` Velocity):** Both proxy hubs must implement
+  the same `/v1/*` routes, status codes, error codes, auth tiers, rate limiting, `Idempotency-Key`
+  semantics, `GET /v1/events` SSE frames, live-save web sessions, storage backends, and `/sp`
+  commands.
+- **Adapter & engine parity (`Gate`, `Velocity`, `Paper`, `Fabric`, `Pumpkin`):** All engines must
+  agree on permission evaluation, wildcards, `r=` regex, contexts, expiry, inheritance weights,
+  tracks, affixes/meta, and audit logging as specified in `spec/`. Platform-specific limitations
+  (e.g. Bukkit permission materialization, WASM host constraints) must be documented explicitly
+  rather than diverging silently.
+- **Governance parity:** Keep `AGENTS.md` and `scripts/check-family-parity.sh` aligned across all
+  three repositories whenever shared rules or surfaces change.
+
 ## Mandatory Cross-Repo Co-Change Matrix
 
 Whenever you change any shared surface here, update the sibling repositories in the same task
@@ -20,6 +38,7 @@ rather than leaving drift behind:
 | **`spec/`** (data model, evaluation rules, SQL schema, export format, conformance vectors) | Regenerate `spec/SHA256SUMS` here, mirror into `../stonyperms-pumpkin/spec/` via `../stonyperms-pumpkin/scripts/sync-spec.sh`, and mirror into `../stonyperms-java/core/src/test/resources/spec/` (with matching `SHA256SUMS`). Update all three engines and tests to pass. | `sha256sum -c SHA256SUMS` in all three repos + Go/Java/Rust conformance tests |
 | **Supported platform/MC versions or product lineup** | Keep `web/app.js`, `web/wiki-data.js`, `README.md`, and `../stonyperms-java` / `../stonyperms-pumpkin` docs and build pins consistent, then re-sync `web/` into Velocity. | `../stonyperms-java/scripts/sync-web-assets.sh --check-upstream` |
 | **Versioned release (`vX.Y.Z`)** | Tag all three repositories together (`stonyperms-gate`, `stonyperms-java`, `stonyperms-pumpkin`). Versions derive from git tags (`./scripts/git-version.sh`); never hardcode version numbers. | `./scripts/check-release-parity.sh --local vX.Y.Z` before pushing, `./scripts/check-release-parity.sh vX.Y.Z` after |
+| **`AGENTS.md` or `scripts/check-family-parity.sh`** | Update all three repositories together so every repo enforces the same parity contract. | `./scripts/check-family-parity.sh` |
 
 ## Hard Rules
 
@@ -36,6 +55,7 @@ rather than leaving drift behind:
 go build ./...
 go vet ./...
 go test -race -count=1 ./...
+./scripts/check-family-parity.sh
 ```
 
 If `web/` was touched, also run:
