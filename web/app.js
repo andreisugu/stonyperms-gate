@@ -704,7 +704,7 @@
       <div class="home-wrap">
         <section class="hero">
           <div class="hero-copy">
-            <div class="hero-kicker">Minekube Gate · Paper · Fabric · PumpkinMC</div>
+            <div class="hero-kicker">Minekube Gate · Velocity · Paper · Fabric · PumpkinMC</div>
             <h1>StonyPerms &amp; StonyPermsWeb</h1>
             <p>Authoritative permissions engine for Gate proxies and backend Minecraft servers via <strong>StonyPerms Java</strong> and <strong>StonyPerms Pumpkin</strong>. Manage groups, inheritance trees, promotion tracks, contextual nodes, and verbose traces right from your browser.</p>
             <div class="hero-actions">
@@ -731,12 +731,12 @@
           </div>
           <div class="feature-card">
             <h3>Permission Tree Inspector</h3>
-            <p>Explore Gate, plugin, Paper/Bukkit, and Fabric permission hierarchies in an expandable interactive tree.</p>
+            <p>Explore Gate, Velocity, plugin, Paper/Bukkit, and Fabric permission hierarchies in an expandable interactive tree.</p>
             <code>/sp tree [prefix]</code>
           </div>
           <div class="feature-card">
             <h3>StonyPerms Java R/W</h3>
-            <p>Sync resolved snapshots, SSE live updates, Vault prefix/suffix chat metadata, and <code>/stonyperms editor</code> across Paper &amp; Fabric.</p>
+            <p>Sync resolved snapshots, SSE live updates, Vault prefix/suffix chat metadata, and <code>/stonyperms editor</code> across Velocity, Paper &amp; Fabric.</p>
             <code>/stonyperms user &lt;player&gt; editor</code>
           </div>
           <div class="feature-card">
@@ -1571,9 +1571,9 @@
     {
       name: 'StonyPerms Java',
       gem: './assets/gem-java.svg',
-      platform: 'Paper &amp; Fabric, Minecraft 26.4',
-      what: 'Bridge or standalone adapter with <code>/stonyperms</code> commands, Vault and PlaceholderAPI.',
-      asset: '<code>stonyperms-java-{paper,fabric,core}.jar</code>',
+      platform: 'Velocity 4.4, Paper &amp; Fabric (MC 26.4.1)',
+      what: 'Full Velocity proxy hub (HTTP/SSE + embedded Web UI) and Paper/Fabric bridge or standalone adapters with <code>/stonyperms</code>, Vault and PlaceholderAPI.',
+      asset: '<code>stonyperms-java-{velocity,paper,fabric,core}.jar</code>',
       release: 'https://github.com/andreisugu/stonyperms-java/releases/latest',
       extra: ['Nightly', 'https://github.com/andreisugu/stonyperms-java/releases/tag/nightly']
     },

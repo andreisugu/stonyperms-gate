@@ -5,7 +5,7 @@ window.STONYPERMS_WIKI = [
     title: "Home",
     html: `
       <h1>StonyPerms Documentation</h1>
-      <p><strong>StonyPerms</strong> is a lightweight, high-performance permissions engine built natively for <strong>Minekube Gate</strong>, paired with <strong>StonyPerms Java</strong> for Paper and Fabric backend servers and <strong>StonyPermsWeb</strong> for visual permission management.</p>
+      <p><strong>StonyPerms</strong> is a lightweight, high-performance permissions engine built natively for <strong>Minekube Gate</strong> and <strong>Velocity</strong>, paired with <strong>StonyPerms Java</strong> for Paper and Fabric backend servers and <strong>StonyPermsWeb</strong> for visual permission management.</p>
       <h2>Highlights</h2>
       <ul>
         <li>Weighted group inheritance trees with cycle detection</li>
@@ -26,18 +26,18 @@ window.STONYPERMS_WIKI = [
     title: "Installation",
     html: `
       <h1>Installation</h1>
-      <p>Run <code>stonyperms-gate</code> inside your custom Minekube Gate proxy binary, then optionally install <code>stonyperms-java</code> on Paper or Fabric backends and <code>stonyperms-pumpkin</code> on PumpkinMC servers.</p>
+      <p>Run <code>stonyperms-gate</code> inside your custom Minekube Gate proxy binary (or <code>stonyperms-java-velocity</code> on a Velocity proxy with <code>[http_api].enabled = true</code>), then optionally install <code>stonyperms-java</code> on Paper or Fabric backends and <code>stonyperms-pumpkin</code> on PumpkinMC servers.</p>
       <h2>1. Minekube Gate</h2>
       <pre><code>go get github.com/andreisugu/stonyperms-gate@latest</code></pre>
       <p>Register <code>stonyperms.Plugin</code> in your Gate proxy <code>Plugins</code> slice and start Gate once to generate <code>config/stonyperms.toml</code>.</p>
-      <h2>2. Paper / Fabric Backends (StonyPerms Java)</h2>
-      <p>Drop the Paper/Folia shaded JAR into <code>plugins/</code> or the Fabric mod JAR into <code>mods/</code>, then point <code>config.yml</code> at your Gate HTTP endpoint (e.g. <code>http://127.0.0.1:8737</code>) with matching read/write bearer tokens.</p>
+      <h2>2. Velocity, Paper &amp; Fabric (StonyPerms Java)</h2>
+      <p>Drop the Velocity shaded JAR into Velocity's <code>plugins/</code> (runs standalone with optional embedded HTTP/SSE API + Web UI), the Paper/Folia shaded JAR into <code>plugins/</code>, or the Fabric mod JAR into <code>mods/</code>, then point backend configs at your Gate or Velocity HTTP endpoint (e.g. <code>http://127.0.0.1:8737</code>) with matching read/write bearer tokens.</p>
       <h2>3. PumpkinMC Backends (StonyPerms Pumpkin)</h2>
       <p>Drop the <code>.wasm</code> component into Pumpkin's <code>plugins/</code> folder and pre-approve <code>http.outbound</code>, <code>fs.read.data</code>, and <code>fs.write.data</code>. Bridge mode caches Gate snapshots; standalone mode reads the canonical JSON store. See the <a href="#/wiki/stonyperms-pumpkin">StonyPerms Pumpkin</a> page for configuration and commands.</p>
       <h2>Downloads</h2>
       <ul>
         <li><a href="https://github.com/andreisugu/stonyperms-gate/releases/latest" target="_blank" rel="noopener noreferrer">StonyPerms Gate release</a> (compiled into your Gate binary)</li>
-        <li><a href="https://github.com/andreisugu/stonyperms-java/releases/latest" target="_blank" rel="noopener noreferrer">StonyPerms Java release</a> (Paper, Fabric, core jars)</li>
+        <li><a href="https://github.com/andreisugu/stonyperms-java/releases/latest" target="_blank" rel="noopener noreferrer">StonyPerms Java release</a> (Velocity, Paper, Fabric, core jars)</li>
         <li><a href="https://github.com/andreisugu/stonyperms-pumpkin/releases/latest" target="_blank" rel="noopener noreferrer">StonyPerms Pumpkin release</a> (<code>.wasm</code> component)</li>
         <li><a href="https://github.com/andreisugu/gate-plugin-builder" target="_blank" rel="noopener noreferrer">gate-plugin-builder</a> (bundles the Gate module and plugins)</li>
       </ul>
@@ -286,9 +286,9 @@ window.STONYPERMS_WIKI = [
     slug: "stonyperms-java",
     title: "StonyPerms Java",
     html: `
-      <h1>StonyPerms Java (Paper &amp; Fabric)</h1>
+      <h1>StonyPerms Java (Velocity, Paper &amp; Fabric)</h1>
       <p><img src="./assets/gem-java.svg" alt="StonyPerms Java gem" width="96" height="96" loading="lazy" decoding="async"></p>
-      <p>Installs directly onto Paper/Folia and Fabric backends to hook native permission lookups, Vault prefixes/suffixes, PlaceholderAPI placeholders (<code>%stonyperms_*%</code>), and forward <code>/stonyperms</code> commands (including <code>search</code>, <code>bulkupdate</code>, <code>sync</code>, <code>editor</code>, <code>applyedits</code>, and <code>tree</code>) directly to Gate's authoritative HTTP API.</p>
+      <p>Provides a full Gate-equivalent <strong>Velocity</strong> proxy hub (standalone storage + Gate-compatible HTTP/SSE API + embedded StonyPermsWeb UI) alongside <strong>Paper/Folia</strong> and <strong>Fabric</strong> adapters with native permission lookups, Vault prefixes/suffixes, PlaceholderAPI placeholders (<code>%stonyperms_*%</code>), and full <code>/stonyperms</code> / <code>/sp</code> commands.</p>
     `
   },
   {
