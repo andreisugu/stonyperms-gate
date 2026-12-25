@@ -171,6 +171,7 @@ def evaluate_gate(pinned: str, releases: list[dict[str, Any]]) -> tuple[Finding 
         f"- **Pinned in `go.mod`:** `{pinned}`\n"
         f"- **Latest full release:** [{tag}]({latest['url']}) (published `{latest['published_at']}`)\n\n"
         f"### Update checklist\n"
+        f"> Follow [`docs/updater-playbook.md`](docs/updater-playbook.md) end-to-end (including verification tiers, parity, and living-playbook updates).\n\n"
         f"1. Run `go get go.minekube.com/gate@{tag} && go mod tidy`.\n"
         f"2. Run `go vet ./...` and `go test -race -count=1 ./...` (including `TestRealGateProxyPluginBootSmoke`).\n"
         f"3. Run `./scripts/generate-storefronts.sh` so Gate's storefront reflects the new pin.\n"

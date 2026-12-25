@@ -23,8 +23,18 @@ others silently behind:
   tracks, affixes/meta, and audit logging as specified in `spec/`. Platform-specific limitations
   (e.g. Bukkit permission materialization, WASM host constraints) must be documented explicitly
   rather than diverging silently.
-- **Governance parity:** Keep `AGENTS.md` and `scripts/check-family-parity.sh` aligned across all
+- **Governance parity:** Keep `AGENTS.md`, `docs/updater-playbook.md`, and `scripts/check-family-parity.sh` aligned across all
   three repositories whenever shared rules or surfaces change.
+
+## Autonomous Upstream Updates
+
+Whenever handling `upstream-release` GitHub issues or bumping Minecraft, proxy, server, loader, or
+dependency versions, **read and follow [`docs/updater-playbook.md`](docs/updater-playbook.md)
+end-to-end** before editing code. It defines the intake triage rules, canonical pin map,
+per-platform upgrade recipes, zero-human-testing verification pyramid (static, live headless
+server, protocol bot, 25-bot concurrency/chaos, third-party interop), issue closure rules, and the
+living pitfall registry (which you must update across all three repos whenever a new lesson is
+discovered).
 
 ## Mandatory Cross-Repo Co-Change Matrix
 
@@ -39,7 +49,7 @@ rather than leaving drift behind:
 | **Supported platform/MC versions or product lineup** | Keep `web/app.js`, `web/wiki-data.js`, `README.md`, `docs/storefront/` (`./scripts/generate-storefronts.sh`), and `../stonyperms-java` / `../stonyperms-pumpkin` docs, build pins, and storefront descriptions consistent, then re-sync `web/` into Velocity. | `./scripts/generate-storefronts.sh --check` and `../stonyperms-java/scripts/sync-web-assets.sh --check-upstream` |
 | **StoreFront descriptions (`docs/storefront/`)** | **Never hand-edit generated files in `docs/storefront/`.** Edit `scripts/generate-storefronts.sh` (or build pins in `go.mod`) and run `./scripts/generate-storefronts.sh`. Keep all 6 variants (`Gate`, `Velocity`, `Paper`, `Fabric`, `NeoForge`, `Pumpkin`) and their PNG icons/banners in sync. | `./scripts/generate-storefronts.sh --check` and `./scripts/check-family-parity.sh` |
 | **Versioned release (`vX.Y.Z`)** | Tag all three repositories together (`stonyperms-gate`, `stonyperms-java`, `stonyperms-pumpkin`). Versions derive from git tags (`./scripts/git-version.sh`); never hardcode version numbers. | `./scripts/check-release-parity.sh --local vX.Y.Z` before pushing, `./scripts/check-release-parity.sh vX.Y.Z` after |
-| **`AGENTS.md` or `scripts/check-family-parity.sh`** | Update all three repositories together so every repo enforces the same parity contract. | `./scripts/check-family-parity.sh` |
+| **`AGENTS.md`, `docs/updater-playbook.md`, or `scripts/check-family-parity.sh`** | Update all three repositories together (`docs/updater-playbook.md` and `scripts/check-family-parity.sh` must stay byte-for-byte identical). | `./scripts/check-family-parity.sh` |
 
 ## Hard Rules
 
