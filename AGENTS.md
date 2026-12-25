@@ -5,7 +5,7 @@
 next to this checkout:
 
 - `../stonyperms-gate` — Go 1.26 Gate proxy plugin, canonical `spec/`, canonical `web/` UI, HTTP/SSE API reference
-- `../stonyperms-java` — Java 25 multi-module repo (`core`, `paper`, `fabric`, `velocity`); `velocity` hosts a full Gate-compatible HTTP/SSE hub and bundles `web/`
+- `../stonyperms-java` — Java 25 multi-module repo (`core`, `paper`, `fabric`, `neoforge`, `velocity`); `velocity` hosts a full Gate-compatible HTTP/SSE hub and bundles `web/`
 - `../stonyperms-pumpkin` — Rust WASM component (`stonyperms-core`, `stonyperms-pumpkin`) for PumpkinMC
 
 ## Family Parity Invariant
@@ -18,7 +18,7 @@ others silently behind:
   the same `/v1/*` routes, status codes, error codes, auth tiers, rate limiting, `Idempotency-Key`
   semantics, `GET /v1/events` SSE frames, live-save web sessions, storage backends, and `/sp`
   commands.
-- **Adapter & engine parity (`Gate`, `Velocity`, `Paper`, `Fabric`, `Pumpkin`):** All engines must
+- **Adapter & engine parity (`Gate`, `Velocity`, `Paper`, `Fabric`, `NeoForge`, `Pumpkin`):** All engines must
   agree on permission evaluation, wildcards, `r=` regex, contexts, expiry, inheritance weights,
   tracks, affixes/meta, and audit logging as specified in `spec/`. Platform-specific limitations
   (e.g. Bukkit permission materialization, WASM host constraints) must be documented explicitly
@@ -37,7 +37,7 @@ rather than leaving drift behind:
 | **`api/`** (HTTP routes, JSON DTOs, headers, auth, SSE events, error codes, web sessions) | Mirror the server contract in `../stonyperms-java/core/src/main/java/dev/stonyperms/core/server/` (`StonyPermsHttpServer`, `WriteHandlers`, `SseHub`, `HttpCodec`) and update bridge clients in `../stonyperms-java/core/.../StonyPermsClient.java` / `StonyPermsEventStream.java` and `../stonyperms-pumpkin/crates/stonyperms-pumpkin/`. | `go test -race -count=1 ./...` here + `./gradlew :core:test :velocity:test` in `stonyperms-java` + `cargo test --workspace --locked` in `stonyperms-pumpkin` |
 | **`spec/`** (data model, evaluation rules, SQL schema, export format, conformance vectors) | Regenerate `spec/SHA256SUMS` here, mirror into `../stonyperms-pumpkin/spec/` via `../stonyperms-pumpkin/scripts/sync-spec.sh`, and mirror into `../stonyperms-java/core/src/test/resources/spec/` (with matching `SHA256SUMS`). Update all three engines and tests to pass. | `sha256sum -c SHA256SUMS` in all three repos + Go/Java/Rust conformance tests |
 | **Supported platform/MC versions or product lineup** | Keep `web/app.js`, `web/wiki-data.js`, `README.md`, `docs/storefront/` (`./scripts/generate-storefronts.sh`), and `../stonyperms-java` / `../stonyperms-pumpkin` docs, build pins, and storefront descriptions consistent, then re-sync `web/` into Velocity. | `./scripts/generate-storefronts.sh --check` and `../stonyperms-java/scripts/sync-web-assets.sh --check-upstream` |
-| **StoreFront descriptions (`docs/storefront/`)** | **Never hand-edit generated files in `docs/storefront/`.** Edit `scripts/generate-storefronts.sh` (or build pins in `go.mod`) and run `./scripts/generate-storefronts.sh`. Keep all 5 variants (`Gate`, `Velocity`, `Paper`, `Fabric`, `Pumpkin`) and their PNG icons/banners in sync. | `./scripts/generate-storefronts.sh --check` and `./scripts/check-family-parity.sh` |
+| **StoreFront descriptions (`docs/storefront/`)** | **Never hand-edit generated files in `docs/storefront/`.** Edit `scripts/generate-storefronts.sh` (or build pins in `go.mod`) and run `./scripts/generate-storefronts.sh`. Keep all 6 variants (`Gate`, `Velocity`, `Paper`, `Fabric`, `NeoForge`, `Pumpkin`) and their PNG icons/banners in sync. | `./scripts/generate-storefronts.sh --check` and `./scripts/check-family-parity.sh` |
 | **Versioned release (`vX.Y.Z`)** | Tag all three repositories together (`stonyperms-gate`, `stonyperms-java`, `stonyperms-pumpkin`). Versions derive from git tags (`./scripts/git-version.sh`); never hardcode version numbers. | `./scripts/check-release-parity.sh --local vX.Y.Z` before pushing, `./scripts/check-release-parity.sh vX.Y.Z` after |
 | **`AGENTS.md` or `scripts/check-family-parity.sh`** | Update all three repositories together so every repo enforces the same parity contract. | `./scripts/check-family-parity.sh` |
 

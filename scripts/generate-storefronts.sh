@@ -174,6 +174,7 @@ api_sse_enabled = true
 | **StonyPerms Velocity** | Velocity Proxy Hub & Bridge | [Releases](https://github.com/andreisugu/stonyperms-java/releases/latest) |
 | **StonyPerms Paper** | Paper Server (Vault + PlaceholderAPI) | [Releases](https://github.com/andreisugu/stonyperms-java/releases/latest) |
 | **StonyPerms Fabric** | Fabric Server (\`fabric-permissions-api\`) | [Releases](https://github.com/andreisugu/stonyperms-java/releases/latest) |
+| **StonyPerms NeoForge** | NeoForge Server (\`PermissionAPI\`) | [Releases](https://github.com/andreisugu/stonyperms-java/releases/latest) |
 | **StonyPerms Pumpkin** | PumpkinMC WebAssembly Plugin | [Releases](https://github.com/andreisugu/stonyperms-pumpkin/releases/latest) |
 
 ---
