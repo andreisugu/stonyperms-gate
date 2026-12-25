@@ -62,7 +62,7 @@ window.STONYPERMS_WIKI = [
         <li><strong><code>GlobalRegionScheduler</code></strong> runs global/world-level ticks and scheduled refreshes that are not tied to a single entity region.</li>
         <li><strong><code>AsyncScheduler</code></strong> runs non-region I/O such as bridge HTTP fetches, SSE reconnect work, and SQL queries, handing results back to the appropriate region scheduler before touching Bukkit state.</li>
         <li>On regular Paper the same code falls back to the standard Bukkit scheduler. On Folia, StonyPerms avoids cross-region data access; third-party plugins that call StonyPerms from their own threads remain responsible for using Folia's region-safe APIs.</li>
-        <li>Folia's <code>26.4.1</code> line currently tracks the same Paper prerelease API line as Paper; pin a Folia build close to the Paper API pin and re-test after server upgrades. See <a href="https://github.com/andreisugu/stonyperms-java/blob/main/docs/limitations.md" target="_blank" rel="noopener noreferrer">docs/limitations.md</a>.</li>
+        <li>Folia shares the Paper jar (<code>folia-supported: true</code>, <code>api-version: '26.1'</code>); verified live on stable Folia <code>26.3</code> and ready for Folia <code>26.4.1</code> once PaperMC publishes it. See <a href="https://github.com/andreisugu/stonyperms-java/blob/main/docs/limitations.md" target="_blank" rel="noopener noreferrer">docs/limitations.md</a>.</li>
       </ul>
       <p><strong>Recommended Paper / Folia platform tags:</strong> <code>Paper</code>, <code>Folia</code>, <code>Bukkit</code>, <code>Vault</code>, <code>PlaceholderAPI</code>.</p>
       <h2>Fabric &amp; Quilt (Fabric Loader &amp; Quilt Loader)</h2>
