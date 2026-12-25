@@ -237,10 +237,15 @@ func runLiveRoundTrip(t *testing.T, cfg SQLConfig) {
 	g := model.NewGroup("donor", 40)
 	g.DisplayName = "&6Donor"
 	g.Nodes = []model.Node{{Key: "live.node", Value: true, Contexts: map[string]string{"server": "lobby"}}}
-	g.Meta = map[string]string{"Shared": "ExactCase", "homes": "4"}
+	g.Meta = map[string]string{"Shared": "ExactCase", "shared": "LowerCase", "homes": "4"}
 	g.MetaEntries = []model.MetaEntry{{Key: "badge", Value: "star", Priority: 10}}
 	if err := store.SaveGroup(g); err != nil {
 		t.Fatalf("SaveGroup: %v", err)
+	}
+	tr := model.NewTrack("live_track")
+	tr.Groups = []string{"default", "donor"}
+	if err := store.SaveTrack(tr); err != nil {
+		t.Fatalf("SaveTrack: %v", err)
 	}
 	uid := uuid.New()
 	u := model.NewUser(uid, "LiveTester")
@@ -249,14 +254,25 @@ func runLiveRoundTrip(t *testing.T, cfg SQLConfig) {
 	if err := store.SaveUser(u); err != nil {
 		t.Fatalf("SaveUser: %v", err)
 	}
+	if err := store.AppendLog(model.LogEntry{
+		Timestamp:  1700000000,
+		Actor:      "sql-live",
+		Target:     "LiveTester",
+		TargetType: "user",
+		Action:     "live-roundtrip",
+	}); err != nil {
+		t.Fatalf("AppendLog: %v", err)
+	}
 
 	b, err := store.LoadAll()
 	if err != nil {
 		t.Fatalf("LoadAll: %v", err)
 	}
-	if b.Groups["donor"] == nil || b.Users[uid] == nil || b.Groups["donor"].Meta["Shared"] != "ExactCase" {
+	if b.Groups["donor"] == nil || b.Users[uid] == nil || b.Tracks["live_track"] == nil ||
+		b.Groups["donor"].Meta["Shared"] != "ExactCase" || b.Groups["donor"].Meta["shared"] != "LowerCase" {
 		t.Fatalf("live reload mismatch: %+v", b)
 	}
 	_ = store.DeleteUser(uid)
+	_ = store.DeleteTrack("live_track")
 	_ = store.DeleteGroup("donor")
 }

@@ -27,6 +27,56 @@ jobs:
       - run: go vet ./...
       - run: go test -race -count=1 ./...
 
+  sql-live:
+    name: Live PostgreSQL & MariaDB
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: stonyperms
+          POSTGRES_PASSWORD: sp_ci_password
+          POSTGRES_DB: stonyperms
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      mariadb:
+        image: mariadb:11
+        env:
+          MARIADB_ROOT_PASSWORD: sp_ci_root_password
+          MARIADB_DATABASE: stonyperms
+          MARIADB_USER: stonyperms
+          MARIADB_PASSWORD: sp_ci_password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Run live PostgreSQL 17 & MariaDB 11 storage tests
+        env:
+          STONYPERMS_TEST_POSTGRES_HOST: 127.0.0.1
+          STONYPERMS_TEST_POSTGRES_PORT: "5432"
+          STONYPERMS_TEST_POSTGRES_DB: stonyperms
+          STONYPERMS_TEST_POSTGRES_USER: stonyperms
+          STONYPERMS_TEST_POSTGRES_PASS: sp_ci_password
+          STONYPERMS_TEST_MYSQL_HOST: 127.0.0.1
+          STONYPERMS_TEST_MYSQL_PORT: "3306"
+          STONYPERMS_TEST_MYSQL_DB: stonyperms
+          STONYPERMS_TEST_MYSQL_USER: stonyperms
+          STONYPERMS_TEST_MYSQL_PASS: sp_ci_password
+        run: go test -v -race -count=1 -run TestLiveExternalDatabaseIfConfigured ./storage/...
+
   lint:
     runs-on: ubuntu-latest
     steps:
