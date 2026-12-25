@@ -330,7 +330,10 @@ window.STONYPERMS_WIKI = [
     html: `
       <h1>StonyPerms Pumpkin (PumpkinMC)</h1>
       <p><img src="./assets/gem-pumpkin.svg" alt="StonyPerms Pumpkin gem" width="96" height="96" loading="lazy" decoding="async"></p>
-      <p><code>stonyperms-pumpkin</code> is a WASI 0.3 WebAssembly component for PumpkinMC. In bridge mode it caches Gate's evaluated snapshots and answers Pumpkin's <code>PlayerPermissionCheckEvent</code>; unmanaged nodes keep Pumpkin's own defaults. Standalone mode evaluates the canonical JSON store locally.</p>
+      <p><code>stonyperms-pumpkin</code> is a WASI 0.3 WebAssembly component for PumpkinMC (verified on Pumpkin <code>0.3.0+</code> and <code>0.3.1+26.4.1-26.70</code> for Minecraft <code>26.4.1</code> Java / <code>1.26.70</code> Bedrock). In bridge mode it caches Gate or Velocity's evaluated snapshots and answers Pumpkin's <code>PlayerPermissionCheckEvent</code>; unmanaged nodes keep Pumpkin's own defaults. Standalone mode evaluates the canonical JSON or SQLite store locally.</p>
+      <p>For headless Pumpkin servers, pre-approve the component's capabilities in <code>pumpkin.toml</code>:</p>
+      <pre><code>[plugins.overrides."stonyperms-pumpkin"]
+allowed_permissions = ["http.outbound", "fs.read.data", "fs.write.data"]</code></pre>
       <h2>Install</h2>
       <pre><code>rustup target add wasm32-wasip3
 cargo build -p stonyperms-pumpkin --release --target wasm32-wasip3
