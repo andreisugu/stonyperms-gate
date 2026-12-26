@@ -271,16 +271,16 @@ func expandShorthandSegment(inner string) []string {
 		sep = "|"
 	} else if !strings.Contains(inner, ",") {
 		if parts := strings.SplitN(inner, "-", 2); len(parts) == 2 {
-			a, errA := strconv.Atoi(strings.TrimSpace(parts[0]))
-			b, errB := strconv.Atoi(strings.TrimSpace(parts[1]))
+			a, errA := strconv.ParseInt(strings.TrimSpace(parts[0]), 10, 64)
+			b, errB := strconv.ParseInt(strings.TrimSpace(parts[1]), 10, 64)
 			if errA == nil && errB == nil && a >= 0 && b >= 0 {
-				step := 1
+				var step int64 = 1
 				if b < a {
 					step = -1
 				}
 				var out []string
 				for v := a; ; v += step {
-					out = append(out, strconv.Itoa(v))
+					out = append(out, strconv.FormatInt(v, 10))
 					if v == b || len(out) >= maxShorthandExpansions {
 						break
 					}

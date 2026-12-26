@@ -71,6 +71,12 @@ func TestShorthandAndRegexMatching(t *testing.T) {
 	if exp := ExpandShorthand("essentials.sethome.multiple.{1-4}"); len(exp) != 4 || exp[3] != "essentials.sethome.multiple.4" {
 		t.Fatalf("unexpected range expansion: %v", exp)
 	}
+	if exp := ExpandShorthand("homes.{9223372036854775805-9223372036854775807}"); len(exp) != 3 || exp[2] != "homes.9223372036854775807" {
+		t.Fatalf("unexpected max-int64 range expansion: %v", exp)
+	}
+	if exp := ExpandShorthand("homes.{0-2147483647}"); len(exp) != maxShorthandExpansions || exp[0] != "homes.0" || exp[127] != "homes.127" {
+		t.Fatalf("unexpected capped huge range expansion len=%d", len(exp))
+	}
 	if !NewNode("essentials.{warp,tpa}.*", true).MatchesPermission("essentials.warp.spawn") {
 		t.Fatal("expected shorthand wildcard match for essentials.warp.spawn")
 	}

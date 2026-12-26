@@ -146,14 +146,14 @@ window.STONYPERMS_WIKI = [
         </div>
 
         <div class="wiki-tab-panel" data-tab="fabric">
-          <div class="wiki-callout important">
-            <div class="wiki-callout-title">Required Extra Dependencies</div>
-            <p>Install <strong>Fabric API</strong> and <strong><a href="https://github.com/lucko/fabric-permissions-api" target="_blank" rel="noopener noreferrer">fabric-permissions-api</a></strong> into <code>mods/</code> alongside <code>stonyperms-java-fabric-&lt;version&gt;.jar</code>. On <strong>Quilt Loader</strong>, use the exact same Fabric jar + standard Fabric API + <code>fabric-permissions-api</code> (do <strong>not</strong> install discontinued QSL/QFAPI).</p>
+          <div class="wiki-callout note">
+            <div class="wiki-callout-title">Required Dependency · Fabric API</div>
+            <p>Install <strong>Fabric API</strong> into <code>mods/</code> alongside <code>stonyperms-java-fabric-&lt;version&gt;.jar</code> — <code>fabric-permissions-api</code> is already bundled inside the jar via Jar-in-Jar. On <strong>Quilt Loader</strong>, use the exact same Fabric jar + standard Fabric API (do <strong>not</strong> install discontinued QSL/QFAPI).</p>
           </div>
           <ol class="wiki-steps">
             <li>
-              <span class="wiki-step-title">Drop all three jars into <code>mods/</code></span>
-              Place <code>stonyperms-java-fabric-&lt;version&gt;.jar</code>, Fabric API, and <code>fabric-permissions-api</code> into your server's <code>mods/</code> directory (requires Java 25).
+              <span class="wiki-step-title">Drop into <code>mods/</code></span>
+              Place <code>stonyperms-java-fabric-&lt;version&gt;.jar</code> and <strong>Fabric API</strong> into your server's <code>mods/</code> directory (requires Java 25).
             </li>
             <li>
               <span class="wiki-step-title">Start your server</span>
@@ -171,11 +171,9 @@ window.STONYPERMS_WIKI = [
         </div>
 
         <div class="wiki-tab-panel" data-tab="neoforge">
-          <div class="wiki-callout warning">
-            <div class="wiki-callout-title">Required Extra Step · Enable StonyPerms in NeoForge</div>
-            <p>NeoForge does not switch permission handlers automatically. Open <code>config/neoforge-synced.toml</code> and set:</p>
-            <pre data-lang="toml" data-title="config/neoforge-synced.toml"><code>permissionHandler = "stonyperms:handler"</code></pre>
-            <p>Without this line, NeoForge keeps using its built-in default handler and other mods won't query StonyPerms.</p>
+          <div class="wiki-callout tip">
+            <div class="wiki-callout-title">Auto-Activates Automatically</div>
+            <p>StonyPerms automatically switches NeoForge's <code>permissionHandler</code> from <code>neoforge:default_handler</code> to <code>stonyperms:handler</code> on startup. You only need to edit <code>config/neoforge-synced.toml</code> if another third-party permission mod was previously configured.</p>
           </div>
           <ol class="wiki-steps">
             <li>
@@ -183,12 +181,12 @@ window.STONYPERMS_WIKI = [
               Download <code>stonyperms-java-neoforge-&lt;version&gt;.jar</code> from <a href="https://github.com/andreisugu/stonyperms-java/releases/latest" target="_blank" rel="noopener noreferrer">StonyPerms Java Releases</a> and put it in <code>mods/</code> (Java 25).
             </li>
             <li>
-              <span class="wiki-step-title">Set <code>permissionHandler</code> &amp; start</span>
-              Add <code>permissionHandler = "stonyperms:handler"</code> to <code>config/neoforge-synced.toml</code>, then start the server. First boot creates <code>config/stonyperms.json</code> in <code>standalone</code> mode.
+              <span class="wiki-step-title">Start your server</span>
+              First boot auto-activates <code>stonyperms:handler</code> and creates <code>config/stonyperms.json</code> in <code>standalone</code> mode.
             </li>
             <li>
               <span class="wiki-step-title">Verify</span>
-              Run <code>/stonyperms status</code> and confirm there is no <code>permissionHandler</code> warning in the startup log.
+              Run <code>/stonyperms status</code> or <code>/sp info</code>.
             </li>
             <li>
               <span class="wiki-step-title">Optional · Connect to Gate or Velocity (Bridge Mode)</span>
@@ -424,7 +422,7 @@ tablist:
         </div>
 
         <div class="wiki-tab-panel" data-tab="neoforge">
-          <p><strong>Files:</strong> <code>config/stonyperms.json</code> plus <code>permissionHandler = "stonyperms:handler"</code> in <code>config/neoforge-synced.toml</code>.</p>
+          <p><strong>File:</strong> <code>config/stonyperms.json</code> (auto-activates <code>stonyperms:handler</code> in <code>config/neoforge-synced.toml</code> when still at NeoForge's default).</p>
           <pre data-lang="json" data-title="config/stonyperms.json"><code>{
   "configVersion": 2,
   "mode": "standalone",
@@ -715,9 +713,8 @@ sse_enabled = true
     keywords: "troubleshooting faq error help neoforge permissionhandler pumpkin quilt token wal fail-closed",
     html: `
       <h2>Mod permissions aren't working on NeoForge</h2>
-      <p>Check <code>config/neoforge-synced.toml</code> — NeoForge requires you to explicitly activate StonyPerms' handler:</p>
+      <p>StonyPerms auto-activates <code>stonyperms:handler</code> when NeoForge is at its default, but if another permission mod was previously configured, explicitly set it in <code>config/neoforge-synced.toml</code> and restart:</p>
       <pre data-lang="toml" data-title="config/neoforge-synced.toml"><code>permissionHandler = "stonyperms:handler"</code></pre>
-      <p>Restart the server after adding this line. If it is missing, StonyPerms logs a clear startup warning.</p>
 
       <h2>Pumpkin pauses on startup or refuses to load the plugin</h2>
       <p>Headless Pumpkin <code>0.3.1+</code> servers block waiting for interactive permission approval unless capabilities are pre-approved in <code>pumpkin.toml</code>:</p>
@@ -1291,14 +1288,15 @@ allowed_permissions = ["http.outbound", "fs.read.data", "fs.write.data"]</code><
 
       <h2>Fabric &amp; Quilt</h2>
       <ul>
-        <li>Answers online, offline, and Permission API v1 checks through <code>fabric-permissions-api</code> and serves prefixes/suffixes/meta via its <code>Options</code> API.</li>
+        <li>Bundles <code>fabric-permissions-api</code> <code>0.7.2</code> via Jar-in-Jar — only <strong>Fabric API</strong> is needed alongside StonyPerms.</li>
+        <li>Answers online, offline, and Fabric Permission API v1 checks (with <code>/</code> and <code>_</code> → <code>.</code> normalization plus typed <code>Codec</code> metadata decoding) and serves prefixes/suffixes/meta via <code>Options</code>.</li>
         <li>Automatically resends the Brigadier command tree to players whenever snapshots update so newly granted commands appear in tab-complete immediately.</li>
-        <li>Runs natively on <strong>Quilt Loader</strong> using the exact same jar + standard <strong>Fabric API</strong> + <code>fabric-permissions-api</code> (requires <code>fabricloader &gt;=0.18.4</code>; never install discontinued QFAPI/QSL).</li>
+        <li>Runs natively on <strong>Quilt Loader</strong> using the exact same jar + standard <strong>Fabric API</strong> (requires <code>fabricloader &gt;=0.18.4</code>; never install discontinued QFAPI/QSL).</li>
       </ul>
 
       <h2>NeoForge</h2>
       <ul>
-        <li>Registers <code>stonyperms:handler</code> via <code>PermissionGatherEvent.Handler</code>. Requires <code>permissionHandler = "stonyperms:handler"</code> in <code>config/neoforge-synced.toml</code>.</li>
+        <li>Registers <code>stonyperms:handler</code> via <code>PermissionGatherEvent.Handler</code> and auto-activates over <code>neoforge:default_handler</code> (preserving any explicit third-party handler in <code>config/neoforge-synced.toml</code>).</li>
         <li>Supports <code>BOOLEAN</code>, <code>STRING</code>, <code>INTEGER</code>, and <code>COMPONENT</code> <code>PermissionNode</code> types, offline UUID lookups, dynamic contexts (<code>world</code>, <code>dimension-type</code>, <code>gamemode</code>), and automatic Brigadier tree resend.</li>
       </ul>
 
