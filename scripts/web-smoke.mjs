@@ -412,29 +412,86 @@ async function main() {
       fs.writeFileSync(path.join(args.screenshots, "web-editor-desktop.png"), Buffer.from(deskShot.data, "base64"));
     }
 
-    // 3. Mobile viewport check (390x844)
+    // 3. Mobile viewport checks (390x844) across Home, Download Modal, Wiki, Tree Demo (with DEMO pill), & Editor
     const mobileWidth = 390;
+    const checkMobileLayout = async (label, shotName) => {
+      const info = await evalJs(`({
+        bodyLen: (document.body.innerText || '').trim().length,
+        viewportWidth: window.innerWidth,
+        overflowX: document.documentElement.scrollWidth > ${mobileWidth} + 2,
+        clippedNavItems: Array.from(document.querySelectorAll('.navbar a, .navbar button'))
+          .filter(el => {
+            const r = el.getBoundingClientRect();
+            return r.width > 0 && r.height > 0 && (r.right > ${mobileWidth} + 1 || r.left < -1);
+          })
+          .map(el => (el.innerText || el.title || el.id || 'nav-item').trim())
+      })`);
+      console.log(`[web-smoke] Mobile (${label}):`, JSON.stringify(info));
+      if (args.screenshots && shotName) {
+        fs.mkdirSync(args.screenshots, { recursive: true });
+        const shot = await cdp.send("Page.captureScreenshot", { format: "png" });
+        fs.writeFileSync(path.join(args.screenshots, shotName), Buffer.from(shot.data, "base64"));
+      }
+      if (info.overflowX) throw new Error(`Mobile (${label}) has horizontal page overflow`);
+      if (info.clippedNavItems.length > 0) {
+        throw new Error(`Mobile (${label}) navbar items clipped: ${info.clippedNavItems.join(", ")}`);
+      }
+      return info;
+    };
+
     await navigateAndSettle(`${baseUrl}/`, mobileWidth, 844);
-    const mobileInfo = await evalJs(`({
-      bodyLen: (document.body.innerText || '').trim().length,
-      viewportWidth: window.innerWidth,
-      overflowX: document.documentElement.scrollWidth > ${mobileWidth} + 2,
-      clippedNavItems: Array.from(document.querySelectorAll('.navbar a, .navbar button'))
-        .filter(el => {
-          const r = el.getBoundingClientRect();
-          return r.width > 0 && r.height > 0 && (r.right > ${mobileWidth} + 1 || r.left < -1);
-        })
-        .map(el => (el.innerText || el.title || el.id || 'nav-item').trim())
-    })`);
-    console.log("[web-smoke] Mobile:", JSON.stringify(mobileInfo));
-    if (args.screenshots) {
-      const mobShot = await cdp.send("Page.captureScreenshot", { format: "png" });
-      fs.writeFileSync(path.join(args.screenshots, "web-home-mobile.png"), Buffer.from(mobShot.data, "base64"));
+    await checkMobileLayout("home", "mobile-home.png");
+
+    // Mobile Download Modal (verify inline <code> is NOT block-stacked!)
+    const dlCheck = await evalJs(`(async () => {
+      document.getElementById('nav-download')?.click();
+      await new Promise(r => setTimeout(r, 200));
+      const inlineDisplays = Array.from(document.querySelectorAll('.dl-card p code')).map(el => getComputedStyle(el).display);
+      return { open: !document.getElementById('modal-root')?.classList.contains('hidden'), inlineDisplays };
+    })()`);
+    if (!dlCheck.open) throw new Error("Download modal did not open on mobile");
+    if (dlCheck.inlineDisplays.some((d) => d === "block")) {
+      throw new Error(`Download modal inline <code> rendered as block: ${dlCheck.inlineDisplays.join(", ")}`);
     }
-    if (mobileInfo.overflowX) throw new Error("Mobile viewport has horizontal page overflow");
-    if (mobileInfo.clippedNavItems.length > 0) {
-      throw new Error(`Mobile navbar items clipped past viewport: ${mobileInfo.clippedNavItems.join(", ")}`);
+    await checkMobileLayout("download-modal", "mobile-download.png");
+    await evalJs(`document.getElementById('modal-close-btn')?.click()`);
+
+    // Mobile Wiki (article must be immediately visible above the fold, sidebar collapsed by default)
+    await navigateAndSettle(`${baseUrl}/#/wiki`, mobileWidth, 844);
+    const wikiMob = await evalJs(`(() => {
+      const art = document.querySelector('.wiki-article');
+      const r = art ? art.getBoundingClientRect() : { top: 9999, height: 0 };
+      const sb = document.querySelector('.wiki-sidebar');
+      return { articleTop: Math.round(r.top), articleHeight: Math.round(r.height), sidebarDisplay: sb ? getComputedStyle(sb).display : 'none' };
+    })()`);
+    console.log("[web-smoke] Mobile Wiki metrics:", JSON.stringify(wikiMob));
+    if (wikiMob.articleTop > 200 || wikiMob.sidebarDisplay !== "none") {
+      throw new Error(`Mobile Wiki article pushed down or sidebar uncollapsed: ${JSON.stringify(wikiMob)}`);
     }
+    await checkMobileLayout("wiki", "mobile-wiki.png");
+
+    // Mobile Permission Tree Demo (exercises visible DEMO pill in navbar!)
+    await navigateAndSettle(`${baseUrl}/#/tree`, mobileWidth, 844);
+    await evalJs(`(async () => { document.getElementById('btn-tree-demo')?.click(); await new Promise(r => setTimeout(r, 250)); })()`);
+    await checkMobileLayout("tree-demo", "mobile-tree.png");
+
+    // Mobile Editor with group selected (exercises mobile card rows + grid Add Dock + LIVE SESSION pill!)
+    await navigateAndSettle(`${baseUrl}/editor?session=${encodeURIComponent(args.session)}`, mobileWidth, 844);
+    await evalJs(`(async () => {
+      document.querySelector('button[data-select-group="vip"]')?.click();
+      await new Promise(r => setTimeout(r, 250));
+    })()`);
+    const edMob = await evalJs(`(() => {
+      const sb = document.querySelector('.editor-sidebar');
+      return { sidebarDisplay: sb ? getComputedStyle(sb).display : 'none' };
+    })()`);
+    if (edMob.sidebarDisplay !== "none") {
+      throw new Error(`Mobile Editor sidebar stayed open after selecting vip: ${JSON.stringify(edMob)}`);
+    }
+    await checkMobileLayout("editor", "mobile-editor.png");
+    await evalJs(`window.scrollTo(0, document.body.scrollHeight)`);
+    await new Promise((r) => setTimeout(r, 150));
+    await checkMobileLayout("editor-dock", "mobile-editor-dock.png");
 
     ws.close();
 

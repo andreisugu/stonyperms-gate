@@ -41,7 +41,9 @@
     verboseExpanded: new Set(),
     tree: null,
     treeFilter: '',
-    treeCollapsed: new Set()
+    treeCollapsed: new Set(),
+    mobileWikiOpen: false,
+    mobileSidebarOpen: false
   };
 
   function detectBasePath() {
@@ -736,7 +738,7 @@
           </div>
           <div class="feature-card">
             <h3>StonyPerms Java R/W</h3>
-            <p>Sync resolved snapshots, SSE live updates, Vault prefix/suffix chat metadata, and <code>/stonyperms editor</code> across Velocity, Paper / Folia (region-safe <code>EntityScheduler</code> / <code>GlobalRegionScheduler</code> / <code>AsyncScheduler</code>), Fabric / Quilt (QFAPI-compatible) &amp; NeoForge.</p>
+            <p>Sync resolved snapshots, SSE live updates, Vault &amp; PlaceholderAPI metadata, and <code>/stonyperms editor</code> across Velocity, Paper / Folia, Fabric / Quilt, and NeoForge.</p>
             <code>/stonyperms user &lt;player&gt; editor</code>
           </div>
           <div class="feature-card">
@@ -936,8 +938,8 @@
           <tbody>
             ${filteredRows.map(r => `
               <tr data-rowid="${esc(r.rowId)}" class="${r.inherited ? 'inherited-row' : ''}">
-                <td>${r.inherited ? '' : `<input type="checkbox" class="row-chk" data-rowid="${esc(r.rowId)}" ${STATE.checkedRows.has(r.rowId) ? 'checked' : ''}>`}</td>
-                <td>
+                <td class="col-chk">${r.inherited ? '' : `<input type="checkbox" class="row-chk" data-rowid="${esc(r.rowId)}" ${STATE.checkedRows.has(r.rowId) ? 'checked' : ''}>`}</td>
+                <td class="col-node">
                   <div class="node-cell">
                     ${r.inherited ? `<span class="badge-pill type-inherited">INHERITED · ${esc(r.sourceGroup)}</span>` : ''}
                     <span class="badge-pill ${esc(r.cls)}">${esc(r.badge)}</span>
@@ -945,15 +947,15 @@
                     ${r.extraNote ? `<span class="node-extra-note">${esc(r.extraNote)}</span>` : ''}
                   </div>
                 </td>
-                <td>
+                <td class="col-val">
                   ${r.toggleable && !r.inherited
                     ? `<button type="button" class="val-pill ${r.value ? 'val-true' : 'val-false'}" data-toggle-row="${esc(r.rowId)}">${r.value ? 'true' : 'false'}</button>`
                     : `<span class="val-pill ${r.value ? 'val-true' : 'val-false'}" style="opacity:0.75">${r.value ? 'true' : 'false'}</span>`
                   }
                 </td>
-                <td><span style="font-family:var(--mono);font-size:12px;color:${r.expiry ? 'var(--text)' : 'var(--text-dim)'}">${esc(formatExpiry(r.expiry))}</span></td>
-                <td>${formatContexts(r.contexts)}</td>
-                <td>
+                <td class="col-exp" data-label="Expiry"><span style="font-family:var(--mono);font-size:12px;color:${r.expiry ? 'var(--text)' : 'var(--text-dim)'}">${esc(formatExpiry(r.expiry))}</span></td>
+                <td class="col-ctx" data-label="Contexts">${formatContexts(r.contexts)}</td>
+                <td class="col-act">
                   <div class="row-actions">
                     ${r.inherited
                       ? `<button type="button" class="row-icon-btn" data-copy-inh="${esc(r.rowId)}" title="Copy directly onto ${esc(isGroup ? entity.name : entity.username)}">+</button>`
@@ -973,8 +975,9 @@
 
     const suggestions = computeAutocomplete(STATE.addForm.key, STATE.addForm.type, entity);
 
+    const showSidebarMobile = STATE.mobileSidebarOpen || !entity;
     return `
-      <div class="editor-shell">
+      <div class="editor-shell ${showSidebarMobile ? 'sidebar-open' : ''}">
         <aside class="editor-sidebar">
           <div class="sidebar-search">
             <input type="text" id="input-sidebar-search" value="${esc(STATE.sidebarQuery)}" placeholder="Search groups, users, tracks...">
@@ -1060,6 +1063,7 @@
         <section class="editor-main">
           <div class="editor-topbar">
             <div class="editor-topbar-left">
+              <button type="button" class="btn btn-secondary btn-sm editor-mobile-menu-btn" id="btn-editor-sidebar-toggle">☰ ${showSidebarMobile ? 'Hide List' : 'Groups & Users'}</button>
               <span class="editor-topbar-title">Web Permissions Editor</span>
               ${STATE.dirtyCount > 0 ? `<span class="mono-chip" style="color:var(--accent)">${STATE.dirtyCount} unsaved edit${STATE.dirtyCount === 1 ? '' : 's'} (Ctrl+S)</span>` : ''}
             </div>
@@ -1074,7 +1078,7 @@
 
           ${entity ? `
             <div class="add-dock">
-              <div class="dock-col">
+              <div class="dock-col dock-type-col">
                 <span class="dock-label">Type</span>
                 <select id="dock-type" class="dock-select">
                   ${['PERMISSION', 'INHERITANCE', 'PREFIX', 'SUFFIX', 'WEIGHT', 'DISPLAY NAME', 'META'].map(t =>
@@ -1084,14 +1088,14 @@
               </div>
 
               ${STATE.addForm.type === 'META' ? `
-                <div class="dock-col" style="width:140px">
+                <div class="dock-col dock-meta-col">
                   <span class="dock-label">Meta Key</span>
                   <input type="text" id="dock-meta-key" class="dock-input" value="${esc(STATE.addForm.metaKey)}" placeholder="key">
                 </div>
               ` : ''}
 
               ${(STATE.addForm.type === 'PREFIX' || STATE.addForm.type === 'SUFFIX') ? `
-                <div class="dock-col" style="width:84px">
+                <div class="dock-col dock-prio-col">
                   <span class="dock-label">Priority</span>
                   <input type="number" id="dock-priority" class="dock-input" value="${esc(STATE.addForm.priority)}">
                 </div>
@@ -1118,13 +1122,13 @@
               </div>
 
               ${STATE.addForm.type === 'PERMISSION' ? `
-                <div class="dock-col">
+                <div class="dock-col dock-val-col">
                   <span class="dock-label">Value</span>
                   <button type="button" id="dock-value-btn" class="dock-value-btn ${STATE.addForm.value ? 'val-true' : 'val-false'}">${STATE.addForm.value ? 'true' : 'false'}</button>
                 </div>
               ` : ''}
 
-              <div class="dock-col" style="width:142px">
+              <div class="dock-col dock-exp-col">
                 <span class="dock-label">
                   <span>Expiry</span>
                   <span class="preset-pills">
@@ -1134,9 +1138,9 @@
                 <input type="text" id="dock-expiry" class="dock-input" value="${esc(STATE.addForm.expiry)}" placeholder="never">
               </div>
 
-              <div class="dock-col" style="min-width:155px">
+              <div class="dock-col dock-ctx-col">
                 <span class="dock-label">Contexts <button type="button" class="add-parent-btn" style="width:16px;height:16px;font-size:12px" id="btn-dock-ctx">+</button></span>
-                <div style="display:flex;flex-wrap:wrap;gap:4px;min-height:36px;align-items:center">
+                <div class="dock-ctx-chips">
                   ${Object.entries(STATE.addForm.contexts).map(([ck, cv]) =>
                     `<button type="button" class="chip-btn" data-del-dock-ctx="${esc(ck)}">${esc(ck)}: ${esc(cv)} <span class="x">×</span></button>`
                   ).join('') || '<span style="color:var(--text-dim);font-size:12px">none</span>'}
@@ -1361,7 +1365,11 @@
     }
 
     return `
-      <div class="wiki-layout">
+      <div class="wiki-layout ${STATE.mobileWikiOpen ? 'drawer-open' : ''}">
+        <button type="button" class="wiki-mobile-toggle" id="btn-wiki-drawer" aria-expanded="${STATE.mobileWikiOpen ? 'true' : 'false'}">
+          <span>☰ Documentation · <strong>${esc(current ? current.title : 'Home')}</strong></span>
+          <span>${STATE.mobileWikiOpen ? '▴' : '▾'}</span>
+        </button>
         <aside class="wiki-sidebar">
           ${cats.map(cat => `
             <div class="wiki-cat">${esc(cat)}</div>
@@ -1571,8 +1579,8 @@
     {
       name: 'StonyPerms Java',
       gem: './assets/gem-java.svg',
-      platform: 'Velocity 4.4, Paper / Folia, Fabric / Quilt &amp; NeoForge (MC 26.4.1)',
-      what: 'Full Velocity proxy hub (HTTP/SSE + embedded Web UI) plus Paper/Folia (Vault + PlaceholderAPI, <code>folia-supported: true</code> with region-safe <code>EntityScheduler</code>/<code>GlobalRegionScheduler</code>/<code>AsyncScheduler</code> execution), Fabric/Quilt (Quilted Fabric API + <code>fabric-permissions-api</code>), and NeoForge bridge or standalone adapters with <code>/stonyperms</code> and <code>/sp</code>.',
+      platform: 'Velocity 4.4 · Paper / Folia · Fabric / Quilt · NeoForge (MC 26.4.1)',
+      what: 'Full Velocity proxy hub (HTTP/SSE + Web UI) plus Paper/Folia (region-safe + Vault/PlaceholderAPI), Fabric/Quilt (standard Fabric API + <code>fabric-permissions-api</code>), and NeoForge adapters with <code>/stonyperms</code> and <code>/sp</code>.',
       asset: '<code>stonyperms-java-{velocity,paper,fabric,neoforge,core}.jar</code>',
       release: 'https://github.com/andreisugu/stonyperms-java/releases/latest',
       extra: ['Nightly', 'https://github.com/andreisugu/stonyperms-java/releases/tag/nightly']
@@ -1595,10 +1603,12 @@
         : '';
       return `
         <div class="feature-card dl-card">
-          <img class="dl-gem" src="${item.gem}" alt="${esc(item.name)} gem" width="1024" height="1024" loading="lazy" decoding="async">
-          <div class="dl-head">
-            <h3>${item.name}</h3>
-            <span class="dl-platform">${item.platform}</span>
+          <div class="dl-top">
+            <img class="dl-gem" src="${item.gem}" alt="${esc(item.name)} gem" width="1024" height="1024" loading="lazy" decoding="async">
+            <div class="dl-head">
+              <h3>${item.name}</h3>
+              <span class="dl-platform">${item.platform}</span>
+            </div>
           </div>
           <p>${item.what}</p>
           <p class="dl-asset">${item.asset}</p>
@@ -1616,6 +1626,8 @@
       <div class="dl-grid">${renderSuiteDownloadCards()}</div>
       <p class="dl-asset" style="margin:0">Building a custom Gate binary? <a href="https://github.com/andreisugu/gate-plugin-builder" target="_blank" rel="noopener noreferrer">gate-plugin-builder</a> resolves and compiles these plugins for you. Install steps live in the <a href="#/wiki/install">wiki</a>.</p>
     `);
+    const box = document.querySelector('#modal-root .modal-box');
+    if (box) box.classList.add('modal-wide');
   }
 
   async function openSaveModal() {
@@ -2196,11 +2208,15 @@
         render();
       };
     });
+    const btnMobSb = document.getElementById('btn-editor-sidebar-toggle');
+    if (btnMobSb) {
+      btnMobSb.onclick = () => { STATE.mobileSidebarOpen = !STATE.mobileSidebarOpen; render(); };
+    }
     document.querySelectorAll('[data-select-group]').forEach(el => {
-      el.onclick = () => { STATE.selected = { type: 'group', id: el.dataset.selectGroup }; STATE.checkedRows.clear(); render(); };
+      el.onclick = () => { STATE.selected = { type: 'group', id: el.dataset.selectGroup }; STATE.checkedRows.clear(); STATE.mobileSidebarOpen = false; render(); };
     });
     document.querySelectorAll('[data-select-user]').forEach(el => {
-      el.onclick = () => { STATE.selected = { type: 'user', id: el.dataset.selectUser }; STATE.checkedRows.clear(); render(); };
+      el.onclick = () => { STATE.selected = { type: 'user', id: el.dataset.selectUser }; STATE.checkedRows.clear(); STATE.mobileSidebarOpen = false; render(); };
     });
 
     const btnCG = document.getElementById('btn-create-group');
@@ -2640,8 +2656,12 @@
       };
     });
 
+    const wikiDrawerBtn = document.getElementById('btn-wiki-drawer');
+    if (wikiDrawerBtn) {
+      wikiDrawerBtn.onclick = () => { STATE.mobileWikiOpen = !STATE.mobileWikiOpen; render(); };
+    }
     document.querySelectorAll('[data-wiki-slug]').forEach(btn => {
-      btn.onclick = () => { STATE.wikiSlug = btn.dataset.wikiSlug; render(); };
+      btn.onclick = () => { STATE.wikiSlug = btn.dataset.wikiSlug; STATE.mobileWikiOpen = false; render(); window.scrollTo(0, 0); };
     });
   }
 
