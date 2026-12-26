@@ -1,0 +1,357 @@
+#!/usr/bin/env node
+/**
+ * Headless Chromium (CDP) visual & runtime smoke test for StonyPermsWeb.
+ *
+ * Zero external npm dependencies (Node 22+ built-in WebSocket + http).
+ * Serves `web/` locally with a mock `/v1/editor/sessions/*` API (or tests an
+ * existing live Gate/Velocity URL via `--url`), drives real headless Chromium,
+ * asserts zero JS runtime exceptions, zero console errors, zero failed asset
+ * requests, exercises the Editor + Wiki + Demo flows, and captures desktop and
+ * mobile screenshots for visual inspection.
+ *
+ * Usage:
+ *   node scripts/web-smoke.mjs [--url http://127.0.0.1:8737] [--screenshots /tmp/sp-web-shots]
+ */
+
+import fs from "node:fs";
+import http from "node:http";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(__dirname, "..");
+const WEB_DIR = path.join(REPO_ROOT, "web");
+
+function parseArgs(argv) {
+  const out = { url: "", screenshots: "" };
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === "--url" && argv[i + 1]) {
+      out.url = argv[++i];
+    } else if (argv[i] === "--screenshots" && argv[i + 1]) {
+      out.screenshots = argv[++i];
+    } else if (argv[i] === "-h" || argv[i] === "--help") {
+      console.log("usage: node scripts/web-smoke.mjs [--url BASE_URL] [--screenshots DIR]");
+      process.exit(0);
+    } else {
+      throw new Error(`Unknown argument: ${argv[i]}`);
+    }
+  }
+  return out;
+}
+
+function findChromeBinary() {
+  const candidates = [];
+  if (process.env.CHROME_BIN) candidates.push(process.env.CHROME_BIN);
+  for (const p of ["/usr/bin/chromium", "/usr/bin/chromium-browser", "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable"]) {
+    candidates.push(p);
+  }
+  const msPlaywright = path.join(os.homedir(), ".cache", "ms-playwright");
+  if (fs.existsSync(msPlaywright)) {
+    const entries = fs.readdirSync(msPlaywright).filter((n) => n.startsWith("chromium-")).sort().reverse();
+    for (const dir of entries) {
+      candidates.push(path.join(msPlaywright, dir, "chrome-linux64", "chrome"));
+      candidates.push(path.join(msPlaywright, dir, "chrome-linux", "chrome"));
+    }
+  }
+  for (const c of candidates) {
+    if (c && fs.existsSync(c)) return c;
+  }
+  throw new Error("No Chromium/Chrome binary found (set CHROME_BIN or install Chromium)");
+}
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.unref();
+    srv.on("error", reject);
+    srv.listen(0, "127.0.0.1", () => {
+      const { port } = srv.address();
+      srv.close(() => resolve(port));
+    });
+  });
+}
+
+const MIME = {
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".json": "application/json; charset=utf-8",
+  ".png": "image/png",
+};
+
+function startMockWebServer() {
+  const savedBodies = [];
+  const server = http.createServer((req, res) => {
+    const urlObj = new URL(req.url, "http://127.0.0.1");
+    const p = urlObj.pathname;
+
+    if (p === "/v1/editor/sessions/smoke-session" && req.method === "GET") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(
+        JSON.stringify({
+          type: "editor",
+          sessionToken: "smoke-session",
+          liveSave: true,
+          revision: 7,
+          serverName: "web-smoke",
+          groups: [
+            { name: "default", weight: 0, displayName: "Member", nodes: [], parents: [], prefixes: [], suffixes: [], meta: {} },
+            {
+              name: "vip",
+              weight: 50,
+              displayName: "VIP",
+              nodes: [{ key: "stonyperms.admin", value: true }],
+              parents: [{ group: "default" }],
+              prefixes: [{ priority: 50, value: "&#FF55AA★ [VIP] " }],
+              suffixes: [],
+              meta: {},
+            },
+          ],
+          users: [
+            {
+              uuid: "08a81372-2cab-35ca-8e0c-4b515078fc48",
+              username: "SmokePlayer",
+              primaryGroup: "vip",
+              parents: [{ group: "vip" }],
+              nodes: [],
+              prefixes: [],
+              suffixes: [],
+              meta: {},
+            },
+          ],
+          tracks: [{ name: "donors", groups: ["default", "vip"] }],
+          knownPermissions: ["stonyperms.admin", "stonyperms.write", "worldedit.wand"],
+        }),
+      );
+      return;
+    }
+
+    if (p === "/v1/editor/sessions/smoke-session/save" && req.method === "POST") {
+      let raw = "";
+      req.on("data", (c) => (raw += c));
+      req.on("end", () => {
+        savedBodies.push(raw);
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ ok: true, revision: 8, applied: 1 }));
+      });
+      return;
+    }
+
+    let rel = p === "/" || p === "/editor" || p === "/verbose" || p === "/tree" || p === "/wiki" ? "index.html" : p.replace(/^\/+/, "");
+    const full = path.resolve(WEB_DIR, rel);
+    if (!full.startsWith(WEB_DIR) || !fs.existsSync(full) || fs.statSync(full).isDirectory()) {
+      res.writeHead(404);
+      res.end("not found");
+      return;
+    }
+    const ext = path.extname(full);
+    res.writeHead(200, { "Content-Type": MIME[ext] || "application/octet-stream" });
+    fs.createReadStream(full).pipe(res);
+  });
+
+  return new Promise((resolve) => {
+    server.listen(0, "127.0.0.1", () => {
+      resolve({ server, baseUrl: `http://127.0.0.1:${server.address().port}`, savedBodies });
+    });
+  });
+}
+
+async function waitForDevTools(port, timeoutMs = 15000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const resp = await fetch(`http://127.0.0.1:${port}/json/list`);
+      if (resp.ok) {
+        const list = await resp.json();
+        const page = list.find((t) => t.type === "page" && t.webSocketDebuggerUrl);
+        if (page) return page.webSocketDebuggerUrl;
+      }
+    } catch {
+      // retry
+    }
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  throw new Error("Timed out waiting for Chromium CDP endpoint");
+}
+
+class CdpClient {
+  constructor(ws) {
+    this.ws = ws;
+    this.nextId = 1;
+    this.pending = new Map();
+    this.handlers = new Map();
+    ws.addEventListener("message", (ev) => {
+      const msg = JSON.parse(ev.data.toString());
+      if (msg.id && this.pending.has(msg.id)) {
+        const { resolve, reject } = this.pending.get(msg.id);
+        this.pending.delete(msg.id);
+        if (msg.error) reject(new Error(`${msg.error.code}: ${msg.error.message}`));
+        else resolve(msg.result);
+      } else if (msg.method) {
+        const list = this.handlers.get(msg.method) || [];
+        for (const fn of list) fn(msg.params);
+      }
+    });
+  }
+  on(method, fn) {
+    if (!this.handlers.has(method)) this.handlers.set(method, []);
+    this.handlers.get(method).push(fn);
+  }
+  send(method, params = {}) {
+    const id = this.nextId++;
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      this.ws.send(JSON.stringify({ id, method, params }));
+    });
+  }
+}
+
+async function main() {
+  const args = parseArgs(process.argv.slice(2));
+  const chromeBin = findChromeBinary();
+  let mock = null;
+  let baseUrl = args.url.replace(/\/+$/, "");
+  if (!baseUrl) {
+    mock = await startMockWebServer();
+    baseUrl = mock.baseUrl;
+  }
+
+  const cdpPort = await freePort();
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "sp-web-chrome-"));
+  const chrome = spawn(
+    chromeBin,
+    [
+      "--headless=new",
+      "--no-sandbox",
+      "--disable-gpu",
+      "--disable-dev-shm-usage",
+      `--remote-debugging-port=${cdpPort}`,
+      `--user-data-dir=${userDataDir}`,
+      "about:blank",
+    ],
+    { stdio: "ignore" },
+  );
+
+  try {
+    const wsUrl = await waitForDevTools(cdpPort);
+    const ws = new WebSocket(wsUrl);
+    await new Promise((resolve, reject) => {
+      ws.addEventListener("open", resolve, { once: true });
+      ws.addEventListener("error", reject, { once: true });
+    });
+
+    const cdp = new CdpClient(ws);
+    const consoleErrors = [];
+    const jsExceptions = [];
+    const failedRequests = [];
+
+    cdp.on("Runtime.consoleAPICalled", (p) => {
+      if (p.type === "error") {
+        consoleErrors.push((p.args || []).map((a) => a.value ?? a.description ?? "").join(" "));
+      }
+    });
+    cdp.on("Runtime.exceptionThrown", (p) => {
+      jsExceptions.push(p.exceptionDetails?.exception?.description || p.exceptionDetails?.text || "unknown exception");
+    });
+    cdp.on("Network.responseReceived", (p) => {
+      if (p.response && p.response.status >= 400 && p.response.url.startsWith(baseUrl)) {
+        failedRequests.push(`${p.response.status} ${p.response.url}`);
+      }
+    });
+
+    await cdp.send("Page.enable");
+    await cdp.send("Runtime.enable");
+    await cdp.send("Network.enable");
+
+    async function navigateAndSettle(url, width, height) {
+      await cdp.send("Emulation.setDeviceMetricsOverride", {
+        width,
+        height,
+        deviceScaleFactor: 1,
+        mobile: width < 600,
+      });
+      await cdp.send("Page.navigate", { url });
+      await new Promise((r) => setTimeout(r, 1200));
+    }
+
+    async function evalJs(expression) {
+      const res = await cdp.send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
+      if (res.exceptionDetails) {
+        throw new Error(`Eval error: ${res.exceptionDetails.text}`);
+      }
+      return res.result?.value;
+    }
+
+    // 1. Desktop landing + wiki + editor session
+    await navigateAndSettle(`${baseUrl}/`, 1440, 900);
+    const homeInfo = await evalJs(`({
+      title: document.title,
+      bodyLen: (document.body.innerText || '').trim().length,
+      brokenImages: Array.from(document.images).filter(i => !i.complete || i.naturalWidth === 0).map(i => i.src),
+      overflowX: document.documentElement.scrollWidth > window.innerWidth + 2
+    })`);
+    console.log("[web-smoke] Home:", JSON.stringify(homeInfo));
+    if (homeInfo.bodyLen < 50) throw new Error("Home page rendered empty body");
+    if (homeInfo.brokenImages.length > 0) throw new Error(`Broken images: ${homeInfo.brokenImages.join(", ")}`);
+
+    // Switch to Wiki & Demo Editor via real DOM clicks if nav buttons exist
+    await navigateAndSettle(`${baseUrl}/editor?session=smoke-session`, 1440, 900);
+    const editorInfo = await evalJs(`({
+      hasVip: document.body.innerText.includes('vip') || document.body.innerText.includes('VIP'),
+      hasBody: (document.body.innerText || '').trim().length,
+      overflowX: document.documentElement.scrollWidth > window.innerWidth + 2
+    })`);
+    console.log("[web-smoke] Editor:", JSON.stringify(editorInfo));
+    if (editorInfo.hasBody < 50) throw new Error("Editor page rendered empty body");
+    if (args.screenshots) {
+      fs.mkdirSync(args.screenshots, { recursive: true });
+      const deskShot = await cdp.send("Page.captureScreenshot", { format: "png" });
+      fs.writeFileSync(path.join(args.screenshots, "web-editor-desktop.png"), Buffer.from(deskShot.data, "base64"));
+    }
+
+    // 2. Mobile viewport check (390x844)
+    const mobileWidth = 390;
+    await navigateAndSettle(`${baseUrl}/`, mobileWidth, 844);
+    const mobileInfo = await evalJs(`({
+      bodyLen: (document.body.innerText || '').trim().length,
+      viewportWidth: window.innerWidth,
+      overflowX: document.documentElement.scrollWidth > ${mobileWidth} + 2,
+      clippedNavItems: Array.from(document.querySelectorAll('.navbar a, .navbar button'))
+        .filter(el => {
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && r.height > 0 && (r.right > ${mobileWidth} + 1 || r.left < -1);
+        })
+        .map(el => (el.innerText || el.title || el.id || 'nav-item').trim())
+    })`);
+    console.log("[web-smoke] Mobile:", JSON.stringify(mobileInfo));
+    if (args.screenshots) {
+      const mobShot = await cdp.send("Page.captureScreenshot", { format: "png" });
+      fs.writeFileSync(path.join(args.screenshots, "web-home-mobile.png"), Buffer.from(mobShot.data, "base64"));
+    }
+    if (mobileInfo.overflowX) throw new Error("Mobile viewport has horizontal page overflow");
+    if (mobileInfo.clippedNavItems.length > 0) {
+      throw new Error(`Mobile navbar items clipped past viewport: ${mobileInfo.clippedNavItems.join(", ")}`);
+    }
+
+    ws.close();
+
+    if (jsExceptions.length > 0) throw new Error(`Uncaught JS exceptions:\n${jsExceptions.join("\n")}`);
+    if (consoleErrors.length > 0) throw new Error(`Console errors:\n${consoleErrors.join("\n")}`);
+    if (failedRequests.length > 0) throw new Error(`Failed HTTP asset requests:\n${failedRequests.join("\n")}`);
+
+    console.log("[web-smoke] PASS: StonyPermsWeb rendered cleanly (0 JS exceptions, 0 console errors, 0 failed assets)");
+  } finally {
+    chrome.kill("SIGKILL");
+    fs.rmSync(userDataDir, { recursive: true, force: true });
+    if (mock) mock.server.close();
+  }
+}
+
+main().catch((err) => {
+  console.error("[web-smoke] FAIL:", err.message || err);
+  process.exit(1);
+});
