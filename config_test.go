@@ -1,6 +1,7 @@
 package stonyperms
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -243,6 +244,7 @@ connect_timeout_seconds = 10
 		"bad_editor_url_query": `config_version = 4` + "\n" + `api_editor_public_url = "https://example.com?leak=1"`,
 		"bad_editor_url_frag":  `config_version = 4` + "\n" + `api_editor_public_url = "https://example.com#frag"`,
 		"negative_ttl":         `config_version = 4` + "\n" + `api_snapshot_ttl_seconds = -5`,
+		"overflow_ttl":         `config_version = 4` + "\n" + `api_snapshot_ttl_seconds = 9223372037`,
 		"nan_rate_limit":       `config_version = 4` + "\n" + `api_rate_limit_per_sec = nan`,
 		"inf_write_rate_limit": `config_version = 4` + "\n" + `api_write_rate_limit_per_sec = inf`,
 	}
@@ -316,5 +318,17 @@ func TestAPIServerOptionsRejectSecurityMisconfigurations(t *testing.T) {
 				t.Fatalf("expected api.New to reject %s", name)
 			}
 		})
+	}
+}
+
+func TestPluginInitFailsClosedOnInvalidConfig(t *testing.T) {
+	badPath := filepath.Join(t.TempDir(), "broken.toml")
+	if err := os.WriteFile(badPath, []byte("config_version = 4\nstorage_type = \"oracle\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("STONYPERMS_CONFIG", badPath)
+
+	if err := Plugin.Init(context.Background(), nil); err == nil {
+		t.Fatal("expected Plugin.Init to return an error instead of falling back to default storage")
 	}
 }

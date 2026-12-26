@@ -114,8 +114,7 @@ var Plugin = proxy.Plugin{
 
 		cfg, err := LoadConfig(configPath)
 		if err != nil {
-			log.Error(err, "Failed to load stonyperms.toml, using defaults")
-			cfg = defaultConfig()
+			return fmt.Errorf("load stonyperms config %s: %w", configPath, err)
 		}
 		if cfg.MigrationBackup != "" {
 			log.Info("Migrated StonyPerms config", "fromVersion", cfg.MigratedFrom, "toVersion", CurrentConfigVersion, "backup", cfg.MigrationBackup)

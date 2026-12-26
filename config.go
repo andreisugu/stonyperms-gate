@@ -304,8 +304,9 @@ func decodeConfig(data []byte) (*Config, error) {
 	if math.IsNaN(cfg.APIWriteRateLimitPerSec) || math.IsInf(cfg.APIWriteRateLimitPerSec, 0) {
 		return nil, fmt.Errorf("api_write_rate_limit_per_sec must be a finite number")
 	}
-	if cfg.APISnapshotTTLSeconds < 0 {
-		return nil, fmt.Errorf("api_snapshot_ttl_seconds must not be negative")
+	const maxSnapshotTTLSeconds = int64(math.MaxInt64 / int64(time.Second))
+	if cfg.APISnapshotTTLSeconds < 0 || int64(cfg.APISnapshotTTLSeconds) > maxSnapshotTTLSeconds {
+		return nil, fmt.Errorf("api_snapshot_ttl_seconds must be between 0 and %d", maxSnapshotTTLSeconds)
 	}
 	return cfg, nil
 }
