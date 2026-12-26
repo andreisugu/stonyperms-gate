@@ -829,61 +829,225 @@
   /* ==================== Views ==================== */
 
   function renderHome() {
-    return `
-      <div class="home-wrap">
-        <section class="hero">
-          <div class="hero-copy">
-            <div class="hero-kicker">Minekube Gate · Velocity · Paper / Folia · Fabric / Quilt · NeoForge · PumpkinMC</div>
-            <h1>StonyPerms &amp; StonyPermsWeb</h1>
-            <p>Authoritative permissions engine for Gate proxies and backend Minecraft servers via <strong>StonyPerms Java</strong> (Paper / Folia, Fabric / Quilt, NeoForge, Velocity) and <strong>StonyPerms Pumpkin</strong>. Manage groups, inheritance trees, promotion tracks, contextual nodes, and verbose traces right from your browser.</p>
-            <div class="hero-actions">
-              <button type="button" class="btn btn-primary" id="home-open-demo">View Interactive Demo</button>
-              <a href="${esc(routeHref('/editor'))}" class="btn btn-secondary" data-route="/editor">Web Editor</a>
-              <a href="${esc(routeHref('/verbose'))}" class="btn btn-secondary" data-route="/verbose">Verbose Viewer</a>
-              <a href="${esc(routeHref('/tree'))}" class="btn btn-secondary" data-route="/tree">Permission Tree</a>
-              <a href="${esc(routeHref('/wiki'))}" class="btn btn-secondary" data-route="/wiki">Documentation</a>
-            </div>
-          </div>
-          <div class="hero-logo-box"><img src="/assets/gem-gate.svg" alt="StonyPerms Gate gem" width="1024" height="1024" decoding="async"></div>
-        </section>
+    const verEl = document.getElementById('web-version');
+    const ver = (window.STONYPERMS_VERSION ? `v${String(window.STONYPERMS_VERSION).replace(/^v/i, '')}` : '') || (verEl && verEl.textContent) || 'v0.5.2';
+    const icoPlay = `<svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4.2 2.8a.75.75 0 0 1 1.13-.65l8.25 4.95a.75.75 0 0 1 0 1.29l-8.25 4.95A.75.75 0 0 1 4.2 12.7z"/></svg>`;
+    const icoDl = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v7.5"/><path d="M4.75 7.25 8 10.5l3.25-3.25"/><path d="M2.5 13h11"/></svg>`;
+    const icoArrow = `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8h9"/><path d="m8.75 4.25 3.75 3.75-3.75 3.75"/></svg>`;
 
-        <section class="feature-grid">
-          <div class="feature-card">
-            <h3>Web Permissions Editor</h3>
-            <p>Visual browser permissions editor with one-click Live Save to Gate over HTTP API or portable <code>sp1_</code> edit codes.</p>
-            <code>/sp editor [filter]</code>
-          </div>
-          <div class="feature-card">
-            <h3>Verbose Check Recorder</h3>
-            <p>Silently record live permission evaluations with wildcard filters and inspect every check and source online.</p>
-            <code>/sp verbose record &amp;&amp; /sp verbose paste</code>
-          </div>
-          <div class="feature-card">
-            <h3>Permission Tree Inspector</h3>
-            <p>Explore Gate, Velocity, plugin, Paper / Folia (Bukkit), Fabric / Quilt, NeoForge, and PumpkinMC permission hierarchies in an expandable interactive tree.</p>
-            <code>/sp tree [prefix]</code>
-          </div>
-          <div class="feature-card">
-            <h3>StonyPerms Java R/W</h3>
-            <p>Sync resolved snapshots, SSE live updates, Vault &amp; PlaceholderAPI metadata, and <code>/stonyperms editor</code> across Velocity, Paper / Folia, Fabric / Quilt, and NeoForge.</p>
-            <code>/stonyperms user &lt;player&gt; editor</code>
-          </div>
-          <div class="feature-card">
-            <h3>StonyPerms Pumpkin</h3>
-            <p>Answer PumpkinMC permission checks from Gate over HTTP, or run standalone from the canonical JSON store. Commands, contexts, and operator break-glass included.</p>
-            <code>/spb status &amp;&amp; /spb check &lt;player&gt; &lt;node&gt;</code>
-          </div>
-          <div class="feature-card">
-            <h3>Track Progressions</h3>
-            <p>Define ordered promotion tracks (e.g. donors or staff) and promote/demote players atomically via Gate or API.</p>
-            <code>/sp track &lt;track&gt; editor</code>
-          </div>
-          <div class="feature-card">
-            <h3>Portable Offline Codes</h3>
-            <p>Even with HTTP API disabled, open your complete snapshot in GitHub Pages and apply edits back in chat.</p>
-            <code>/sp applyedits sp1_...</code>
-          </div>
-        </section>
+    return `
+      <div class="home-stage">
+        <div class="home-wrap">
+          <section class="hero-v2">
+            <div class="hero-copy">
+              <a href="${esc(wikiHref('why-stonyperms'))}" class="hero-pill" data-route="/wiki/why-stonyperms">
+                <span class="hero-pill-dot"></span>
+                <span>${esc(ver)} · 6 Platforms · Apache-2.0</span>
+                ${icoArrow}
+              </a>
+              <h1>One permission engine.<br><span class="hero-accent">Every Minecraft server.</span></h1>
+              <p class="hero-sub">Run one authoritative permissions stack across Minekube Gate, Velocity, Paper / Folia, Fabric / Quilt, NeoForge, and PumpkinMC — with live SSE sync and a visual web editor built in.</p>
+              <div class="hero-actions">
+                <button type="button" class="btn btn-primary hero-btn-lg" id="home-open-demo">${icoPlay}<span>Launch Live Demo</span></button>
+                <button type="button" class="btn btn-secondary hero-btn-lg" id="home-open-download">${icoDl}<span>Download</span></button>
+                <a href="${esc(routeHref('/wiki'))}" class="btn btn-ghost hero-btn-lg" data-route="/wiki"><span>Documentation</span>${icoArrow}</a>
+              </div>
+              <div class="hero-platforms">
+                <span class="plat-chip"><span class="plat-dot plat-dot--gate"></span>Minekube Gate</span>
+                <span class="plat-chip"><span class="plat-dot plat-dot--java"></span>Velocity</span>
+                <span class="plat-chip"><span class="plat-dot plat-dot--java"></span>Paper / Folia</span>
+                <span class="plat-chip"><span class="plat-dot plat-dot--java"></span>Fabric / Quilt</span>
+                <span class="plat-chip"><span class="plat-dot plat-dot--java"></span>NeoForge</span>
+                <span class="plat-chip"><span class="plat-dot plat-dot--pumpkin"></span>PumpkinMC</span>
+              </div>
+            </div>
+
+            <div class="hero-preview" id="home-preview-card" role="button" tabindex="0" aria-label="Open interactive StonyPermsWeb demo">
+              <div class="hp-chrome">
+                <div class="hp-dots"><span></span><span></span><span></span></div>
+                <div class="hp-title">
+                  <img src="/assets/gem-gate.svg" alt="" width="18" height="18" decoding="async">
+                  <span>stonyperms · group/admin</span>
+                </div>
+                <span class="hp-live"><span class="hp-live-dot"></span>SSE LIVE</span>
+              </div>
+              <div class="hp-meta-bar">
+                <span class="hp-meta-pill hp-meta-pill--weight">weight 100</span>
+                <span class="hp-meta-pill hp-meta-pill--prefix">&amp;c[Admin]</span>
+                <span class="hp-meta-pill hp-meta-pill--parent">parent: mod</span>
+                <span class="hp-rev">rev #42</span>
+              </div>
+              <div class="hp-table">
+                <div class="hp-row hp-row--hdr">
+                  <span>Permission Node</span>
+                  <span>Value</span>
+                  <span>Context / TTL</span>
+                </div>
+                <div class="hp-row">
+                  <span class="hp-node">stonyperms.editor</span>
+                  <span class="hp-val hp-val--true">true</span>
+                  <span class="hp-ctx">global</span>
+                </div>
+                <div class="hp-row">
+                  <span class="hp-node">r=^worldedit\\.brush\\..+</span>
+                  <span class="hp-val hp-val--true">true</span>
+                  <span class="hp-ctx">server=creative</span>
+                </div>
+                <div class="hp-row">
+                  <span class="hp-node">essentials.tpa</span>
+                  <span class="hp-val hp-val--false">false</span>
+                  <span class="hp-ctx">world=pvp</span>
+                </div>
+                <div class="hp-row">
+                  <span class="hp-node">minecraft.command.ban</span>
+                  <span class="hp-val hp-val--true">true</span>
+                  <span class="hp-ctx">expires 14d</span>
+                </div>
+              </div>
+              <div class="hp-sync-bar">
+                <div class="hp-sync-nodes">
+                  <span class="hp-hub">Gate / Velocity</span>
+                  <span class="hp-sync-arrow">→</span>
+                  <span class="hp-target">Paper</span>
+                  <span class="hp-target">Fabric</span>
+                  <span class="hp-target">NeoForge</span>
+                  <span class="hp-target">Pumpkin</span>
+                  <span class="hp-target-short">all backends</span>
+                </div>
+                <span class="hp-sync-cta">Try demo ${icoArrow}</span>
+              </div>
+            </div>
+          </section>
+
+          <section class="home-section">
+            <div class="home-sec-head">
+              <div>
+                <span class="home-kicker">The StonyPerms Family</span>
+                <h2>Three repositories, one shared spec</h2>
+              </div>
+              <button type="button" class="home-sec-link" id="home-family-download">Compare &amp; download ${icoArrow}</button>
+            </div>
+            <div class="eco-grid">
+              <a href="${esc(wikiHref('quick-start'))}" class="eco-card eco-card--gate" data-route="/wiki/quick-start">
+                <div class="eco-top">
+                  <div class="eco-gem"><img src="/assets/gem-gate.svg" alt="StonyPerms Gate gem" width="48" height="48" loading="lazy" decoding="async"></div>
+                  <div>
+                    <h3>StonyPerms Gate</h3>
+                    <span class="eco-role">Go · Proxy Hub &amp; Web UI</span>
+                  </div>
+                </div>
+                <p>Compiles into Minekube Gate with SQLite, PostgreSQL, MySQL, YAML/JSON storage, HTTP/SSE hub, and embedded StonyPermsWeb.</p>
+                <span class="eco-foot">Quick start guide ${icoArrow}</span>
+              </a>
+
+              <a href="${esc(wikiHref('platforms-java'))}" class="eco-card eco-card--java" data-route="/wiki/platforms-java">
+                <div class="eco-top">
+                  <div class="eco-gem"><img src="/assets/gem-java.svg" alt="StonyPerms Java gem" width="48" height="48" loading="lazy" decoding="async"></div>
+                  <div>
+                    <h3>StonyPerms Java</h3>
+                    <span class="eco-role">Java 25 · Proxy Hub &amp; Backends</span>
+                  </div>
+                </div>
+                <p>Full Velocity proxy hub plus region-safe Paper/Folia (Vault &amp; PlaceholderAPI), Fabric/Quilt, and NeoForge adapters in bridge or standalone mode.</p>
+                <span class="eco-foot">Java platforms guide ${icoArrow}</span>
+              </a>
+
+              <a href="${esc(wikiHref('platforms-pumpkin'))}" class="eco-card eco-card--pumpkin" data-route="/wiki/platforms-pumpkin">
+                <div class="eco-top">
+                  <div class="eco-gem"><img src="/assets/gem-pumpkin.svg" alt="StonyPerms Pumpkin gem" width="48" height="48" loading="lazy" decoding="async"></div>
+                  <div>
+                    <h3>StonyPerms Pumpkin</h3>
+                    <span class="eco-role">Rust WASM · PumpkinMC 0.3.1</span>
+                  </div>
+                </div>
+                <p>Native WebAssembly component with zero JVM overhead. Run standalone on JSON or SQLite, or connect to a Gate or Velocity hub over HTTP.</p>
+                <span class="eco-foot">PumpkinMC guide ${icoArrow}</span>
+              </a>
+            </div>
+          </section>
+
+          <section class="home-section">
+            <div class="home-sec-head">
+              <div>
+                <span class="home-kicker">Built-In Tooling &amp; Engine</span>
+                <h2>Everything you need to run permissions at scale</h2>
+              </div>
+              <a href="${esc(wikiHref('why-stonyperms'))}" class="home-sec-link" data-route="/wiki/why-stonyperms">Why StonyPerms? ${icoArrow}</a>
+            </div>
+            <div class="bento-grid">
+              <div class="bento-card">
+                <div class="bento-top">
+                  <span class="bento-ico bento-ico--lime"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M11.5 2.5a1.4 1.4 0 0 1 2 2L6 12l-3 .75L3.75 9.75z"/></svg></span>
+                  <a href="${esc(routeHref('/editor'))}" class="bento-link" data-route="/editor">Open tool ${icoArrow}</a>
+                </div>
+                <h3>Web Permissions Editor</h3>
+                <p>Visual browser editor for groups, users, tracks, contexts, and expiry — with one-click Live Save over HTTP or portable offline edit codes.</p>
+                <div class="bento-cmd">/sp editor [filter]</div>
+              </div>
+
+              <div class="bento-card">
+                <div class="bento-top">
+                  <span class="bento-ico bento-ico--cyan"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8h2.5l1.75-4.5 2.5 9 1.75-4.5H14"/></svg></span>
+                  <a href="${esc(routeHref('/verbose'))}" class="bento-link" data-route="/verbose">Open tool ${icoArrow}</a>
+                </div>
+                <h3>Verbose Check Recorder</h3>
+                <p>Record live permission evaluations with wildcard filters, caller plugin &amp; stack-trace attribution, and instant shareable trace inspection.</p>
+                <div class="bento-cmd">/sp verbose record</div>
+              </div>
+
+              <div class="bento-card">
+                <div class="bento-top">
+                  <span class="bento-ico bento-ico--violet"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.5v11"/><path d="M4 6h5"/><path d="M4 11h7"/><circle cx="10.5" cy="6" r="1.5"/><circle cx="12.5" cy="11" r="1.5"/></svg></span>
+                  <a href="${esc(routeHref('/tree'))}" class="bento-link" data-route="/tree">Open tool ${icoArrow}</a>
+                </div>
+                <h3>Permission Tree Inspector</h3>
+                <p>Browse registered nodes and per-player color-coded permission states across Gate, Velocity, Paper/Folia, Fabric/Quilt, NeoForge, and Pumpkin.</p>
+                <div class="bento-cmd">/sp tree [scope] [player]</div>
+              </div>
+
+              <div class="bento-card">
+                <div class="bento-top">
+                  <span class="bento-ico bento-ico--teal"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 8a5.5 5.5 0 0 1 9.5-3.75"/><path d="M13.5 8a5.5 5.5 0 0 1-9.5 3.75"/><path d="M12 2v2.5H9.5"/><path d="M4 14v-2.5h2.5"/></svg></span>
+                  <a href="${esc(wikiHref('bridge-sync'))}" class="bento-link" data-route="/wiki/bridge-sync">How sync works ${icoArrow}</a>
+                </div>
+                <h3>Real-Time SSE &amp; ETag Sync</h3>
+                <p>Zero external message brokers required. Backends cache evaluated snapshots with ETag revalidation and receive instant invalidations over SSE.</p>
+                <div class="bento-cmd">GET /v1/events</div>
+              </div>
+
+              <div class="bento-card">
+                <div class="bento-top">
+                  <span class="bento-ico bento-ico--amber"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12.5 6.5 9l2.5 2.5L13 5.5"/><path d="M9.5 5.5H13V9"/></svg></span>
+                  <a href="${esc(wikiHref('tracks'))}" class="bento-link" data-route="/wiki/tracks">Tracks &amp; contexts ${icoArrow}</a>
+                </div>
+                <h3>Tracks, Contexts &amp; Regex</h3>
+                <p>Ordered promotion tracks, timed expiry, per-server &amp; per-world contexts, inheritance weights, Vault/PlaceholderAPI affixes, and regex nodes.</p>
+                <div class="bento-cmd">/sp track &lt;name&gt; editor</div>
+              </div>
+
+              <div class="bento-card">
+                <div class="bento-top">
+                  <span class="bento-ico bento-ico--coral"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5v7.5"/><path d="M5 7l3 3 3-3"/><path d="M2.5 11.5v1a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-1"/></svg></span>
+                  <a href="${esc(wikiHref('general-commands'))}" class="bento-link" data-route="/wiki/general-commands">Migration guide ${icoArrow}</a>
+                </div>
+                <h3>Native LuckPerms Importer</h3>
+                <p>Drop a LuckPerms export JSON or gzip archive straight into Gate, Java, or Pumpkin — users, groups, tracks, contexts, and expiry migrate cleanly.</p>
+                <div class="bento-cmd">/sp import luckperms &lt;file&gt;</div>
+              </div>
+            </div>
+          </section>
+
+          <section class="home-cta">
+            <div class="home-cta-copy">
+              <h2>Ready to unify permissions across your network?</h2>
+              <p>Self-hosted, zero telemetry, cross-language spec verified across Go, Java, and Rust.</p>
+            </div>
+            <div class="home-cta-actions">
+              <button type="button" class="btn btn-primary hero-btn-lg" id="home-cta-download">${icoDl}<span>Download StonyPerms</span></button>
+              <a href="${esc(wikiHref('quick-start'))}" class="btn btn-secondary hero-btn-lg" data-route="/wiki/quick-start"><span>Quick Start</span>${icoArrow}</a>
+            </div>
+          </section>
+        </div>
       </div>
     `;
   }
@@ -2849,8 +3013,18 @@
       };
     }
 
+    const openDemo = () => { loadEditorSession(window.STONYPERMS_DEMO.editor, 'demo', '', ''); navigate('/editor'); };
     const homeDemo = document.getElementById('home-open-demo');
-    if (homeDemo) homeDemo.onclick = () => { loadEditorSession(window.STONYPERMS_DEMO.editor, 'demo', '', ''); navigate('/editor'); };
+    if (homeDemo) homeDemo.onclick = openDemo;
+    const homePreview = document.getElementById('home-preview-card');
+    if (homePreview) {
+      homePreview.onclick = openDemo;
+      homePreview.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDemo(); } };
+    }
+    ['home-open-download', 'home-family-download', 'home-cta-download'].forEach(id => {
+      const btn = document.getElementById(id);
+      if (btn) btn.onclick = openDownloadModal;
+    });
     const edDemo = document.getElementById('btn-editor-demo');
     if (edDemo) edDemo.onclick = () => { loadEditorSession(window.STONYPERMS_DEMO.editor, 'demo', '', ''); render(); };
     const vbDemo = document.getElementById('btn-verbose-demo');

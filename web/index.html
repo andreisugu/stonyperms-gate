@@ -15,27 +15,31 @@
         <span class="brand-name">StonyPerms</span>
       </a>
       <span class="nav-divider"></span>
-      <span class="nav-tagline">Gate Proxy &amp; Cross-Server Permissions</span>
+      <span class="nav-tagline">Cross-Server Minecraft Permissions</span>
       <span id="session-mode-pill" class="mode-pill hidden"></span>
     </div>
 
     <div class="nav-right">
       <button type="button" class="search-trigger" id="btn-global-search" title="Search (Ctrl+K)">
-        <span class="icon">⌕</span>
-        <span class="search-label">SEARCH</span>
+        <svg class="nav-svg" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.25" cy="7.25" r="4.75"/><path d="m13.5 13.5-2.9-2.9"/></svg>
+        <span class="search-label">Search</span>
         <span class="kbd-group"><kbd>Ctrl</kbd><kbd>K</kbd></span>
       </button>
 
-      <button type="button" class="nav-link" id="nav-download">
-        <span class="nav-ico">⬇</span> DOWNLOAD
+      <button type="button" class="nav-link nav-link--accent" id="nav-download">
+        <svg class="nav-ico nav-svg" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v7.5"/><path d="M4.75 7.25 8 10.5l3.25-3.25"/><path d="M2.5 13h11"/></svg>
+        <span>Download</span>
       </button>
       <a href="/wiki" class="nav-link" data-route="/wiki">
-        <span class="nav-ico">▤</span> WIKI
+        <svg class="nav-ico nav-svg" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 3.5h4.25A1.75 1.75 0 0 1 8.5 5.25V13a1.5 1.5 0 0 0-1.5-1.5H2.5z"/><path d="M13.5 3.5H9.25A1.75 1.75 0 0 0 7.5 5.25V13A1.5 1.5 0 0 1 9 11.5h4.5z"/></svg>
+        <span>Wiki</span>
       </a>
 
       <div class="dropdown" id="tools-dropdown">
         <button type="button" class="nav-link dropdown-toggle" id="btn-tools-menu" aria-expanded="false">
-          <span class="nav-ico">⚒</span> TOOLS <span class="caret">▾</span>
+          <svg class="nav-ico nav-svg" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2.5" width="5" height="5" rx="1"/><rect x="9" y="2.5" width="5" height="5" rx="1"/><rect x="2" y="9.5" width="5" height="5" rx="1"/><rect x="9" y="9.5" width="5" height="5" rx="1"/></svg>
+          <span>Tools</span>
+          <svg class="caret-svg" width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 4.5 3 3 3-3"/></svg>
         </button>
         <div class="dropdown-menu" id="tools-menu">
           <a href="/editor" class="dropdown-item" data-route="/editor">
