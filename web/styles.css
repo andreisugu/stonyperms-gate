@@ -239,23 +239,167 @@ kbd {
   .feature-grid { grid-template-columns: 1fr; gap: 12px; }
 }
 
-/* Download panel: one card per repository, each with its golem gem. */
-.dl-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
-.dl-card { display: flex; flex-direction: column; gap: 10px; padding: 16px; }
-.dl-top { display: flex; align-items: center; gap: 12px; }
-.dl-gem { width: 46px; height: 46px; flex-shrink: 0; }
-.dl-head { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.dl-head h3 { margin: 0; font-size: 15px; }
-.dl-platform { font-size: 11px; color: var(--text-dim); font-family: var(--mono); line-height: 1.35; }
-.dl-card p { margin: 0; font-size: 13px; line-height: 1.5; }
-.dl-card p code { white-space: normal; word-break: break-word; }
-.dl-asset { font-size: 11px; color: var(--text-dim); font-family: var(--mono); }
-.dl-asset code {
-  display: inline-block; font-size: 11px; padding: 3px 7px; color: var(--text-muted);
-  background: var(--bg-dark); border: 1px solid var(--border); border-radius: 4px;
-  max-width: 100%; overflow-wrap: anywhere;
+/* Download panel: one card per repository, each tinted to match its golem chest gem. */
+.modal-box.modal-download .modal-hdr { padding: 16px 22px; }
+.modal-box.modal-download .modal-body { padding: 18px 22px 20px; gap: 16px; }
+.modal-box.modal-download .modal-ftr { padding: 12px 22px; }
+.dl-intro p { margin: 0; color: var(--text-muted); font-size: 13.5px; line-height: 1.5; }
+
+.dl-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
 }
-.dl-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 4px; }
+.dl-card {
+  --dl-tint: #2dd4bf;
+  --dl-tint-soft: rgba(45, 212, 191, 0.12);
+  --dl-tint-border: rgba(45, 212, 191, 0.32);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  border-top: 2px solid var(--dl-tint);
+  background:
+    radial-gradient(circle at top left, var(--dl-tint-soft), transparent 58%),
+    linear-gradient(180deg, #1b1f26 0%, #15181e 100%);
+  transition: border-color 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
+}
+.dl-card:hover {
+  border-color: var(--dl-tint-border);
+  border-top-color: var(--dl-tint);
+  transform: translateY(-1px);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+}
+.dl-card--gate {
+  --dl-tint: #2dd4bf;
+  --dl-tint-soft: rgba(45, 212, 191, 0.11);
+  --dl-tint-border: rgba(45, 212, 191, 0.34);
+}
+.dl-card--java {
+  --dl-tint: #f87171;
+  --dl-tint-soft: rgba(248, 113, 113, 0.11);
+  --dl-tint-border: rgba(248, 113, 113, 0.34);
+}
+.dl-card--pumpkin {
+  --dl-tint: #fb923c;
+  --dl-tint-soft: rgba(251, 146, 60, 0.11);
+  --dl-tint-border: rgba(251, 146, 60, 0.34);
+}
+
+.dl-top { display: flex; align-items: center; gap: 12px; }
+.dl-gem-wrap {
+  width: 52px;
+  height: 52px;
+  border-radius: 12px;
+  background: var(--bg-dark);
+  border: 1px solid var(--dl-tint-border);
+  box-shadow: 0 0 18px var(--dl-tint-soft);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.dl-gem { width: 42px; height: 42px; object-fit: contain; display: block; }
+.dl-head { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.dl-head h3 { margin: 0; font-size: 16px; font-weight: 700; color: var(--text); letter-spacing: -0.01em; }
+.dl-role { font-size: 11.5px; font-weight: 600; color: var(--dl-tint); line-height: 1.25; }
+
+.dl-tags { display: flex; flex-wrap: wrap; gap: 5px; }
+.dl-tag {
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: var(--text-muted);
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 3px 7px;
+  white-space: nowrap;
+}
+
+.dl-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-muted);
+}
+
+.dl-artifact-box {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 9px 11px;
+  border-radius: 7px;
+  background: var(--bg-dark);
+  border: 1px solid var(--border);
+}
+.dl-artifact-label {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--text-dim);
+}
+.dl-artifact-line {
+  font-family: var(--mono);
+  font-variant-ligatures: none;
+  font-size: 11px;
+  letter-spacing: -0.01em;
+  color: var(--text);
+  line-height: 1.45;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dl-artifact-hint {
+  font-family: var(--mono);
+  font-variant-ligatures: none;
+  font-size: 10.5px;
+  letter-spacing: -0.01em;
+  color: var(--text-dim);
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dl-links { display: flex; align-items: center; gap: 8px; padding-top: 2px; }
+.dl-btn-main { flex: 1; justify-content: center; gap: 6px; padding: 7px 12px; }
+.dl-btn-sec { white-space: nowrap; padding: 7px 11px; }
+
+.dl-callout {
+  padding: 11px 14px;
+  border-radius: 8px;
+  background: rgba(148, 223, 3, 0.055);
+  border: 1px solid rgba(148, 223, 3, 0.2);
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+.dl-callout a {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: rgba(148, 223, 3, 0.45);
+  text-underline-offset: 2px;
+}
+.dl-callout a:hover { color: var(--accent-hover); text-decoration-color: var(--accent-hover); }
+
+@media (max-width: 860px) {
+  .dl-grid { grid-template-columns: 1fr; }
+  .dl-artifact-line, .dl-artifact-hint { white-space: normal; overflow-wrap: anywhere; }
+}
+@media (max-width: 640px) {
+  .modal-backdrop { padding: 10px; }
+  .modal-box.modal-download .modal-hdr { padding: 14px 16px; }
+  .modal-box.modal-download .modal-body { padding: 14px 16px; gap: 12px; }
+  .modal-box.modal-download .modal-ftr { padding: 10px 16px; }
+  .dl-card { padding: 14px; gap: 10px; }
+}
 
 /* Landing Session Prompt Card */
 .center-stage {
@@ -1051,7 +1195,7 @@ kbd {
   max-width: 620px; width: 100%; max-height: 88vh; display: flex; flex-direction: column;
   box-shadow: 0 24px 64px rgba(0,0,0,0.55);
 }
-.modal-box.modal-wide { max-width: 840px; }
+.modal-box.modal-wide { max-width: 1040px; }
 .modal-hdr {
   padding: 14px 18px; border-bottom: 1px solid var(--border);
   display: flex; align-items: center; justify-content: space-between;

@@ -2202,66 +2202,93 @@
   // "latest" ref and the nightly tag, so no release number is baked in here.
   const SUITE_DOWNLOADS = [
     {
+      id: 'gate',
       name: 'StonyPerms Gate',
       gem: '/assets/gem-gate.svg',
-      platform: 'Minekube Gate proxy',
-      what: 'The permission engine, storage, HTTP API &amp; SSE, and the web UI you are reading.',
-      asset: 'no file: it compiles into your Gate binary',
+      role: 'Go · Proxy Hub',
+      tags: ['Minekube Gate', 'HTTP / SSE', 'Web UI'],
+      what: 'Authoritative permission engine, SQL/file storage, HTTP/SSE API, and embedded StonyPermsWeb compiled straight into your Gate proxy.',
+      artifactLabel: 'Build Method',
+      artifacts: ['Go module (compiles into Gate)'],
+      artifactHint: 'github.com/andreisugu/stonyperms-gate',
       release: 'https://github.com/andreisugu/stonyperms-gate/releases/latest',
-      extra: ['Module docs', 'https://pkg.go.dev/github.com/andreisugu/stonyperms-gate']
+      extra: ['Go Docs', 'https://pkg.go.dev/github.com/andreisugu/stonyperms-gate']
     },
     {
+      id: 'java',
       name: 'StonyPerms Java',
       gem: '/assets/gem-java.svg',
-      platform: 'Velocity 4.4 · Paper / Folia · Fabric / Quilt · NeoForge (MC 26.4.1)',
-      what: 'Full Velocity proxy hub (HTTP/SSE + Web UI) plus Paper/Folia (region-safe + Vault/PlaceholderAPI), Fabric/Quilt (standard Fabric API + <code>fabric-permissions-api</code>), and NeoForge adapters with <code>/stonyperms</code> and <code>/sp</code>.',
-      asset: '<code>stonyperms-java-{velocity,paper,fabric,neoforge,core}.jar</code>',
+      role: 'Java 25 · Proxy & Backends',
+      tags: ['Velocity 4.4', 'Paper / Folia', 'Fabric / Quilt', 'NeoForge', 'MC 26.4.1'],
+      what: 'Full Velocity proxy hub with embedded Web UI, plus Paper/Folia (Vault &amp; PlaceholderAPI), Fabric/Quilt, and NeoForge adapters.',
+      artifactLabel: 'Release JARs',
+      artifacts: ['stonyperms-java-<platform>.jar'],
+      artifactHint: 'velocity · paper · fabric · neoforge',
       release: 'https://github.com/andreisugu/stonyperms-java/releases/latest',
       extra: ['Nightly', 'https://github.com/andreisugu/stonyperms-java/releases/tag/nightly']
     },
     {
+      id: 'pumpkin',
       name: 'StonyPerms Pumpkin',
       gem: '/assets/gem-pumpkin.svg',
-      platform: 'PumpkinMC, WASM component',
-      what: 'Answers Pumpkin permission checks from Gate, or from a local JSON or SQLite store.',
-      asset: '<code>stonyperms-pumpkin-&lt;version&gt;.wasm</code>',
+      role: 'Rust WASM · Standalone & Bridge',
+      tags: ['PumpkinMC 0.3.1', 'JSON', 'SQLite', 'Bridge'],
+      what: 'Native WebAssembly component for PumpkinMC. Run standalone with JSON or SQLite, or bridge to a Gate or Velocity hub.',
+      artifactLabel: 'WASM Components',
+      artifacts: ['stonyperms-pumpkin-<ver>.wasm', 'stonyperms-pumpkin-<ver>-sqlite.wasm'],
+      artifactHint: '',
       release: 'https://github.com/andreisugu/stonyperms-pumpkin/releases/latest',
       extra: ['Nightly', 'https://github.com/andreisugu/stonyperms-pumpkin/releases/tag/nightly']
     }
   ];
 
   function renderSuiteDownloadCards() {
+    const dlIcon = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v7.5"/><path d="M4.75 7.25 8 10.5l3.25-3.25"/><path d="M2.5 13h11"/></svg>`;
     return SUITE_DOWNLOADS.map(item => {
       const extra = item.extra
-        ? `<a href="${item.extra[1]}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">${item.extra[0]}</a>`
+        ? `<a href="${item.extra[1]}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm dl-btn-sec">${item.extra[0]}</a>`
         : '';
+      const tags = item.tags.map(t => `<span class="dl-tag">${t}</span>`).join('');
+      const files = item.artifacts.map(f => `<div class="dl-artifact-line">${esc(f)}</div>`).join('');
+      const hint = item.artifactHint ? `<div class="dl-artifact-hint">${esc(item.artifactHint)}</div>` : '';
       return `
-        <div class="feature-card dl-card">
+        <article class="dl-card dl-card--${item.id}">
           <div class="dl-top">
-            <img class="dl-gem" src="${item.gem}" alt="${esc(item.name)} gem" width="1024" height="1024" loading="lazy" decoding="async">
+            <div class="dl-gem-wrap">
+              <img class="dl-gem" src="${item.gem}" alt="${esc(item.name)} gem" width="1024" height="1024" loading="lazy" decoding="async">
+            </div>
             <div class="dl-head">
               <h3>${item.name}</h3>
-              <span class="dl-platform">${item.platform}</span>
+              <span class="dl-role">${item.role}</span>
             </div>
           </div>
-          <p>${item.what}</p>
-          <p class="dl-asset">${item.asset}</p>
+          <div class="dl-tags">${tags}</div>
+          <p class="dl-desc">${item.what}</p>
+          <div class="dl-artifact-box">
+            <span class="dl-artifact-label">${item.artifactLabel}</span>
+            ${files}
+            ${hint}
+          </div>
           <div class="dl-links">
-            <a href="${item.release}" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm">Download</a>
+            <a href="${item.release}" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm dl-btn-main">${dlIcon}<span>Latest Release</span></a>
             ${extra}
           </div>
-        </div>`;
+        </article>`;
     }).join('');
   }
 
   function openDownloadModal() {
     openModal('Download StonyPerms', `
-      <p style="margin:0;color:var(--text-muted)">Three repositories, one permission system. Every release is tagged with the same version across all of them.</p>
+      <div class="dl-intro">
+        <p>Three repositories, one permission system — every release is tagged in lockstep across Gate, Java, and Pumpkin.</p>
+      </div>
       <div class="dl-grid">${renderSuiteDownloadCards()}</div>
-      <p class="dl-asset" style="margin:0">Building a custom Gate binary? <a href="https://github.com/andreisugu/gate-plugin-builder" target="_blank" rel="noopener noreferrer">gate-plugin-builder</a> resolves and compiles these plugins for you. Step-by-step setup lives in the <a href="${esc(wikiHref('quick-start'))}" data-modal-wiki="quick-start">Quick Start wiki</a>.</p>
+      <div class="dl-callout">
+        <span>Building a custom Gate binary? <a href="https://github.com/andreisugu/gate-plugin-builder" target="_blank" rel="noopener noreferrer">gate-plugin-builder</a> resolves and compiles plugins automatically. Step-by-step setup lives in the <a href="${esc(wikiHref('quick-start'))}" data-modal-wiki="quick-start">Quick Start guide</a>.</span>
+      </div>
     `);
     const box = document.querySelector('#modal-root .modal-box');
-    if (box) box.classList.add('modal-wide');
+    if (box) box.classList.add('modal-wide', 'modal-download');
     document.querySelectorAll('#modal-root [data-modal-wiki]').forEach(a => {
       a.onclick = ev => {
         if (isModifiedClick(ev)) return;
