@@ -54,7 +54,7 @@ window.STONYPERMS_WIKI = [
       <ol>
         <li>Place <code>stonyperms-java-paper-&lt;version&gt;.jar</code> into <code>plugins/</code> on either Paper or Folia. No separate Folia build is required.</li>
         <li>The plugin declares <code>folia-supported: true</code>, so Folia loads it directly and routes region-sensitive work through Folia's schedulers instead of the legacy global tick loop.</li>
-        <li>Start once to generate <code>plugins/StonyPerms/config.yml</code>, then configure <code>mode: "bridge"</code> (default) or <code>mode: "standalone"</code>.</li>
+        <li>Start once to generate <code>plugins/StonyPerms/config.yml</code> (defaults to <code>mode: "standalone"</code>; switch to <code>mode: "bridge"</code> when connecting to Gate or Velocity).</li>
       </ol>
       <h3>Folia region-thread safety</h3>
       <ul>
@@ -70,7 +70,7 @@ window.STONYPERMS_WIKI = [
         <li>On Fabric, place <code>stonyperms-java-fabric-&lt;version&gt;.jar</code>, <strong>Fabric API</strong>, and <code>fabric-permissions-api</code> into <code>mods/</code>.</li>
         <li>On <strong>Quilt Loader</strong>, place the exact same <code>stonyperms-java-fabric-&lt;version&gt;.jar</code> into <code>mods/</code> alongside standard <strong>Fabric API</strong> and <code>fabric-permissions-api</code> (QSL/QFAPI were discontinued in late 2025/early 2026; Quilt Loader runs standard Fabric mods natively via <code>fabric.mod.json</code>).</li>
         <li>There is no separate Quilt artifact. StonyPerms uses only public Fabric APIs and requires <code>fabricloader &gt;=0.18.4</code>; ensure your Quilt Loader release's reported <code>fabricloader</code> version also satisfies your Fabric API release for Minecraft 26.4.1, and run Java 25+.</li>
-        <li>Start once to generate <code>config/stonyperms.json</code>, then configure <code>mode: "bridge"</code> or <code>mode: "standalone"</code>.</li>
+        <li>Start once to generate <code>config/stonyperms.json</code> (defaults to <code>mode: "standalone"</code>; switch to <code>mode: "bridge"</code> when connecting to Gate or Velocity).</li>
       </ol>
       <p><strong>Recommended Fabric / Quilt platform tags:</strong> <code>Fabric</code>, <code>Quilt</code>, <code>Server</code>, <code>fabric-permissions-api</code>.</p>
     `
