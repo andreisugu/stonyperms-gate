@@ -11,6 +11,22 @@
 
 Keep your proxy as the single source of truth across your entire Minecraft network — Paper / Folia, Fabric / Quilt, Velocity, and PumpkinMC backends sync live over HTTP + Server-Sent Events with identical evaluation semantics verified against a shared cross-language conformance spec.
 
+[![StonyPermsWeb Editor](https://raw.githubusercontent.com/andreisugu/stonyperms-gate/main/docs/assets/stonyperms-web-editor.png)](https://stonyperms.192015145.xyz/editor?demo=1)
+
+---
+
+## Migrating from LuckPerms
+
+Export from LuckPerms (`/lp export lp-migration`), copy `lp-migration.json.gz` into StonyPerms' `exports/` folder, and run:
+
+```text
+/sp import luckperms lp-migration.json.gz --replace
+```
+
+Groups, weights, prefixes/suffixes, inheritance, regex `r=` rules, contexts, temporary expiries, tracks, and users migrate natively — and `/sp` provides full LuckPerms-style CLI command parity.
+
+> **Supported Versions Policy:** StonyPerms intentionally targets the modern unobfuscated Minecraft era (**Minekube Gate**, **Velocity 4.4+**, **Minecraft 26.4.1+ / Java 25+**, and **PumpkinMC 0.3.1+**). No backports to legacy Minecraft `1.8`–`1.21` are planned.
+
 ---
 
 ## Key Features

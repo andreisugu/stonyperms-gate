@@ -32,6 +32,16 @@
   <a href="#-minekube-gate-extensions-suite">Gate Suite</a>
 </p>
 
+<a href="https://stonyperms.192015145.xyz/editor?demo=1">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/stonyperms-web-editor-light.png" />
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/stonyperms-web-editor.png" />
+    <img src="docs/assets/stonyperms-web-editor.png" alt="StonyPermsWeb Permissions Editor — click to try the interactive demo" width="880" />
+  </picture>
+</a>
+<br />
+<sub><em>Built-in <strong>StonyPermsWeb</strong> Editor with one-click Live Save — <a href="https://stonyperms.192015145.xyz/editor?demo=1">launch interactive demo</a></em></sub>
+
 </div>
 
 ---
@@ -60,6 +70,24 @@ Do these two extra steps on Gate so backends can sync live over HTTP + SSE:
 2. In `config/stonyperms.toml`, set `enabled = true` under `[http_api]` and restart Gate. Copy that token to each backend server and follow its Quick Start:
    - **Velocity, Paper / Folia, Fabric / Quilt, NeoForge:** [`stonyperms-java` Quick Start](https://github.com/andreisugu/stonyperms-java#-quick-start)
    - **PumpkinMC:** [`stonyperms-pumpkin` Quick Start](https://github.com/andreisugu/stonyperms-pumpkin#-quick-start)
+
+---
+
+## 🔄 Migrating from LuckPerms
+
+Already running LuckPerms? Migrate your entire setup in two commands — groups, weights, prefixes/suffixes, parent inheritance, regex `r=` rules, multi-value contexts, temporary expiries, tracks, and users all convert automatically:
+
+```text
+# 1. On your existing LuckPerms server:
+/lp export lp-migration
+
+# 2. Copy lp-migration.json.gz into StonyPerms' exports/ folder and run:
+/sp import luckperms lp-migration.json.gz --replace
+```
+
+Staff muscle memory carries over directly: `/sp` implements full LuckPerms-style command parity (`creategroup`, `deletegroup`, `listgroups`, `createtrack`, `listtracks`, `user`/`group`/`track`/`log`, `settemp`, `addtemp`, `promote`/`demote`, `clone`, `clear`, `bulkupdate`, `verbose`, `tree`).
+
+> **Supported Versions Policy:** StonyPerms intentionally targets the modern unobfuscated Minecraft era (**Minekube Gate**, **Velocity 4.4+**, **Minecraft 26.4.1+** on Paper/Folia/Fabric/Quilt/NeoForge with **Java 25+**, and **PumpkinMC 0.3.1+**) instead of carrying legacy NMS/reflection shims. No backports to Minecraft `1.8`–`1.21` are planned — if your network is staying on `1.21` or older, LuckPerms remains the right choice for that version line.
 
 ---
 

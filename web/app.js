@@ -936,7 +936,7 @@
                     <span class="eco-role">Go · Proxy Hub &amp; Web UI</span>
                   </div>
                 </div>
-                <p>Compiles into Minekube Gate with SQLite, PostgreSQL, MySQL, YAML/JSON storage, HTTP/SSE hub, and embedded StonyPermsWeb.</p>
+                <p>Compiles into Minekube Gate with SQLite, PostgreSQL, MySQL, JSON storage, HTTP/SSE hub, and embedded StonyPermsWeb.</p>
                 <span class="eco-foot">Quick start guide ${icoArrow}</span>
               </a>
 
@@ -2372,11 +2372,13 @@
       role: 'Go · Proxy Hub',
       tags: ['Minekube Gate', 'HTTP / SSE', 'Web UI'],
       what: 'Authoritative permission engine, SQL/file storage, HTTP/SSE API, and embedded StonyPermsWeb compiled straight into your Gate proxy.',
-      artifactLabel: 'Build Method',
-      artifacts: ['Go module (compiles into Gate)'],
+      artifactLabel: 'Build Method (No Standalone Binary)',
+      artifacts: ['Go module — compiles into your Gate binary'],
       artifactHint: 'github.com/andreisugu/stonyperms-gate',
+      ctaLabel: 'Setup Guide',
+      ctaWiki: 'quick-start',
       release: 'https://github.com/andreisugu/stonyperms-gate/releases/latest',
-      extra: ['Go Docs', 'https://pkg.go.dev/github.com/andreisugu/stonyperms-gate']
+      extra: ['Releases', 'https://github.com/andreisugu/stonyperms-gate/releases/latest']
     },
     {
       id: 'java',
@@ -2408,10 +2410,14 @@
 
   function renderSuiteDownloadCards() {
     const dlIcon = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v7.5"/><path d="M4.75 7.25 8 10.5l3.25-3.25"/><path d="M2.5 13h11"/></svg>`;
+    const arrowIcon = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8h9"/><path d="M8.75 4.25 12.5 8l-3.75 3.75"/></svg>`;
     return SUITE_DOWNLOADS.map(item => {
       const extra = item.extra
         ? `<a href="${item.extra[1]}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm dl-btn-sec">${item.extra[0]}</a>`
         : '';
+      const primaryBtn = item.ctaWiki
+        ? `<a href="${esc(wikiHref(item.ctaWiki))}" data-modal-wiki="${esc(item.ctaWiki)}" class="btn btn-primary btn-sm dl-btn-main">${arrowIcon}<span>${esc(item.ctaLabel || 'Setup Guide')}</span></a>`
+        : `<a href="${item.release}" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm dl-btn-main">${dlIcon}<span>${esc(item.ctaLabel || 'Latest Release')}</span></a>`;
       const tags = item.tags.map(t => `<span class="dl-tag">${t}</span>`).join('');
       const files = item.artifacts.map(f => `<div class="dl-artifact-line">${esc(f)}</div>`).join('');
       const hint = item.artifactHint ? `<div class="dl-artifact-hint">${esc(item.artifactHint)}</div>` : '';
@@ -2434,7 +2440,7 @@
             ${hint}
           </div>
           <div class="dl-links">
-            <a href="${item.release}" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm dl-btn-main">${dlIcon}<span>Latest Release</span></a>
+            ${primaryBtn}
             ${extra}
           </div>
         </article>`;
@@ -3703,6 +3709,10 @@
         if (kind === 'verbose') { STATE.verbose = payload; STATE.mode = 'live'; }
         else if (kind === 'tree') { STATE.tree = payload; STATE.mode = 'live'; }
         else { loadEditorSession(payload, 'live', apiBase, loc.session, loc.target); }
+      } else if (new URLSearchParams(window.location.search).get('demo') === '1' && window.STONYPERMS_DEMO) {
+        if (loc.route === '/verbose') { STATE.verbose = window.STONYPERMS_DEMO.verbose; STATE.mode = 'demo'; }
+        else if (loc.route === '/tree') { STATE.tree = window.STONYPERMS_DEMO.tree; STATE.mode = 'demo'; }
+        else if (loc.route === '/editor') { loadEditorSession(window.STONYPERMS_DEMO.editor, 'demo', '', ''); }
       }
     } catch (err) {
       toast(err.message || 'Failed to load session', true);

@@ -135,6 +135,13 @@ window.STONYPERMS_WIKI = [
         <p>Plain <code>/sp import lp-migration.json.gz</code> also auto-detects LuckPerms exports automatically. Weights, display names, parent inheritance, priorities, escaped dots in prefixes/suffixes/meta, multi-value contexts (e.g. <code>server: ["hub", "lobby"]</code>), temporary expiries, regex <code>r=</code> permissions, tracks, and user assignments are all converted losslessly.</p>
       </div>
 
+      <h2>Supported Versions Policy</h2>
+      <p>StonyPerms intentionally targets the modern unobfuscated Minecraft era — <strong>Minecraft 26.4.1+</strong>, <strong>Java 25+</strong>, <strong>Velocity 4.4+</strong>, <strong>Minekube Gate</strong>, and <strong>PumpkinMC 0.3.1+</strong> — rather than carrying a decade of legacy Bukkit/NMS compatibility shims.</p>
+      <div class="wiki-callout note">
+        <div class="wiki-callout-title">Running Minecraft 1.21 or Older?</div>
+        <p>No backports to Minecraft <code>1.8</code>–<code>1.21</code> are planned. If your server is staying on an older Minecraft version, LuckPerms remains the right tool for that line; StonyPerms is built cleanly for modern <code>26.x+</code> servers and polyglot Gate / Velocity / Pumpkin networks.</p>
+      </div>
+
       <h2>Feature Highlights</h2>
       <table>
         <thead>
