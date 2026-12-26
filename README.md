@@ -19,6 +19,7 @@
 </p>
 
 <p>
+  <a href="#-quick-start">Quick Start</a> •
   <a href="#-stonyperms-family">Family</a> •
   <a href="#-key-features">Features</a> •
   <a href="#-installation">Installation</a> •
@@ -32,6 +33,33 @@
 </p>
 
 </div>
+
+---
+
+## 🚀 Quick Start
+
+Get StonyPerms running on **Minekube Gate** in 3 steps:
+
+1. **Add the plugin to Gate**
+   - **Using [`gate-plugin-builder`](https://github.com/andreisugu/gate-plugin-builder) or a Pelican/Pterodactyl egg:** add `github.com/andreisugu/stonyperms-gate` to your `plugins.txt` or `GATE_PLUGINS`.
+   - **Building Gate in Go yourself:** run `go get github.com/andreisugu/stonyperms-gate` and append `stonyperms.Plugin` to `proxy.Plugins` (see [Installation](#-installation) below).
+2. **Extra step — enable Gate's built-in command checks**
+   In Gate's `config.yml`, set `requireBuiltinCommandPermissions: true`. Without this, Gate's built-in commands (`/server`, `/send`, `/glist`) skip permission checks.
+3. **Start Gate & manage permissions**
+   First boot creates `config/stonyperms.toml` using local JSON storage — ready to use right away. Run `/sp info` to verify, `/sp user <name> parent add admin` to grant a group, or `/sp editor` to open the browser editor.
+
+### Connecting backend servers? (Paper, Folia, Fabric, Quilt, NeoForge, Pumpkin)
+
+Do these two extra steps on Gate so backends can sync live over HTTP + SSE:
+
+1. Create a read token file (at least 16 characters):
+   ```bash
+   openssl rand -hex 32 > config/stonyperms-api.token
+   chmod 600 config/stonyperms-api.token
+   ```
+2. In `config/stonyperms.toml`, set `api_enabled = true` and restart Gate. Copy that token to each backend server and follow its Quick Start:
+   - **Velocity, Paper / Folia, Fabric / Quilt, NeoForge:** [`stonyperms-java` Quick Start](https://github.com/andreisugu/stonyperms-java#-quick-start)
+   - **PumpkinMC:** [`stonyperms-pumpkin` Quick Start](https://github.com/andreisugu/stonyperms-pumpkin#-quick-start)
 
 ---
 
@@ -100,7 +128,7 @@ func main() {
 
 ## 🗄️ Storage Backends & Migration
 
-StonyPerms supports flat-file JSON alongside three pure-Go (`CGO_ENABLED=0` compatible) relational SQL drivers adhering to the canonical v1 schema in [`spec/SPEC.md`](spec/SPEC.md) §10:
+StonyPerms supports flat-file JSON alongside three pure-Go (`CGO_ENABLED=0` compatible) relational SQL drivers adhering to the canonical v1 schema in [`spec/SPEC.md`](spec/SPEC.md) §9:
 
 | Backend (`storage_type`) | Driver | Notes |
 | :--- | :--- | :--- |
