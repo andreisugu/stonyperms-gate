@@ -67,17 +67,21 @@ func main() {
 ## Minimal Hub Configuration (`config/stonyperms.toml`)
 
 ```toml
-default_group = "default"
-storage_type = "json"                # json | sqlite | mysql | mariadb | postgresql
-apply_gate_permissions = true
+[proxy]
+apply_proxy_permissions = true
 apply_server_contexts = true
 
+[standalone]
+storage_type = "json"                # json | sqlite | mysql | mariadb | postgresql
+default_group = "default"
+
 # Optional HTTP + SSE hub & embedded StonyPermsWeb UI
-api_enabled = true
-api_listen = "127.0.0.1:8737"
-api_token_file = "config/stonyperms-api.token"
-api_sse_enabled = true
-# api_editor_public_url = "https://perms.example.com"
+[http_api]
+enabled = true
+listen = "127.0.0.1:8737"
+token_file = "config/stonyperms-api.token"
+sse_enabled = true
+# editor_public_url = "https://perms.example.com"
 ```
 
 ---

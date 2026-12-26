@@ -57,7 +57,7 @@ Do these two extra steps on Gate so backends can sync live over HTTP + SSE:
    openssl rand -hex 32 > config/stonyperms-api.token
    chmod 600 config/stonyperms-api.token
    ```
-2. In `config/stonyperms.toml`, set `api_enabled = true` and restart Gate. Copy that token to each backend server and follow its Quick Start:
+2. In `config/stonyperms.toml`, set `enabled = true` under `[http_api]` and restart Gate. Copy that token to each backend server and follow its Quick Start:
    - **Velocity, Paper / Folia, Fabric / Quilt, NeoForge:** [`stonyperms-java` Quick Start](https://github.com/andreisugu/stonyperms-java#-quick-start)
    - **PumpkinMC:** [`stonyperms-pumpkin` Quick Start](https://github.com/andreisugu/stonyperms-pumpkin#-quick-start)
 
@@ -157,9 +157,9 @@ Database passwords are resolved in priority order without committing secrets to 
 | **Web Permissions Editor** | `/sp editor [filter]`<br>`/sp user <user> editor`<br>`/sp group <group> editor`<br>`/sp track <track> editor` | Edit groups, tracks, users, weights, prefixes/suffixes, meta keys, expiry & contexts with autocomplete and **Live Save** (`POST /v1/editor/sessions/{token}/save`) or portable `/sp applyedits <code>`. |
 | **Verbose Viewer** | `/sp verbose record [filter]`<br>`/sp verbose paste` | Silently capture evaluated checks in Gate (`2000` bounded ring) and inspect `true` / `false` / `undefined` results & resolution sources in the browser. |
 | **Permission Tree** | `/sp tree [root]` | Browse registered Gate + stored + Paper / Folia, Fabric / Quilt, and NeoForge plugin permissions as an expandable tree. |
-| **Built-In Wiki & Demo** | [Live StonyPermsWeb](https://stonyperms.192015145.xyz/) | Hosted on GitHub Pages with interactive **View Demo**, full command wiki, and `Ctrl+K` global search; embedded directly on Gate's HTTP server when `api_enabled = true`. |
+| **Built-In Wiki & Demo** | [Live StonyPermsWeb](https://stonyperms.192015145.xyz/) | Hosted on GitHub Pages with interactive **View Demo**, full command wiki, and `Ctrl+K` global search; embedded directly on Gate's HTTP server when `[http_api] enabled = true`. |
 
-Set `api_editor_public_url` in `config/stonyperms.toml` if Gate sits behind an HTTPS reverse proxy; when `api_enabled = false`, `/sp editor` automatically encodes a compressed `sp1_` snapshot URL pointing at [StonyPermsWeb](https://stonyperms.192015145.xyz/editor) so edits can be applied in chat via `/sp applyedits <code>`.
+Set `[http_api].editor_public_url` in `config/stonyperms.toml` if Gate sits behind an HTTPS reverse proxy; when `[http_api].enabled = false`, `/sp editor` automatically encodes a compressed `sp1_` snapshot URL pointing at [StonyPermsWeb](https://stonyperms.192015145.xyz/editor) so edits can be applied in chat via `/sp applyedits <code>`.
 
 ---
 
@@ -174,16 +174,17 @@ StonyPerms exposes an optional, tailnet/TLS-ready JSON + Server-Sent Events API 
 
 ```toml
 # Optional HTTP API & SSE (config/stonyperms.toml)
-api_enabled = true
-api_listen = "127.0.0.1:8737"
-api_token_file = "config/stonyperms-api.token"
-api_sse_enabled = true
+[http_api]
+enabled = true
+listen = "127.0.0.1:8737"
+token_file = "config/stonyperms-api.token"
+sse_enabled = true
 # Public link origin for /sp editor when players use a hostname/reverse proxy
-# api_editor_public_url = "https://perms.example.com"
+# editor_public_url = "https://perms.example.com"
 
 # Opt-in write tier (keep false unless trusted store/bridge writers need remote mutations)
-api_write_enabled = false
-# api_write_token_file = "config/stonyperms-api-write.token"
+write_enabled = false
+# write_token_file = "config/stonyperms-api-write.token"
 ```
 
 Read the complete contract, endpoints, security rules, and token generation steps in [`docs/http-api.md`](docs/http-api.md). Auto-updated storefront descriptions and PNG assets live in [`docs/storefront/`](docs/storefront/README.md).
@@ -192,18 +193,23 @@ Read the complete contract, endpoints, security rules, and token generation step
 
 ## ⚙️ Configuration
 
-Generated at `config/stonyperms.toml` (override path with `STONYPERMS_CONFIG`):
+Generated at `config/stonyperms.toml` (override path with `STONYPERMS_CONFIG`; legacy flat v4 configs auto-migrate with a backup):
 
 ```toml
-default_group = "default"
-primary_group_calculation = "stored" # "stored" | "parents-by-weight" | "all-parents-by-weight"
+config_version = 5
+
+[proxy]
+apply_proxy_permissions = true
+apply_server_contexts = true
+
+[standalone]
 storage_type = "json"                # "json" | "sqlite" | "mysql" | "mariadb" | "postgresql"
 storage_dir = "config/stonyperms"
-apply_gate_permissions = true
-apply_server_contexts = true
-enable_audit_log = true
+default_group = "default"
+primary_group_calculation = "stored" # "stored" | "parents-by-weight" | "all-parents-by-weight"
+audit_log = true
 
-[database]
+[standalone.database]
 file = ""                            # Optional override for sqlite; defaults to <storage_dir>/stonyperms.db
 host = "127.0.0.1"
 port = 0                             # 0 uses engine default (3306 for mysql/mariadb, 5432 for postgresql)
@@ -213,38 +219,39 @@ password = ""
 password_file = ""
 table_prefix = "stonyperms_"
 ssl_mode = "prefer"                  # disable | prefer | require | verify-ca | verify-full | skip-verify
-max_open_conns = 10
-max_idle_conns = 5
-conn_max_lifetime_seconds = 1800
+max_pool_size = 10
+min_idle = 5
+max_lifetime_seconds = 1800
 connect_timeout_seconds = 5
 
-api_enabled = false
-api_listen = "127.0.0.1:8737"
-api_token_file = "config/stonyperms-api.token"
-api_allow_remote = false
-api_tls_cert = ""
-api_tls_key = ""
-api_snapshot_ttl_seconds = 30
-api_editor_public_url = ""
-
-api_write_enabled = false
-api_write_token_file = ""
-api_rate_limit_per_sec = 60
-api_rate_limit_burst = 120
-api_write_rate_limit_per_sec = 15
-api_write_rate_limit_burst = 30
-api_sse_enabled = true
-api_sse_max_clients = 32
-
-prefix_stacking = false
+[standalone.stack]
+prefix_enabled = false
 prefix_start_spacer = ""
-prefix_middle_spacer = ""
+prefix_mid_spacer = ""
 prefix_end_spacer = ""
-suffix_stacking = false
+suffix_enabled = false
 suffix_start_spacer = ""
-suffix_middle_spacer = ""
+suffix_mid_spacer = ""
 suffix_end_spacer = ""
-stack_deduplicate = true
+deduplicate = true
+
+[http_api]
+enabled = false
+listen = "127.0.0.1:8737"
+token_file = "config/stonyperms-api.token"
+allow_remote = false
+tls_cert = ""
+tls_key = ""
+snapshot_ttl_seconds = 30
+editor_public_url = ""
+write_enabled = false
+write_token_file = ""
+rate_limit_per_sec = 60
+rate_limit_burst = 120
+write_rate_limit_per_sec = 15
+write_rate_limit_burst = 30
+sse_enabled = true
+sse_max_clients = 32
 ```
 
 ---
@@ -389,7 +396,7 @@ GitHub whether all three repositories carry the tag, and names the ones that do 
 `--local` checks the sibling checkouts. See [`docs/versioning.md`](docs/versioning.md).
 
 The shared spec schema (`spec/SPEC.md`, `schemaVersion = 1`) and the config schema
-(`CurrentConfigVersion = 4`) are data-contract versions, not the product version, and are
+(`CurrentConfigVersion = 5`) are data-contract versions, not the product version, and are
 never compared with it.
 
 ---

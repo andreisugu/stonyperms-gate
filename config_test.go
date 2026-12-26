@@ -332,3 +332,111 @@ func TestPluginInitFailsClosedOnInvalidConfig(t *testing.T) {
 		t.Fatal("expected Plugin.Init to return an error instead of falling back to default storage")
 	}
 }
+
+func TestLoadConfigNestedV5AndMigrationFromFlatV4(t *testing.T) {
+	dir := t.TempDir()
+	v5Path := filepath.Join(dir, "v5.toml")
+	v5 := `
+config_version = 5
+
+[proxy]
+apply_proxy_permissions = false
+apply_server_contexts = false
+
+[standalone]
+storage_type = "sqlite"
+storage_dir = "custom/data"
+default_group = "Member"
+primary_group_calculation = "parents-by-weight"
+audit_log = false
+
+[standalone.database]
+file = "nested.db"
+table_prefix = "spv5_"
+max_pool_size = 18
+min_idle = 4
+max_lifetime_seconds = 900
+connect_timeout_seconds = 7
+
+[standalone.stack]
+prefix_enabled = true
+prefix_mid_spacer = " | "
+suffix_enabled = true
+suffix_end_spacer = "]"
+deduplicate = false
+
+[http_api]
+enabled = true
+listen = "127.0.0.1:8799"
+token = "read-token-0123456789abcdef"
+token_file = ""
+allow_remote = true
+snapshot_ttl_seconds = 45
+write_enabled = true
+write_token = "write-token-fedcba9876543210"
+write_token_file = ""
+rate_limit_per_sec = 75
+rate_limit_burst = 150
+write_rate_limit_per_sec = 25
+write_rate_limit_burst = 50
+sse_enabled = false
+sse_max_clients = 16
+editor_public_url = "https://perms.example.com/"
+`
+	if err := os.WriteFile(v5Path, []byte(v5), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadConfig(v5Path)
+	if err != nil {
+		t.Fatalf("LoadConfig v5: %v", err)
+	}
+	if cfg.ConfigVersion != 5 || cfg.MigratedFrom != 0 {
+		t.Fatalf("expected v5 without migration, got version=%d migratedFrom=%d", cfg.ConfigVersion, cfg.MigratedFrom)
+	}
+	if cfg.ApplyGatePermissions || cfg.ApplyServerContexts || cfg.EnableAuditLog || cfg.StackDeduplicate {
+		t.Fatalf("expected false nested toggles preserved: %+v", cfg)
+	}
+	if cfg.StorageType != "sqlite" || cfg.StorageDir != "custom/data" || cfg.DefaultGroup != "member" || cfg.PrimaryGroupCalculation != "parents-by-weight" {
+		t.Fatalf("unexpected standalone nested fields: %+v", cfg)
+	}
+	if cfg.Database.File != "nested.db" || cfg.Database.TablePrefix != "spv5_" || cfg.Database.MaxOpenConns != 18 || cfg.Database.MaxIdleConns != 4 || cfg.Database.ConnMaxLifetimeSeconds != 900 {
+		t.Fatalf("unexpected database nested fields: %+v", cfg.Database)
+	}
+	if !cfg.PrefixStacking || cfg.PrefixMiddleSpacer != " | " || !cfg.SuffixStacking || cfg.SuffixEndSpacer != "]" {
+		t.Fatalf("unexpected stack nested fields: %+v", cfg)
+	}
+	if !cfg.APIEnabled || cfg.APIListen != "127.0.0.1:8799" || !cfg.APIWriteEnabled || cfg.APISSEEnabled || cfg.APIEditorPublicURL != "https://perms.example.com" {
+		t.Fatalf("unexpected http_api nested fields: %+v", cfg)
+	}
+
+	// Legacy flat v4 file migrates cleanly to v5 with backup while preserving all values.
+	v4Path := filepath.Join(dir, "v4.toml")
+	v4 := `
+config_version = 4
+storage_type = "sqlite"
+default_group = "player"
+api_enabled = true
+api_listen = "127.0.0.1:8742"
+prefix_stacking = true
+prefix_middle_spacer = "-"
+[database]
+table_prefix = "legacy_"
+max_open_conns = 14
+`
+	if err := os.WriteFile(v4Path, []byte(v4), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	migrated, err := LoadConfig(v4Path)
+	if err != nil {
+		t.Fatalf("LoadConfig v4 migration: %v", err)
+	}
+	if migrated.MigratedFrom != 4 || migrated.MigrationBackup == "" || migrated.ConfigVersion != 5 {
+		t.Fatalf("expected v4->v5 migration metadata, got from=%d backup=%q ver=%d", migrated.MigratedFrom, migrated.MigrationBackup, migrated.ConfigVersion)
+	}
+	if migrated.StorageType != "sqlite" || migrated.DefaultGroup != "player" || !migrated.APIEnabled || migrated.APIListen != "127.0.0.1:8742" || !migrated.PrefixStacking || migrated.PrefixMiddleSpacer != "-" || migrated.Database.TablePrefix != "legacy_" || migrated.Database.MaxOpenConns != 14 {
+		t.Fatalf("v4 values lost during migration: %+v", migrated)
+	}
+	if _, err := os.Stat(migrated.MigrationBackup); err != nil {
+		t.Fatalf("expected migration backup file to exist: %v", err)
+	}
+}

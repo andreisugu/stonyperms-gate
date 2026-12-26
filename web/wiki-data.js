@@ -157,7 +157,7 @@ window.STONYPERMS_WIKI = [
             </li>
             <li>
               <span class="wiki-step-title">Start your server</span>
-              First boot generates <code>config/stonyperms.json</code> in <code>standalone</code> mode and registers both <code>/stonyperms</code> and <code>/sp</code> immediately.
+              First boot generates <code>config/stonyperms.toml</code> in <code>standalone</code> mode (auto-migrating any legacy <code>config/stonyperms.json</code>) and registers both <code>/stonyperms</code> and <code>/sp</code> immediately.
             </li>
             <li>
               <span class="wiki-step-title">Verify loader &amp; status</span>
@@ -165,7 +165,7 @@ window.STONYPERMS_WIKI = [
             </li>
             <li>
               <span class="wiki-step-title">Optional · Connect to Gate or Velocity (Bridge Mode)</span>
-              In <code>config/stonyperms.json</code>, set <code>"mode": "bridge"</code>, <code>api.url</code>, and <code>serverName</code>, place your read token in <code>config/token</code> (or env var <code>STONYPERMS_TOKEN</code>), and restart.
+              In <code>config/stonyperms.toml</code>, set <code>mode = "bridge"</code>, <code>server_name</code>, and <code>[bridge].url</code>, place your read token in <code>config/token</code> (or env var <code>STONYPERMS_TOKEN</code>), and restart.
             </li>
           </ol>
         </div>
@@ -182,7 +182,7 @@ window.STONYPERMS_WIKI = [
             </li>
             <li>
               <span class="wiki-step-title">Start your server</span>
-              First boot auto-activates <code>stonyperms:handler</code> and creates <code>config/stonyperms.json</code> in <code>standalone</code> mode.
+              First boot auto-activates <code>stonyperms:handler</code> and creates <code>config/stonyperms.toml</code> in <code>standalone</code> mode (auto-migrating any legacy <code>config/stonyperms.json</code>).
             </li>
             <li>
               <span class="wiki-step-title">Verify</span>
@@ -190,7 +190,7 @@ window.STONYPERMS_WIKI = [
             </li>
             <li>
               <span class="wiki-step-title">Optional · Connect to Gate or Velocity (Bridge Mode)</span>
-              Set <code>"mode": "bridge"</code>, <code>api.url</code>, and <code>serverName</code> in <code>config/stonyperms.json</code>, place your read token in <code>config/token</code>, and restart.
+              Set <code>mode = "bridge"</code>, <code>server_name</code>, and <code>[bridge].url</code> in <code>config/stonyperms.toml</code>, place your read token in <code>config/token</code> (or env var <code>STONYPERMS_TOKEN</code>), and restart.
             </li>
           </ol>
         </div>
@@ -233,7 +233,7 @@ chmod 600 plugins/stonyperms/api.token</code></pre>
             </li>
             <li>
               <span class="wiki-step-title">Optional · Enable HTTP/SSE API for backends</span>
-              Create <code>config/stonyperms-api.token</code> (<code>openssl rand -hex 32</code>, <code>chmod 600</code>), set <code>api_enabled = true</code> in <code>config/stonyperms.toml</code>, and restart Gate.
+              Create <code>config/stonyperms-api.token</code> (<code>openssl rand -hex 32</code>, <code>chmod 600</code>), set <code>enabled = true</code> under <code>[http_api]</code> in <code>config/stonyperms.toml</code>, and restart Gate.
             </li>
           </ol>
         </div>
@@ -256,7 +256,7 @@ allowed_permissions = ["http.outbound", "fs.read.data", "fs.write.data"]</code><
             </li>
             <li>
               <span class="wiki-step-title">Optional · Connect to Gate or Velocity (Bridge Mode)</span>
-              Set <code>mode = "bridge"</code>, <code>server_name</code>, <code>api.base_url</code>, and <code>api.token_file</code> (or <code>STONYPERMS_PUMPKIN_TOKEN</code>) in <code>config.toml</code>, then restart.
+              Set <code>mode = "bridge"</code>, <code>server_name</code>, <code>[bridge].url</code>, and <code>[bridge].token_file</code> (or env var <code>STONYPERMS_TOKEN</code>) in <code>config.toml</code>, then restart.
             </li>
           </ol>
         </div>
@@ -333,10 +333,11 @@ allowed_permissions = ["http.outbound", "fs.read.data", "fs.write.data"]</code><
     title: "Configuration",
     heading: "Configuration Reference",
     lead: "Exact config paths, annotated defaults, and credential precedence rules for every platform in the StonyPerms family.",
-    badges: ["TOML", "YAML", "JSON", "Env Overrides"],
-    keywords: "config toml yml json settings api_enabled storage_type server_name apply_to_ops fail_closed",
+    badges: ["TOML", "YAML", "Unified Schema", "Env Overrides"],
+    keywords: "config toml yml settings http_api bridge standalone storage_type server_name apply_to_ops fail_closed",
     html: `
       <h2>Platform Config Files</h2>
+      <p>Every platform in the StonyPerms family shares the exact same canonical section tree (<code>[standalone]</code>, <code>[standalone.database]</code>, <code>[standalone.stack]</code>, <code>[http_api]</code>, <code>[bridge]</code>, <code>[chat]</code>, <code>[display]</code>). Gate, Velocity, Fabric/Quilt, NeoForge, and Pumpkin all use commented <strong>TOML</strong>; Paper/Folia uses idiomatic Bukkit <strong>YAML</strong> with the same structure.</p>
       <div class="wiki-tabs" data-tab-group="platform" data-default-tab="paper">
         <div class="wiki-tab-bar" role="tablist">
           <button type="button" class="wiki-tab-btn" role="tab" data-tab="paper">Paper / Folia</button>
@@ -348,10 +349,12 @@ allowed_permissions = ["http.outbound", "fs.read.data", "fs.write.data"]</code><
         </div>
 
         <div class="wiki-tab-panel" data-tab="paper">
-          <p><strong>File:</strong> <code>plugins/StonyPerms/config.yml</code> (auto-migrated from legacy <code>plugins/StonyPermsBridge/</code>).</p>
-          <pre data-lang="yaml" data-title="plugins/StonyPerms/config.yml"><code>config-version: 2
+          <p><strong>File:</strong> <code>plugins/StonyPerms/config.yml</code> (idiomatic Paper YAML; legacy v1/v2 keys stay supported).</p>
+          <pre data-lang="yaml" data-title="plugins/StonyPerms/config.yml"><code>config-version: 3
 mode: "standalone"        # "standalone" (default) | "bridge"
 server-name: "survival"   # Sent as server=&lt;name&gt; context
+apply-to-ops: true
+default-actor: ""
 
 standalone:
   storage-type: "json"    # json | sqlite | mysql | mariadb | postgresql
@@ -359,98 +362,103 @@ standalone:
   default-group: "default"
   primary-group-calculation: "stored"
   web-base-url: "https://stonyperms.192015145.xyz"
+  write-enabled: true
 
-api:                      # Used when mode: "bridge"
+bridge:                   # Used when mode: "bridge"
   url: "http://127.0.0.1:8737"
   token-file: "token"     # Relative to plugins/StonyPerms/
+  write-enabled: false
   write-token-file: ""
-
-write:
-  # enabled: true         # Omitted = true in standalone, false in bridge
-  default-actor: ""
-
-sse:
-  enabled: true
-  reconnect-min-ms: 1000
-  reconnect-max-ms: 30000
-
-integrations:
-  placeholderapi: true
-  vault: true
+  refresh-seconds: 30
+  stale-grace-seconds: 300
+  fail-closed: true
+  use-stale-on-error: true
+  sse-enabled: true
+  sse-reconnect-min-ms: 1000
+  sse-reconnect-max-ms: 30000
 
 chat:
   enabled: true
   format: "{prefix}{name}{suffix}&amp;r&amp;7: &amp;f{message}"
-tablist:
-  enabled: true</code></pre>
+display:
+  enabled: true
+
+integrations:
+  placeholderapi: true
+  vault: true</code></pre>
         </div>
 
         <div class="wiki-tab-panel" data-tab="fabric">
-          <p><strong>File:</strong> <code>config/stonyperms.json</code> (auto-migrated from legacy <code>config/stonyperms-bridge.json</code>).</p>
-          <pre data-lang="json" data-title="config/stonyperms.json"><code>{
-  "configVersion": 2,
-  "mode": "standalone",
-  "serverName": "fabric-1",
-  "standalone": {
-    "storageType": "json",
-    "storageDir": "stonyperms/data",
-    "defaultGroup": "default",
-    "primaryGroupCalculation": "stored",
-    "webBaseUrl": "https://stonyperms.192015145.xyz"
-  },
-  "api": {
-    "url": "http://127.0.0.1:8737",
-    "token": "",
-    "tokenFile": "token",
-    "writeToken": "",
-    "writeTokenFile": ""
-  },
-  "write": {
-    "defaultActor": ""
-  },
-  "sse": {
-    "enabled": true,
-    "reconnectMinMs": 1000,
-    "reconnectMaxMs": 30000
-  },
-  "display": { "enabled": true },
-  "chat": {
-    "enabled": true,
-    "format": "{prefix}{name}{suffix}&amp;r&amp;7: &amp;f{message}"
-  }
-}</code></pre>
+          <p><strong>File:</strong> <code>config/stonyperms.toml</code> (auto-migrated with backup from legacy <code>config/stonyperms.json</code> or <code>config/stonyperms-bridge.json</code>).</p>
+          <pre data-lang="toml" data-title="config/stonyperms.toml"><code>config_version = 3
+mode = "standalone"          # "standalone" (default) | "bridge"
+server_name = "fabric-1"
+apply_to_ops = true
+default_actor = ""
+
+[standalone]
+storage_type = "json"        # json | sqlite | mysql | mariadb | postgresql
+storage_dir = "stonyperms/data"
+default_group = "default"
+primary_group_calculation = "stored"
+web_base_url = "https://stonyperms.192015145.xyz"
+write_enabled = true
+
+[bridge]                     # Used when mode = "bridge"
+url = "http://127.0.0.1:8737"
+token_file = "token"
+write_enabled = false
+write_token_file = ""
+refresh_seconds = 30
+stale_grace_seconds = 300
+fail_closed = true
+use_stale_on_error = true
+sse_enabled = true
+
+[chat]
+enabled = true
+format = "{prefix}{name}{suffix}&amp;r&amp;7: &amp;f{message}"
+
+[display]
+enabled = true</code></pre>
         </div>
 
         <div class="wiki-tab-panel" data-tab="neoforge">
-          <p><strong>File:</strong> <code>config/stonyperms.json</code> (auto-activates <code>stonyperms:handler</code> in <code>config/neoforge-synced.toml</code> when still at NeoForge's default).</p>
-          <pre data-lang="json" data-title="config/stonyperms.json"><code>{
-  "configVersion": 2,
-  "mode": "standalone",
-  "serverName": "modded-1",
-  "standalone": {
-    "storageType": "json",
-    "storageDir": "stonyperms/data",
-    "defaultGroup": "default",
-    "primaryGroupCalculation": "stored"
-  },
-  "api": {
-    "url": "http://127.0.0.1:8737",
-    "tokenFile": "token"
-  },
-  "write": { "defaultActor": "" },
-  "sse": { "enabled": true },
-  "display": { "enabled": true },
-  "chat": {
-    "enabled": true,
-    "format": "{prefix}{name}{suffix}&amp;r&amp;7: &amp;f{message}"
-  }
-}</code></pre>
+          <p><strong>File:</strong> <code>config/stonyperms.toml</code> (auto-migrated from legacy <code>config/stonyperms.json</code>; auto-activates <code>stonyperms:handler</code> in <code>config/neoforge-synced.toml</code> when still at NeoForge's default).</p>
+          <pre data-lang="toml" data-title="config/stonyperms.toml"><code>config_version = 3
+mode = "standalone"          # "standalone" (default) | "bridge"
+server_name = "modded-1"
+apply_to_ops = true
+default_actor = ""
+
+[standalone]
+storage_type = "json"        # json | sqlite | mysql | mariadb | postgresql
+storage_dir = "stonyperms/data"
+default_group = "default"
+primary_group_calculation = "stored"
+write_enabled = true
+
+[bridge]                     # Used when mode = "bridge"
+url = "http://127.0.0.1:8737"
+token_file = "token"
+write_enabled = false
+sse_enabled = true
+
+[chat]
+enabled = true
+format = "{prefix}{name}{suffix}&amp;r&amp;7: &amp;f{message}"
+
+[display]
+enabled = true</code></pre>
         </div>
 
         <div class="wiki-tab-panel" data-tab="velocity">
           <p><strong>File:</strong> <code>plugins/stonyperms/config.toml</code>.</p>
-          <pre data-lang="toml" data-title="plugins/stonyperms/config.toml"><code>config_version = 1
+          <pre data-lang="toml" data-title="plugins/stonyperms/config.toml"><code>config_version = 2
 mode = "standalone"          # "standalone" (hub) | "bridge" (client)
+default_actor = ""
+
+[proxy]
 apply_proxy_permissions = true
 apply_server_contexts = true
 
@@ -471,67 +479,75 @@ editor_public_url = ""       # Set public https:// origin behind reverse proxy</
         </div>
 
         <div class="wiki-tab-panel" data-tab="gate">
-          <p><strong>File:</strong> <code>config/stonyperms.toml</code> (override path with <code>STONYPERMS_CONFIG</code>).</p>
-          <pre data-lang="toml" data-title="config/stonyperms.toml"><code>config_version = 4
-default_group = "default"
-primary_group_calculation = "stored" # stored | parents-by-weight | all-parents-by-weight
+          <p><strong>File:</strong> <code>config/stonyperms.toml</code> (override path with <code>STONYPERMS_CONFIG</code>; legacy flat v4 configs auto-migrate with backup).</p>
+          <pre data-lang="toml" data-title="config/stonyperms.toml"><code>config_version = 5
+
+[proxy]
+apply_proxy_permissions = true
+apply_server_contexts = true
+
+[standalone]
 storage_type = "json"                # json | sqlite | mysql | mariadb | postgresql
 storage_dir = "config/stonyperms"
-apply_gate_permissions = true
-apply_server_contexts = true
-enable_audit_log = true
+default_group = "default"
+primary_group_calculation = "stored" # stored | parents-by-weight | all-parents-by-weight
+audit_log = true
 
-# Optional HTTP API &amp; embedded StonyPermsWeb
-api_enabled = false
-api_listen = "127.0.0.1:8737"
-api_token_file = "config/stonyperms-api.token"
-api_allow_remote = false
-api_tls_cert = ""
-api_tls_key = ""
-api_editor_public_url = ""
-api_write_enabled = false
-api_write_token_file = ""
-api_sse_enabled = true
-api_sse_max_clients = 32
+[standalone.stack]
+prefix_enabled = false
+suffix_enabled = false
+deduplicate = true
 
-# Optional prefix/suffix stacking
-prefix_stacking = false
-suffix_stacking = false
-stack_deduplicate = true</code></pre>
+[http_api]
+enabled = false
+listen = "127.0.0.1:8737"
+token_file = "config/stonyperms-api.token"
+allow_remote = false
+tls_cert = ""
+tls_key = ""
+editor_public_url = ""
+write_enabled = false
+write_token_file = ""
+sse_enabled = true
+sse_max_clients = 32</code></pre>
         </div>
 
         <div class="wiki-tab-panel" data-tab="pumpkin">
           <p><strong>File:</strong> <code>plugins/data/stonyperms-pumpkin/config.toml</code>.</p>
-          <pre data-lang="toml" data-title="plugins/data/stonyperms-pumpkin/config.toml"><code>mode = "standalone"          # "standalone" (default) | "bridge"
+          <pre data-lang="toml" data-title="plugins/data/stonyperms-pumpkin/config.toml"><code>config_version = 2
+mode = "standalone"          # "standalone" (default) | "bridge"
 server_name = "pumpkin"
+apply_to_ops = true
+default_actor = "pumpkin"
 
 [standalone]
 storage_type = "json"        # "json" | "sqlite" (requires -sqlite.wasm build)
 storage_dir = "data"
-storage_file = "stonyperms.db"
-table_prefix = "stonyperms_"
 default_group = "default"
 primary_group_calculation = "stored"
 
-[api]                        # Used when mode = "bridge"
-base_url = "http://127.0.0.1:8737"
+[standalone.database]
+file = "stonyperms.db"
+table_prefix = "stonyperms_"
+
+[bridge]                     # Used when mode = "bridge"
+url = "http://127.0.0.1:8737"
 token_file = ""
 write_enabled = false
-sse_enabled = false          # Bounded /v1/events poll (off by default)
-sse_poll_seconds = 5
-
-[bridge]
-fail_closed = true
-use_stale_on_error = true
 refresh_seconds = 30
 stale_grace_seconds = 300
-apply_to_ops = true
+fail_closed = true
+use_stale_on_error = true
 require_write_node = true
+sse_enabled = false          # Bounded /v1/events poll (WASM opt-in)
+sse_poll_seconds = 5
 
 [chat]
 enabled = false
-format = "{prefix}{name}{suffix}"
-display = false
+format = "{prefix}{name}{suffix}&amp;r&amp;7: &amp;f{message}"
+
+[display]
+enabled = false
 
 [ipc]
 allowed_plugins = []         # Explicit allowlist of Pumpkin plugin IDs</code></pre>
@@ -539,17 +555,17 @@ allowed_plugins = []         # Explicit allowlist of Pumpkin plugin IDs</code></
       </div>
 
       <h2>Credential Precedence</h2>
-      <p>Keep secrets out of committed config files by using environment variables or <code>0600</code> token files. Multi-line token files skip blank lines and <code>#</code> comments automatically.</p>
+      <p>Keep secrets out of committed config files by using environment variables or <code>0600</code> token files. Every platform uses the same <strong>env → inline → file</strong> precedence, and multi-line token files skip blank lines and <code>#</code> comments automatically.</p>
       <table>
         <thead>
           <tr><th>Secret</th><th>Resolution Order (Highest Priority First)</th></tr>
         </thead>
         <tbody>
-          <tr><td><strong>SQL Database Password</strong> (Gate &amp; Java)</td><td>1. <code>STONYPERMS_DB_PASSWORD</code> &nbsp;→&nbsp; 2. inline <code>database.password</code> &nbsp;→&nbsp; 3. <code>database.password_file</code> / <code>passwordFile</code></td></tr>
-          <tr><td><strong>Hub Read Token</strong> (Gate &amp; Velocity)</td><td>1. <code>STONYPERMS_API_TOKEN</code> &nbsp;→&nbsp; 2. inline token &nbsp;→&nbsp; 3. <code>api_token_file</code> / <code>http_api.token_file</code></td></tr>
-          <tr><td><strong>Hub Write Token</strong> (Gate &amp; Velocity)</td><td>1. <code>STONYPERMS_API_WRITE_TOKEN</code> &nbsp;→&nbsp; 2. inline write token &nbsp;→&nbsp; 3. <code>api_write_token_file</code> / <code>http_api.write_token_file</code></td></tr>
-          <tr><td><strong>Java Bridge Tokens</strong> (Paper, Fabric, NeoForge, Velocity client)</td><td>Read: <code>STONYPERMS_TOKEN</code> → inline → <code>token-file</code>. Write: <code>STONYPERMS_WRITE_TOKEN</code> → inline → <code>write-token-file</code>.</td></tr>
-          <tr><td><strong>Pumpkin Bridge Tokens</strong></td><td>Read: inline <code>api.token</code> → <code>api.token_file</code> → <code>STONYPERMS_PUMPKIN_TOKEN</code> → <code>STONYPERMS_BRIDGE_TOKEN</code>.</td></tr>
+          <tr><td><strong>SQL Database Password</strong> (Gate &amp; Java)</td><td>1. <code>STONYPERMS_DB_PASSWORD</code> &nbsp;→&nbsp; 2. inline <code>standalone.database.password</code> &nbsp;→&nbsp; 3. <code>standalone.database.password_file</code> / <code>password-file</code></td></tr>
+          <tr><td><strong>Hub Read Token</strong> (Gate &amp; Velocity)</td><td>1. <code>STONYPERMS_API_TOKEN</code> &nbsp;→&nbsp; 2. inline <code>http_api.token</code> &nbsp;→&nbsp; 3. <code>http_api.token_file</code></td></tr>
+          <tr><td><strong>Hub Write Token</strong> (Gate &amp; Velocity)</td><td>1. <code>STONYPERMS_API_WRITE_TOKEN</code> &nbsp;→&nbsp; 2. inline <code>http_api.write_token</code> &nbsp;→&nbsp; 3. <code>http_api.write_token_file</code></td></tr>
+          <tr><td><strong>Bridge Read Token</strong> (All Backends &amp; Velocity Client)</td><td>1. <code>STONYPERMS_TOKEN</code> *(Pumpkin also checks <code>STONYPERMS_PUMPKIN_TOKEN</code> / <code>STONYPERMS_BRIDGE_TOKEN</code>)* &nbsp;→&nbsp; 2. inline <code>bridge.token</code> &nbsp;→&nbsp; 3. <code>bridge.token_file</code> / <code>token-file</code></td></tr>
+          <tr><td><strong>Bridge Write Token</strong> (All Backends &amp; Velocity Client)</td><td>1. <code>STONYPERMS_WRITE_TOKEN</code> *(Pumpkin also checks <code>STONYPERMS_PUMPKIN_WRITE_TOKEN</code> / <code>STONYPERMS_BRIDGE_WRITE_TOKEN</code>)* &nbsp;→&nbsp; 2. inline <code>bridge.write_token</code> &nbsp;→&nbsp; 3. <code>bridge.write_token_file</code> / <code>write-token-file</code></td></tr>
         </tbody>
       </table>
     `
@@ -655,13 +671,14 @@ chmod 600 stonyperms-api*.token</code></pre>
               <button type="button" class="wiki-tab-btn" role="tab" data-tab="velocity">Velocity 4.4</button>
             </div>
             <div class="wiki-tab-panel" data-tab="gate">
-              <pre data-lang="toml" data-title="config/stonyperms.toml"><code>api_enabled = true
-api_listen = "127.0.0.1:8737"
-api_token_file = "config/stonyperms-api.token"
-api_sse_enabled = true
+              <pre data-lang="toml" data-title="config/stonyperms.toml"><code>[http_api]
+enabled = true
+listen = "127.0.0.1:8737"
+token_file = "config/stonyperms-api.token"
+sse_enabled = true
 # Optional write tier:
-# api_write_enabled = true
-# api_write_token_file = "config/stonyperms-api-write.token"</code></pre>
+# write_enabled = true
+# write_token_file = "config/stonyperms-api-write.token"</code></pre>
             </div>
             <div class="wiki-tab-panel" data-tab="velocity">
               <pre data-lang="toml" data-title="plugins/stonyperms/config.toml"><code>[http_api]
@@ -1182,7 +1199,7 @@ allowed_permissions = ["http.outbound", "fs.read.data", "fs.write.data"]</code><
           <p>Behind an HTTPS reverse proxy? Set <code>api_editor_public_url</code> (Gate) or <code>editor_public_url</code> (Velocity) so the clicked chat link opens your public domain.</p>
         </div>
         <div class="wiki-tab-panel" data-tab="portable">
-          <p>Even with no HTTP server running (such as standalone Paper/Fabric/NeoForge or Gate with <code>api_enabled = false</code>), <code>/sp editor</code> encodes a compressed snapshot URL pointing to <code>stonyperms.192015145.xyz</code>. When you click <strong>Save</strong>, StonyPermsWeb generates a compact delta code (<code>sp2_...</code> or <code>sp1_...</code>) you paste right back into chat or console:</p>
+          <p>Even with no HTTP server running (such as standalone Paper/Fabric/NeoForge or Gate with <code>[http_api] enabled = false</code>), <code>/sp editor</code> encodes a compressed snapshot URL pointing to <code>stonyperms.192015145.xyz</code>. When you click <strong>Save</strong>, StonyPermsWeb generates a compact delta code (<code>sp2_...</code> or <code>sp1_...</code>) you paste right back into chat or console:</p>
           <pre data-lang="commands" data-title="Apply portable edit code"><code>/sp applyedits sp2_...</code></pre>
         </div>
       </div>
