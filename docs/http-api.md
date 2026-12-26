@@ -1,16 +1,17 @@
-# StonyPerms HTTP API (v0.2 / Schema v1)
+# StonyPerms HTTP API (Schema v1)
 
-The optional HTTP API exposes StonyPerms' **evaluated** permission snapshots, live change events, and opt-in cross-server read/write management so Paper / Folia plugins, Fabric / Quilt mods, web services, and store delivery agents can integrate with StonyPerms on Gate as the single source of truth.
+The optional HTTP API (hosted identically by **StonyPerms Gate** and **StonyPerms Velocity**) exposes StonyPerms' **evaluated** permission snapshots, live change events (`GET /v1/events`), StonyPermsWeb live-save sessions, and opt-in cross-server read/write management so Paper / Folia plugins, Fabric / Quilt mods, NeoForge mods, PumpkinMC WASM components, Velocity bridges, web services, and store delivery agents can integrate with a single proxy hub as the source of truth.
 
 First-party consumers:
 
-- [`andreisugu/stonyperms-java`](https://github.com/andreisugu/stonyperms-java) (Paper / Folia & Fabric / Quilt adapters + `/stonyperms` + `StonyPermsAPI` + Vault / PlaceholderAPI)
+- [`andreisugu/stonyperms-java`](https://github.com/andreisugu/stonyperms-java) (Velocity hub/bridge, Paper / Folia, Fabric / Quilt, and NeoForge adapters + `/stonyperms` + `StonyPermsAPI` + Vault / PlaceholderAPI)
+- [`andreisugu/stonyperms-pumpkin`](https://github.com/andreisugu/stonyperms-pumpkin) (PumpkinMC WASI 0.3 WebAssembly component + IPC)
 - Chaonius web profile/stats & PayNow store fulfillment
 
 ## Design principles
 
-- **Proxy-authoritative:** StonyPerms on Gate continues to own users, groups, tracks, weights, inheritance, wildcards, contexts, expiry, affixes, metadata, and the audit log. Backends never read or share Gate's JSON storage directly.
-- **Schema v1 compatible:** All v0.1 read contracts (`schemaVersion = 1`) remain intact while v0.2 adds Server-Sent Events (`GET /v1/events`), batch snapshots (`POST /v1/players/batch`), user/track queries, per-IP rate limiting, multi-token rotation, and scoped fail-closed writes.
+- **Proxy-authoritative in bridge mode:** StonyPerms on Gate or Velocity owns users, groups, tracks, weights, inheritance, wildcards, contexts, expiry, affixes, metadata, and the audit log (backed by atomic JSON, SQLite, MySQL/MariaDB, or PostgreSQL). Bridge backends talk over HTTP/SSE rather than sharing raw storage directly.
+- **Schema v1 compatible:** All `schemaVersion = 1` read contracts remain stable alongside Server-Sent Events (`GET /v1/events`), batch snapshots (`POST /v1/players/batch`), user/track queries, per-IP rate limiting, multi-token rotation, StonyPermsWeb sessions, and scoped fail-closed writes.
 - **Fail-closed write tier:** Write and audit-log endpoints are disabled by default (`api_write_enabled = false`) and require a distinct bearer token tier that never falls back to read tokens.
 
 ---
@@ -107,7 +108,7 @@ Zero-downtime rotation flow:
 3. Roll out the new token to consumers and restart them.
 4. Remove the old token line from the Gate token file and reload/restart Gate.
 
-> **Important `stonyperms-java` compatibility note:** While `stonyperms-gate` supports up to 4 newline-separated tokens in its token files, `stonyperms-java` (Paper, Folia, Fabric, and Quilt) currently reads each backend token file as a **single-line trimmed string**. Never copy a multi-line proxy rotation file directly onto a Paper, Folia, Fabric, or Quilt backend; give each bridge backend its own **single-token `0600` file** (for example, rotating a backend onto a second active line staged on the proxy, then pruning the old line on the proxy).
+> **Client token-file compatibility:** `stonyperms-gate` and `stonyperms-java` Velocity hubs accept up to 4 newline-separated tokens (ignoring blank lines and `#` comments). All bridge clients (`Paper`, `Folia`, `Fabric`, `Quilt`, `NeoForge`, `Velocity` bridge, and `Pumpkin`) also ignore blank lines and `#` comments and read the **first active token line** from their token file — so during rotation, put each backend's target token on the first active line (or in a dedicated single-token `0600` file).
 
 ---
 
