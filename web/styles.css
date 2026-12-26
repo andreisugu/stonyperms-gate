@@ -61,7 +61,7 @@ button { cursor: pointer; }
 }
 .nav-left, .nav-right { display: flex; align-items: center; gap: 12px; }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 18px; letter-spacing: -0.02em; }
-.brand-logo { width: 26px; height: 26px; border-radius: 50%; }
+.brand-logo { width: 28px; height: 28px; object-fit: contain; }
 .nav-divider { width: 1px; height: 22px; background: var(--border-light); }
 .nav-tagline { font-size: 12px; color: var(--text-muted); }
 .mode-pill {
