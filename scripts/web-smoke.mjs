@@ -412,6 +412,101 @@ async function main() {
       fs.writeFileSync(path.join(args.screenshots, "web-editor-desktop.png"), Buffer.from(deskShot.data, "base64"));
     }
 
+    // 2b. Desktop Wiki E2E crawl + interactive components + screenshots (1440x900)
+    await navigateAndSettle(`${baseUrl}/wiki#/wiki/home`, 1440, 900);
+    if (args.screenshots) {
+      fs.mkdirSync(args.screenshots, { recursive: true });
+      const shot = await cdp.send("Page.captureScreenshot", { format: "png" });
+      fs.writeFileSync(path.join(args.screenshots, "wiki-desktop-home.png"), Buffer.from(shot.data, "base64"));
+    }
+
+    const wikiAudit = await evalJs(`(async () => {
+      const docs = window.STONYPERMS_WIKI || [];
+      const slugs = new Set(docs.map(d => d.slug));
+      const brokenLinks = [];
+      let totalLinks = 0;
+
+      for (const d of docs) {
+        const btn = document.querySelector(\`[data-wiki-slug="\${d.slug}"]\`);
+        if (!btn) throw new Error('Missing sidebar link for wiki slug: ' + d.slug);
+        btn.click();
+        await new Promise(r => setTimeout(r, 40));
+        if (!window.location.hash.includes('/wiki/' + d.slug)) {
+          throw new Error('URL hash did not update for slug ' + d.slug + ': ' + window.location.hash);
+        }
+        if (document.documentElement.scrollWidth > window.innerWidth + 2) {
+          throw new Error('Desktop wiki page overflowX on slug: ' + d.slug);
+        }
+        document.querySelectorAll('.wiki-article a[href^="#/wiki/"]').forEach(a => {
+          totalLinks++;
+          const target = a.getAttribute('href').slice(7).split('?')[0].split('#')[0];
+          if (!slugs.has(target)) brokenLinks.push(d.slug + ' -> ' + target);
+        });
+      }
+      return { pageCount: docs.length, totalLinks, brokenLinks };
+    })()`);
+    console.log("[web-smoke] Wiki Crawl:", JSON.stringify(wikiAudit));
+    if (wikiAudit.pageCount < 15) throw new Error(`Expected >= 15 wiki pages, got ${wikiAudit.pageCount}`);
+    if (wikiAudit.brokenLinks.length > 0) {
+      throw new Error(`Broken internal wiki links: ${wikiAudit.brokenLinks.join(", ")}`);
+    }
+
+    // Quick Start platform tab persistence + screenshot (switch to NeoForge, verify persists to Configuration!)
+    await evalJs(`(async () => {
+      document.querySelector('[data-wiki-slug="quick-start"]')?.click();
+      await new Promise(r => setTimeout(r, 120));
+      document.querySelector('.wiki-tab-btn[data-tab="neoforge"]')?.click();
+      await new Promise(r => setTimeout(r, 100));
+    })()`);
+    if (args.screenshots) {
+      const shot = await cdp.send("Page.captureScreenshot", { format: "png" });
+      fs.writeFileSync(path.join(args.screenshots, "wiki-desktop-quickstart.png"), Buffer.from(shot.data, "base64"));
+    }
+
+    const tabPersist = await evalJs(`(async () => {
+      document.querySelector('[data-wiki-slug="configuration"]')?.click();
+      await new Promise(r => setTimeout(r, 120));
+      const activeTab = document.querySelector('.wiki-tabs[data-tab-group="platform"] .wiki-tab-btn.active')?.dataset.tab || '';
+      const hasCopyBtn = document.querySelectorAll('.wiki-copy-btn').length;
+      const tocLinks = document.querySelectorAll('#wiki-toc-list .wiki-toc-link').length;
+      return { activeTab, hasCopyBtn, tocLinks };
+    })()`);
+    console.log("[web-smoke] Wiki Tabs/TOC:", JSON.stringify(tabPersist));
+    if (tabPersist.activeTab !== "neoforge") throw new Error(`Platform tab did not persist to Configuration: ${tabPersist.activeTab}`);
+    if (tabPersist.hasCopyBtn < 1 || tabPersist.tocLinks < 2) throw new Error(`Missing copy buttons or TOC links: ${JSON.stringify(tabPersist)}`);
+    if (args.screenshots) {
+      const shot = await cdp.send("Page.captureScreenshot", { format: "png" });
+      fs.writeFileSync(path.join(args.screenshots, "wiki-desktop-config.png"), Buffer.from(shot.data, "base64"));
+    }
+
+    // Command page filter + HTTP API page + Full-Text Search (Ctrl+K)
+    await evalJs(`(async () => {
+      document.querySelector('[data-wiki-slug="user-commands"]')?.click();
+      await new Promise(r => setTimeout(r, 120));
+    })()`);
+    if (args.screenshots) {
+      const shot = await cdp.send("Page.captureScreenshot", { format: "png" });
+      fs.writeFileSync(path.join(args.screenshots, "wiki-desktop-commands.png"), Buffer.from(shot.data, "base64"));
+    }
+
+    const searchTest = await evalJs(`(async () => {
+      document.getElementById('btn-global-search')?.click();
+      await new Promise(r => setTimeout(r, 120));
+      const inp = document.getElementById('global-search-input');
+      inp.value = 'neoforge-synced';
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+      await new Promise(r => setTimeout(r, 100));
+      const hits = Array.from(document.querySelectorAll('#global-search-results .dropdown-item')).map(el => el.innerText.trim());
+      return { hitCount: hits.length, firstHit: hits[0] || '' };
+    })()`);
+    console.log("[web-smoke] Full-Text Search:", JSON.stringify(searchTest));
+    if (searchTest.hitCount < 1) throw new Error("Full-text search for 'neoforge-synced' returned 0 hits");
+    if (args.screenshots) {
+      const shot = await cdp.send("Page.captureScreenshot", { format: "png" });
+      fs.writeFileSync(path.join(args.screenshots, "wiki-desktop-search.png"), Buffer.from(shot.data, "base64"));
+    }
+    await evalJs(`document.getElementById('modal-close-btn')?.click()`);
+
     // 3. Mobile viewport checks (390x844) across Home, Download Modal, Wiki, Tree Demo (with DEMO pill), & Editor
     const mobileWidth = 390;
     const checkMobileLayout = async (label, shotName) => {
@@ -469,6 +564,8 @@ async function main() {
       throw new Error(`Mobile Wiki article pushed down or sidebar uncollapsed: ${JSON.stringify(wikiMob)}`);
     }
     await checkMobileLayout("wiki", "mobile-wiki.png");
+    await navigateAndSettle(`${baseUrl}/wiki#/wiki/quick-start`, mobileWidth, 844);
+    await checkMobileLayout("wiki-quickstart", "mobile-wiki-quickstart.png");
 
     // Mobile Permission Tree Demo (exercises visible DEMO pill in navbar!)
     await navigateAndSettle(`${baseUrl}/#/tree`, mobileWidth, 844);

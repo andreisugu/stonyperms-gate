@@ -43,6 +43,11 @@
     treeFilter: '',
     treeCollapsed: new Set(),
     mobileWikiOpen: false,
+    wikiFilter: '',
+    wikiPlatform: (() => { try { return localStorage.getItem('stonyperms_wiki_platform') || 'paper'; } catch { return 'paper'; } })(),
+    wikiSection: '',
+    wikiCmdFilter: '',
+    lastWikiSlug: '',
     mobileSidebarOpen: false
   };
 
@@ -298,6 +303,39 @@
     return window.location.origin;
   }
 
+  const WIKI_SLUG_ALIASES = {
+    install: 'quick-start',
+    installation: 'quick-start',
+    'getting-started': 'quick-start',
+    'platform-support': 'platforms-java',
+    'stonyperms-java': 'platforms-java',
+    'stonyperms-pumpkin': 'platforms-pumpkin',
+    context: 'contexts'
+  };
+
+  function resolveWikiSlug(raw) {
+    const clean = String(raw || 'home').trim().replace(/^\/+|\/+$/g, '').toLowerCase() || 'home';
+    const mapped = WIKI_SLUG_ALIASES[clean] || clean;
+    const docs = window.STONYPERMS_WIKI || [];
+    if (docs.some(d => d.slug === mapped)) return mapped;
+    return docs[0] ? docs[0].slug : 'home';
+  }
+
+  function parseWikiTarget(raw) {
+    const str = String(raw || '');
+    const [slugPart, queryPart = ''] = str.split('?');
+    let section = '';
+    if (queryPart) {
+      const sp = new URLSearchParams(queryPart);
+      section = sp.get('section') || sp.get('s') || '';
+    }
+    const [pureSlug, hashSection = ''] = slugPart.split('#');
+    return {
+      slug: resolveWikiSlug(pureSlug || 'home'),
+      section: section || hashSection
+    };
+  }
+
   function parseRouteFromLocation() {
     const url = new URL(window.location.href);
     const hash = url.hash || '';
@@ -305,12 +343,16 @@
 
     let route = '/';
     let subSlug = 'home';
+    let subSection = '';
 
     if (hash.startsWith('#/')) {
-      const cleanHash = hash.slice(1).split('?')[0].split('#')[0];
+      const afterHash = hash.slice(1);
+      const cleanHash = afterHash.split('?')[0].split('#')[0];
       if (cleanHash.startsWith('/wiki/')) {
         route = '/wiki';
-        subSlug = cleanHash.slice(6) || 'home';
+        const parsed = parseWikiTarget(afterHash.slice(6));
+        subSlug = parsed.slug;
+        subSection = parsed.section;
       } else if (['/editor', '/verbose', '/tree', '/wiki', '/'].includes(cleanHash)) {
         route = cleanHash;
       }
@@ -323,7 +365,9 @@
       }
       if (path.includes('/wiki/')) {
         route = '/wiki';
-        subSlug = path.split('/wiki/')[1].replace(/\/$/, '') || 'home';
+        const parsed = parseWikiTarget(path.split('/wiki/')[1]);
+        subSlug = parsed.slug;
+        subSection = parsed.section;
       }
     }
 
@@ -332,6 +376,7 @@
     return {
       route,
       subSlug,
+      subSection,
       session: params.get('session') || params.get('token') || '',
       target: params.get('target') || '',
       api: params.get('api') || '',
@@ -339,8 +384,33 @@
     };
   }
 
+  function navigateWiki(slug, section = '') {
+    const resolved = resolveWikiSlug(slug);
+    const baseNoSlash = BASE_PATH.replace(/\/$/, '');
+    const hashFrag = '#/wiki/' + resolved + (section ? '?section=' + encodeURIComponent(section) : '');
+    const targetUrl = baseNoSlash + '/wiki' + hashFrag;
+    try {
+      window.history.pushState({}, '', targetUrl);
+    } catch {
+      window.location.hash = hashFrag;
+    }
+    STATE.route = '/wiki';
+    STATE.wikiSlug = resolved;
+    STATE.wikiSection = section || '';
+    STATE.mobileWikiOpen = false;
+    STATE.wikiCmdFilter = '';
+    const dd = document.getElementById('tools-dropdown');
+    if (dd) dd.classList.remove('open');
+    render();
+  }
+
   function navigate(route, extraQuery = '') {
     let clean = route.startsWith('/') ? route : '/' + route;
+    if (clean.startsWith('/wiki/')) {
+      const parsed = parseWikiTarget(clean.slice(6));
+      navigateWiki(parsed.slug, parsed.section);
+      return;
+    }
     const baseNoSlash = BASE_PATH.replace(/\/$/, '');
     const targetPath = (clean === '/' ? BASE_PATH : baseNoSlash + clean) + extraQuery;
     try {
@@ -348,8 +418,7 @@
     } catch {
       window.location.hash = '#' + clean + extraQuery;
     }
-    STATE.route = clean.startsWith('/wiki/') ? '/wiki' : clean;
-    if (clean.startsWith('/wiki/')) STATE.wikiSlug = clean.slice(6) || 'home';
+    STATE.route = clean;
     document.getElementById('tools-dropdown').classList.remove('open');
     render();
   }
@@ -1358,29 +1427,371 @@
 
   function renderWiki() {
     const docs = window.STONYPERMS_WIKI || [];
-    const current = docs.find(d => d.slug === STATE.wikiSlug) || docs[0];
+    const currentIdx = Math.max(0, docs.findIndex(d => d.slug === STATE.wikiSlug));
+    const current = docs[currentIdx] || docs[0];
+    const prevDoc = currentIdx > 0 ? docs[currentIdx - 1] : null;
+    const nextDoc = currentIdx >= 0 && currentIdx < docs.length - 1 ? docs[currentIdx + 1] : null;
+
+    const filter = STATE.wikiFilter.trim().toLowerCase();
+    const visibleDocs = filter
+      ? docs.filter(d =>
+          d.title.toLowerCase().includes(filter) ||
+          d.category.toLowerCase().includes(filter) ||
+          (d.lead && d.lead.toLowerCase().includes(filter)) ||
+          (d.keywords && d.keywords.toLowerCase().includes(filter))
+        )
+      : docs;
+
     const cats = [];
-    for (const d of docs) {
+    for (const d of visibleDocs) {
       if (!cats.includes(d.category)) cats.push(d.category);
     }
+
+    const badgesHtml = current && Array.isArray(current.badges) && current.badges.length
+      ? `<div class="wiki-meta-row">${current.badges.map((b, i) => `<span class="wiki-meta-badge ${i === 0 ? 'accent' : ''}">${esc(b)}</span>`).join('')}</div>`
+      : '';
 
     return `
       <div class="wiki-layout ${STATE.mobileWikiOpen ? 'drawer-open' : ''}">
         <button type="button" class="wiki-mobile-toggle" id="btn-wiki-drawer" aria-expanded="${STATE.mobileWikiOpen ? 'true' : 'false'}">
-          <span>☰ Documentation · <strong>${esc(current ? current.title : 'Home')}</strong></span>
+          <span>☰ Docs · <strong>${esc(current ? current.title : 'Overview')}</strong></span>
           <span>${STATE.mobileWikiOpen ? '▴' : '▾'}</span>
         </button>
-        <aside class="wiki-sidebar">
-          ${cats.map(cat => `
-            <div class="wiki-cat">${esc(cat)}</div>
-            ${docs.filter(d => d.category === cat).map(d => `
-              <button type="button" class="wiki-link ${d.slug === current.slug ? 'active' : ''}" data-wiki-slug="${esc(d.slug)}">${esc(d.title)}</button>
-            `).join('')}
-          `).join('')}
+
+        <aside class="wiki-sidebar" aria-label="Documentation navigation">
+          <div class="wiki-sidebar-search">
+            <input type="text" id="wiki-sidebar-filter" value="${esc(STATE.wikiFilter)}" placeholder="Filter pages..." autocomplete="off">
+            ${STATE.wikiFilter ? '<button type="button" class="wiki-sidebar-clear" id="wiki-sidebar-clear" aria-label="Clear filter">×</button>' : ''}
+          </div>
+          <div class="wiki-sidebar-scroll">
+            ${cats.length ? cats.map(cat => `
+              <div class="wiki-cat-group">
+                <div class="wiki-cat">${esc(cat)}</div>
+                ${visibleDocs.filter(d => d.category === cat).map(d => `
+                  <button type="button" class="wiki-link ${current && d.slug === current.slug ? 'active' : ''}" data-wiki-slug="${esc(d.slug)}">
+                    <span>${esc(d.title)}</span>
+                    ${d.tag ? `<span class="wiki-link-tag">${esc(d.tag)}</span>` : ''}
+                  </button>
+                `).join('')}
+              </div>
+            `).join('') : '<div class="wiki-sidebar-empty">No pages match your filter. Press Ctrl+K for full-text search.</div>'}
+          </div>
         </aside>
-        <article class="wiki-article">${current ? current.html : 'Not found'}</article>
+
+        <main class="wiki-main" id="wiki-main">
+          <article class="wiki-article" id="wiki-article">
+            ${current ? `
+              <header class="wiki-header">
+                <div class="wiki-breadcrumb">
+                  <span class="wiki-crumb-cat">${esc(current.category)}</span>
+                  <span>/</span>
+                  <span>${esc(current.title)}</span>
+                </div>
+                <h1>${esc(current.heading || current.title)}</h1>
+                ${current.lead ? `<p class="wiki-lead">${esc(current.lead)}</p>` : ''}
+                ${badgesHtml}
+              </header>
+              <details class="wiki-inline-toc" id="wiki-inline-toc">
+                <summary>On this page</summary>
+                <ul id="wiki-inline-toc-list"></ul>
+              </details>
+              <div class="wiki-body">${current.html}</div>
+              <nav class="wiki-footer-nav" aria-label="Page pagination">
+                ${prevDoc ? `
+                  <a href="#/wiki/${esc(prevDoc.slug)}" class="wiki-pager-card prev" data-wiki-slug="${esc(prevDoc.slug)}">
+                    <span class="wiki-pager-dir">← Previous</span>
+                    <span class="wiki-pager-title">${esc(prevDoc.title)}</span>
+                  </a>
+                ` : '<div></div>'}
+                ${nextDoc ? `
+                  <a href="#/wiki/${esc(nextDoc.slug)}" class="wiki-pager-card next" data-wiki-slug="${esc(nextDoc.slug)}">
+                    <span class="wiki-pager-dir">Next →</span>
+                    <span class="wiki-pager-title">${esc(nextDoc.title)}</span>
+                  </a>
+                ` : '<div></div>'}
+              </nav>
+              <div class="wiki-footer-meta">
+                <span>StonyPerms Suite · Gate, Velocity, Paper / Folia, Fabric / Quilt, NeoForge &amp; PumpkinMC</span>
+                <a href="https://github.com/andreisugu/stonyperms-gate/blob/main/web/wiki-data.js" target="_blank" rel="noopener noreferrer">Edit this wiki on GitHub ↗</a>
+              </div>
+            ` : '<h1>Not Found</h1><p>Documentation page not found.</p>'}
+          </article>
+        </main>
+
+        <aside class="wiki-toc" id="wiki-toc" aria-label="On this page">
+          <div class="wiki-toc-title">On this page</div>
+          <ul class="wiki-toc-list" id="wiki-toc-list"></ul>
+        </aside>
       </div>
     `;
+  }
+
+  function slugifyHeading(text) {
+    return String(text || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9\s-]/g, '')
+      .trim()
+      .replace(/\s+/g, '-')
+      .replace(/-+/g, '-') || 'section';
+  }
+
+  function highlightCodeText(raw, lang) {
+    const l = String(lang || '').toLowerCase();
+    const lines = raw.replace(/\r\n/g, '\n').split('\n');
+    return lines.map(line => {
+      const escaped = esc(line);
+      if (l === 'commands' || l === 'command' || l === 'mc') {
+        const trimmed = line.trim();
+        if (trimmed.startsWith('#')) return `<span class="tok-cmt">${escaped}</span>`;
+        const idx = line.indexOf(' # ');
+        let head = line;
+        let tail = '';
+        if (idx >= 0) {
+          head = line.slice(0, idx);
+          tail = line.slice(idx);
+        }
+        const coloredHead = esc(head).replace(/^(\s*\/(?:sp|stonyperms)\b)/, '<span class="tok-cmd">$1</span>');
+        return tail ? coloredHead + `<span class="tok-cmt">${esc(tail)}</span>` : coloredHead;
+      }
+      if (l === 'toml' || l === 'yaml' || l === 'yml' || l === 'bash' || l === 'sh') {
+        if (/^\s*#/.test(line)) return `<span class="tok-cmt">${escaped}</span>`;
+        if (/^\s*\[[^\]]+\]\s*$/.test(line)) return `<span class="tok-cmd">${escaped}</span>`;
+        let out = escaped;
+        out = out.replace(/^(\s*[A-Za-z0-9_.-]+)(\s*[:=])/, '<span class="tok-key">$1</span>$2');
+        out = out.replace(/(&quot;[^&]*?&quot;)/g, '<span class="tok-str">$1</span>');
+        out = out.replace(/(\s#.*)$/, '<span class="tok-cmt">$1</span>');
+        return out;
+      }
+      if (l === 'json') {
+        return escaped.replace(
+          /(&quot;[^&]*?&quot;)(\s*:)|(&quot;[^&]*?&quot;)|\b(true|false|null|-?\d+(?:\.\d+)?)\b/g,
+          (m, keyStr, colon, valStr, lit) => {
+            if (keyStr) return `<span class="tok-key">${keyStr}</span>${colon}`;
+            if (valStr) return `<span class="tok-str">${valStr}</span>`;
+            return `<span class="tok-num">${lit}</span>`;
+          }
+        );
+      }
+      return escaped;
+    }).join('\n');
+  }
+
+  function enhanceWikiArticle() {
+    const article = document.getElementById('wiki-article');
+    const mainEl = document.getElementById('wiki-main');
+    if (!article) return;
+
+    // 1. Wrap bare tables in responsive scroll container
+    article.querySelectorAll('.wiki-body table').forEach(tbl => {
+      if (tbl.parentElement && tbl.parentElement.classList.contains('wiki-table-wrap')) return;
+      const wrap = document.createElement('div');
+      wrap.className = 'wiki-table-wrap';
+      tbl.parentNode.insertBefore(wrap, tbl);
+      wrap.appendChild(tbl);
+    });
+
+    // 2. Frame code blocks with language/file header, syntax tinting, and Copy button
+    article.querySelectorAll('.wiki-body pre').forEach(pre => {
+      if (pre.parentElement && pre.parentElement.classList.contains('wiki-code')) return;
+      const codeEl = pre.querySelector('code');
+      const rawText = (codeEl ? codeEl.textContent : pre.textContent) || '';
+      const lang = pre.getAttribute('data-lang') || (codeEl && codeEl.getAttribute('data-lang')) || '';
+      const title = pre.getAttribute('data-title') || lang || 'code';
+
+      const wrapper = document.createElement('div');
+      wrapper.className = 'wiki-code';
+      const hdr = document.createElement('div');
+      hdr.className = 'wiki-code-hdr';
+      hdr.innerHTML = `<span class="wiki-code-lang">${esc(title)}</span><button type="button" class="wiki-copy-btn">Copy</button>`;
+      pre.parentNode.insertBefore(wrapper, pre);
+      wrapper.appendChild(hdr);
+      wrapper.appendChild(pre);
+
+      if (codeEl && lang) {
+        codeEl.innerHTML = highlightCodeText(rawText, lang);
+      }
+
+      const btn = hdr.querySelector('.wiki-copy-btn');
+      btn.onclick = () => {
+        const textToCopy = rawText.replace(/\n$/, '');
+        const finish = () => {
+          btn.textContent = '✓ Copied';
+          btn.classList.add('copied');
+          setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 1600);
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(textToCopy).then(finish).catch(() => {
+            try {
+              const ta = document.createElement('textarea');
+              ta.value = textToCopy;
+              ta.style.position = 'fixed';
+              ta.style.opacity = '0';
+              document.body.appendChild(ta);
+              ta.select();
+              document.execCommand('copy');
+              document.body.removeChild(ta);
+              finish();
+            } catch {}
+          });
+        } else {
+          finish();
+        }
+      };
+    });
+
+    // 3. Activate interactive tabs (platform tabs persist via localStorage)
+    const activateTabGroup = (container, key) => {
+      const btns = Array.from(container.querySelectorAll(':scope > .wiki-tab-bar > .wiki-tab-btn'));
+      const panels = Array.from(container.querySelectorAll(':scope > .wiki-tab-panel'));
+      if (!btns.length) return;
+      const match = btns.find(b => b.dataset.tab === key) || btns[0];
+      const activeKey = match.dataset.tab;
+      btns.forEach(b => {
+        const on = b.dataset.tab === activeKey;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+      panels.forEach(p => p.classList.toggle('active', p.dataset.tab === activeKey));
+    };
+
+    article.querySelectorAll('.wiki-tabs').forEach(tabs => {
+      const group = tabs.dataset.tabGroup || '';
+      const initial = group === 'platform' ? STATE.wikiPlatform : (tabs.dataset.defaultTab || '');
+      activateTabGroup(tabs, initial);
+      tabs.querySelectorAll(':scope > .wiki-tab-bar > .wiki-tab-btn').forEach(btn => {
+        btn.onclick = () => {
+          const key = btn.dataset.tab;
+          if (group === 'platform') {
+            STATE.wikiPlatform = key;
+            try { localStorage.setItem('stonyperms_wiki_platform', key); } catch {}
+            article.querySelectorAll('.wiki-tabs[data-tab-group="platform"]').forEach(t => activateTabGroup(t, key));
+          } else {
+            activateTabGroup(tabs, key);
+          }
+        };
+      });
+    });
+
+    // 4. Build heading IDs, anchor links, and right + inline TOC
+    const headings = Array.from(article.querySelectorAll('.wiki-body > h2, .wiki-body > h3'));
+    const usedIds = new Set();
+    const tocItems = [];
+    headings.forEach(h => {
+      let id = h.id || slugifyHeading(h.textContent);
+      let candidate = id;
+      let n = 2;
+      while (usedIds.has(candidate)) candidate = `${id}-${n++}`;
+      h.id = candidate;
+      usedIds.add(candidate);
+
+      const label = h.textContent.trim();
+      tocItems.push({ id: candidate, label, level: h.tagName.toLowerCase() });
+
+      const anchor = document.createElement('button');
+      anchor.type = 'button';
+      anchor.className = 'wiki-anchor';
+      anchor.title = 'Copy section link';
+      anchor.textContent = '#';
+      anchor.onclick = () => {
+        const baseNoSlash = BASE_PATH.replace(/\/$/, '');
+        const hashFrag = `#/wiki/${STATE.wikiSlug}?section=${encodeURIComponent(candidate)}`;
+        try { window.history.replaceState({}, '', baseNoSlash + '/wiki' + hashFrag); } catch {}
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(window.location.href).then(() => toast('Section link copied')).catch(() => {});
+        }
+        h.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      };
+      h.appendChild(anchor);
+    });
+
+    const tocRail = document.getElementById('wiki-toc');
+    const tocList = document.getElementById('wiki-toc-list');
+    const inlineToc = document.getElementById('wiki-inline-toc');
+    const inlineList = document.getElementById('wiki-inline-toc-list');
+
+    if (tocItems.length >= 2 && tocList) {
+      tocList.innerHTML = tocItems.map((it, idx) => `
+        <li>
+          <button type="button" class="wiki-toc-link toc-${it.level} ${idx === 0 ? 'active' : ''}" data-toc-target="${esc(it.id)}">${esc(it.label)}</button>
+        </li>
+      `).join('');
+      if (inlineList) {
+        inlineList.innerHTML = tocItems.map(it => `
+          <li class="toc-${it.level}"><a href="#${esc(it.id)}" data-toc-target="${esc(it.id)}">${esc(it.label)}</a></li>
+        `).join('');
+      }
+      const scrollToTarget = (id) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        tocList.querySelectorAll('.wiki-toc-link').forEach(b => b.classList.toggle('active', b.dataset.tocTarget === id));
+      };
+      tocList.querySelectorAll('[data-toc-target]').forEach(btn => {
+        btn.onclick = () => scrollToTarget(btn.dataset.tocTarget);
+      });
+      if (inlineList) {
+        inlineList.querySelectorAll('[data-toc-target]').forEach(a => {
+          a.onclick = ev => { ev.preventDefault(); scrollToTarget(a.dataset.tocTarget); if (inlineToc) inlineToc.open = false; };
+        });
+      }
+      if (mainEl) {
+        mainEl.onscroll = () => {
+          const top = mainEl.getBoundingClientRect().top + 80;
+          let activeId = tocItems[0].id;
+          for (const h of headings) {
+            if (h.getBoundingClientRect().top <= top) activeId = h.id;
+          }
+          tocList.querySelectorAll('.wiki-toc-link').forEach(b => b.classList.toggle('active', b.dataset.tocTarget === activeId));
+        };
+      }
+    } else {
+      if (tocRail) tocRail.style.visibility = 'hidden';
+      if (inlineToc) inlineToc.style.display = 'none';
+    }
+
+    // 5. In-page command table filters
+    article.querySelectorAll('.wiki-cmd-filter').forEach(bar => {
+      const input = bar.querySelector('input');
+      const countEl = bar.querySelector('.wiki-cmd-count');
+      const tableWrap = bar.nextElementSibling;
+      if (!input || !tableWrap) return;
+      const rows = Array.from(tableWrap.querySelectorAll('tbody tr'));
+      const update = () => {
+        const q = input.value.trim().toLowerCase();
+        let shown = 0;
+        rows.forEach(tr => {
+          const ok = !q || tr.textContent.toLowerCase().includes(q);
+          tr.style.display = ok ? '' : 'none';
+          if (ok) shown++;
+        });
+        if (countEl) countEl.textContent = q ? `${shown} / ${rows.length} matching` : `${rows.length} commands`;
+      };
+      input.oninput = update;
+      update();
+    });
+
+    // 6. Intercept internal #/wiki/... links inside article
+    article.querySelectorAll('a[href^="#/wiki/"]').forEach(a => {
+      a.onclick = ev => {
+        ev.preventDefault();
+        const parsed = parseWikiTarget(a.getAttribute('href').slice(7));
+        navigateWiki(parsed.slug, parsed.section);
+      };
+    });
+
+    // 7. Scroll to pending section or reset scroll on slug change
+    if (STATE.wikiSection) {
+      const targetId = STATE.wikiSection;
+      STATE.wikiSection = '';
+      const targetEl = document.getElementById(targetId);
+      if (targetEl) {
+        targetEl.scrollIntoView({ block: 'start' });
+      }
+    } else if (STATE.lastWikiSlug !== STATE.wikiSlug) {
+      if (mainEl) mainEl.scrollTop = 0;
+      window.scrollTo(0, 0);
+    }
+    STATE.lastWikiSlug = STATE.wikiSlug;
   }
 
   /* ==================== Modals ==================== */
@@ -1519,39 +1930,121 @@
     };
   }
 
-  function openSearchModal() {
+  let WIKI_SEARCH_CACHE = null;
+
+  function buildWikiSearchIndex() {
+    if (WIKI_SEARCH_CACHE) return WIKI_SEARCH_CACHE;
     const docs = window.STONYPERMS_WIKI || [];
+    const entries = [];
+    const parser = document.createElement('div');
+    for (const d of docs) {
+      parser.innerHTML = d.html || '';
+      const plain = (parser.textContent || '').replace(/\s+/g, ' ').trim();
+      entries.push({
+        kind: 'WIKI',
+        title: d.title,
+        sub: `${d.category}${d.lead ? ' · ' + d.lead : ''}`,
+        body: plain,
+        keywords: (d.keywords || '').toLowerCase(),
+        slug: d.slug,
+        section: '',
+        act: () => navigateWiki(d.slug)
+      });
+      const used = new Set();
+      parser.querySelectorAll('h2, h3').forEach(h => {
+        const text = h.textContent.trim();
+        let id = h.id || slugifyHeading(text);
+        let cand = id;
+        let n = 2;
+        while (used.has(cand)) cand = `${id}-${n++}`;
+        used.add(cand);
+        entries.push({
+          kind: 'SECTION',
+          title: text,
+          sub: `${d.title} (${d.category})`,
+          body: text,
+          keywords: '',
+          slug: d.slug,
+          section: cand,
+          act: () => navigateWiki(d.slug, cand)
+        });
+      });
+    }
+    WIKI_SEARCH_CACHE = entries;
+    return entries;
+  }
+
+  function buildSnippet(text, query) {
+    if (!text || !query) return '';
+    const lower = text.toLowerCase();
+    const idx = lower.indexOf(query);
+    if (idx < 0) return '';
+    const start = Math.max(0, idx - 38);
+    const end = Math.min(text.length, idx + query.length + 58);
+    const pre = (start > 0 ? '…' : '') + esc(text.slice(start, idx));
+    const hit = `<mark>${esc(text.slice(idx, idx + query.length))}</mark>`;
+    const post = esc(text.slice(idx + query.length, end)) + (end < text.length ? '…' : '');
+    return pre + hit + post;
+  }
+
+  function openSearchModal() {
     const items = [];
-    items.push({ kind: 'TOOL', title: 'Web Permissions Editor', sub: '/sp editor', act: () => navigate('/editor') });
-    items.push({ kind: 'TOOL', title: 'Verbose Viewer', sub: '/sp verbose paste', act: () => navigate('/verbose') });
-    items.push({ kind: 'TOOL', title: 'Permission Tree Viewer', sub: '/sp tree', act: () => navigate('/tree') });
-    items.push({ kind: 'DEMO', title: 'Open Interactive Demo Editor', sub: 'Loads sample groups, tracks & users', act: () => { loadEditorSession(window.STONYPERMS_DEMO.editor, 'demo', '', ''); navigate('/editor'); } });
-    docs.forEach(d => items.push({ kind: 'WIKI', title: d.title, sub: d.category, act: () => { STATE.wikiSlug = d.slug; navigate('/wiki'); } }));
+    items.push({ kind: 'TOOL', title: 'Web Permissions Editor', sub: '/sp editor', body: 'visual permissions editor live save', act: () => navigate('/editor') });
+    items.push({ kind: 'TOOL', title: 'Verbose Viewer', sub: '/sp verbose paste', body: 'trace permission checks verbose', act: () => navigate('/verbose') });
+    items.push({ kind: 'TOOL', title: 'Permission Tree Viewer', sub: '/sp tree', body: 'browse registered permission nodes tree', act: () => navigate('/tree') });
+    items.push({ kind: 'DEMO', title: 'Open Interactive Demo Editor', sub: 'Loads sample groups, tracks & users', body: 'interactive demo sample', act: () => { loadEditorSession(window.STONYPERMS_DEMO.editor, 'demo', '', ''); navigate('/editor'); } });
+    buildWikiSearchIndex().forEach(e => items.push(e));
     if (STATE.editor) {
-      STATE.editor.tracks.forEach(t => items.push({ kind: 'TRACK', title: t.name, sub: t.groups.join(' -> ') || '(empty)', act: () => { STATE.expandedTracks[t.name] = true; STATE.pendingTrackModal = t.name; navigate('/editor'); } }));
-      STATE.editor.groups.forEach(g => items.push({ kind: 'GROUP', title: g.displayName || g.name, sub: `${g.name} · weight ${g.weight}`, act: () => { STATE.selected = { type: 'group', id: g.name }; navigate('/editor'); } }));
-      STATE.editor.users.forEach(u => items.push({ kind: 'USER', title: u.username || u.uuid, sub: u.uuid, act: () => { STATE.selected = { type: 'user', id: u.uuid }; navigate('/editor'); } }));
+      STATE.editor.tracks.forEach(t => items.push({ kind: 'TRACK', title: t.name, sub: t.groups.join(' -> ') || '(empty)', body: t.groups.join(' '), act: () => { STATE.expandedTracks[t.name] = true; STATE.pendingTrackModal = t.name; navigate('/editor'); } }));
+      STATE.editor.groups.forEach(g => items.push({ kind: 'GROUP', title: g.displayName || g.name, sub: `${g.name} · weight ${g.weight}`, body: g.name, act: () => { STATE.selected = { type: 'group', id: g.name }; navigate('/editor'); } }));
+      STATE.editor.users.forEach(u => items.push({ kind: 'USER', title: u.username || u.uuid, sub: u.uuid, body: u.uuid, act: () => { STATE.selected = { type: 'user', id: u.uuid }; navigate('/editor'); } }));
     }
 
     openModal('Quick Search (Ctrl+K)', `
-      <input type="text" id="global-search-input" class="field-input" placeholder="Search wiki pages, groups, users, tracks, tools...">
-      <div id="global-search-results" style="display:flex;flex-direction:column;gap:4px;max-height:340px;overflow-y:auto"></div>
+      <input type="text" id="global-search-input" class="field-input" placeholder="Search wiki pages, commands, config keys, platforms, groups...">
+      <div id="global-search-results" style="display:flex;flex-direction:column;gap:5px;max-height:380px;overflow-y:auto"></div>
     `, '');
 
     const input = document.getElementById('global-search-input');
     const list = document.getElementById('global-search-results');
     const draw = () => {
       const q = input.value.trim().toLowerCase();
-      const hits = items.filter(it => !q || it.title.toLowerCase().includes(q) || it.sub.toLowerCase().includes(q)).slice(0, 20);
-      list.innerHTML = hits.map((it, idx) => `
-        <button type="button" class="dropdown-item" data-gs-idx="${idx}" style="border:1px solid var(--border)">
-          <div style="display:flex;justify-content:space-between;width:100%">
-            <strong>${esc(it.title)}</strong>
-            <span class="badge-pill type-permission">${esc(it.kind)}</span>
-          </div>
-          <span>${esc(it.sub)}</span>
-        </button>
-      `).join('') || '<div style="color:var(--text-dim);padding:12px">No matches found</div>';
+      let hits;
+      if (!q) {
+        hits = items.filter(it => it.kind !== 'SECTION').slice(0, 18);
+      } else {
+        const scored = [];
+        for (const it of items) {
+          const titleL = it.title.toLowerCase();
+          const subL = it.sub.toLowerCase();
+          const bodyL = (it.body || '').toLowerCase();
+          const kwL = it.keywords || '';
+          let score = 0;
+          if (titleL === q) score = 100;
+          else if (titleL.startsWith(q)) score = 80;
+          else if (titleL.includes(q)) score = 60;
+          else if (kwL.includes(q)) score = 50;
+          else if (subL.includes(q)) score = 35;
+          else if (it.kind === 'WIKI' && bodyL.includes(q)) score = 20;
+          if (score > 0) scored.push({ it, score });
+        }
+        scored.sort((a, b) => b.score - a.score);
+        hits = scored.slice(0, 22).map(s => s.it);
+      }
+      list.innerHTML = hits.map((it, idx) => {
+        const snippet = q && it.kind === 'WIKI' ? buildSnippet(it.body, q) : '';
+        return `
+          <button type="button" class="dropdown-item" data-gs-idx="${idx}" style="border:1px solid var(--border);padding:8px 10px">
+            <div class="gs-hit">
+              <div class="gs-hit-top">
+                <strong>${esc(it.title)}</strong>
+                <span class="badge-pill type-permission">${esc(it.kind)}</span>
+              </div>
+              <span class="gs-hit-sub">${snippet || esc(it.sub)}</span>
+            </div>
+          </button>
+        `;
+      }).join('') || '<div style="color:var(--text-dim);padding:14px;text-align:center">No matches found</div>';
       list.querySelectorAll('[data-gs-idx]').forEach(btn => {
         btn.onclick = () => {
           closeModal();
@@ -1624,10 +2117,13 @@
     openModal('Download StonyPerms', `
       <p style="margin:0;color:var(--text-muted)">Three repositories, one permission system. Every release is tagged with the same version across all of them.</p>
       <div class="dl-grid">${renderSuiteDownloadCards()}</div>
-      <p class="dl-asset" style="margin:0">Building a custom Gate binary? <a href="https://github.com/andreisugu/gate-plugin-builder" target="_blank" rel="noopener noreferrer">gate-plugin-builder</a> resolves and compiles these plugins for you. Install steps live in the <a href="#/wiki/install">wiki</a>.</p>
+      <p class="dl-asset" style="margin:0">Building a custom Gate binary? <a href="https://github.com/andreisugu/gate-plugin-builder" target="_blank" rel="noopener noreferrer">gate-plugin-builder</a> resolves and compiles these plugins for you. Step-by-step setup lives in the <a href="#/wiki/quick-start" data-modal-wiki="quick-start">Quick Start wiki</a>.</p>
     `);
     const box = document.querySelector('#modal-root .modal-box');
     if (box) box.classList.add('modal-wide');
+    document.querySelectorAll('#modal-root [data-modal-wiki]').forEach(a => {
+      a.onclick = ev => { ev.preventDefault(); closeModal(); navigateWiki(a.dataset.modalWiki); };
+    });
   }
 
   async function openSaveModal() {
@@ -2660,9 +3156,23 @@
     if (wikiDrawerBtn) {
       wikiDrawerBtn.onclick = () => { STATE.mobileWikiOpen = !STATE.mobileWikiOpen; render(); };
     }
+    const wikiFilterInput = document.getElementById('wiki-sidebar-filter');
+    if (wikiFilterInput) {
+      wikiFilterInput.oninput = () => { STATE.wikiFilter = wikiFilterInput.value; render(); };
+    }
+    const wikiFilterClear = document.getElementById('wiki-sidebar-clear');
+    if (wikiFilterClear) {
+      wikiFilterClear.onclick = () => { STATE.wikiFilter = ''; render(); };
+    }
     document.querySelectorAll('[data-wiki-slug]').forEach(btn => {
-      btn.onclick = () => { STATE.wikiSlug = btn.dataset.wikiSlug; STATE.mobileWikiOpen = false; render(); window.scrollTo(0, 0); };
+      btn.onclick = ev => {
+        ev.preventDefault();
+        navigateWiki(btn.dataset.wikiSlug);
+      };
     });
+    if (STATE.route === '/wiki') {
+      enhanceWikiArticle();
+    }
   }
 
   function render() {
@@ -2672,7 +3182,7 @@
     const selStart = active && typeof active.selectionStart === 'number' ? active.selectionStart : null;
     const selEnd = active && typeof active.selectionEnd === 'number' ? active.selectionEnd : null;
 
-    const scrollSelectors = ['.sidebar-scroll', '.editor-body', '.viewer-main', '.wiki-sidebar', '.wiki-article'];
+    const scrollSelectors = ['.sidebar-scroll', '.editor-body', '.viewer-main', '.wiki-sidebar-scroll', '.wiki-main'];
     const scrolls = scrollSelectors.map(sel => {
       const node = document.querySelector(sel);
       return [sel, node ? node.scrollTop : 0];
@@ -2688,12 +3198,15 @@
     else if (STATE.route === '/wiki') app.innerHTML = renderWiki();
     else app.innerHTML = renderHome();
 
+    const wikiSlugChanged = STATE.route === '/wiki' && STATE.lastWikiSlug !== STATE.wikiSlug;
+
     bindCommonActions();
     if (STATE.route === '/editor' && STATE.editor) bindEditorEvents();
     bindViewerAndWikiEvents();
 
     // Restore scroll offsets & active input focus/cursor position
     for (const [sel, top] of scrolls) {
+      if (sel === '.wiki-main' && wikiSlugChanged) continue;
       const node = document.querySelector(sel);
       if (node && top) node.scrollTop = top;
     }
@@ -2722,7 +3235,8 @@
     }
     const loc = parseRouteFromLocation();
     STATE.route = loc.route;
-    STATE.wikiSlug = loc.subSlug || 'home';
+    STATE.wikiSlug = resolveWikiSlug(loc.subSlug || 'home');
+    STATE.wikiSection = loc.subSection || '';
     const apiBase = resolveApiOrigin(loc.api);
 
     document.getElementById('nav-brand').onclick = e => { e.preventDefault(); navigate('/'); };
@@ -2753,12 +3267,15 @@
         e.returnValue = '';
       }
     });
-    window.addEventListener('popstate', () => {
+    const syncFromLocation = () => {
       const next = parseRouteFromLocation();
       STATE.route = next.route;
-      STATE.wikiSlug = next.subSlug || 'home';
+      STATE.wikiSlug = resolveWikiSlug(next.subSlug || 'home');
+      STATE.wikiSection = next.subSection || '';
       render();
-    });
+    };
+    window.addEventListener('popstate', syncFromLocation);
+    window.addEventListener('hashchange', syncFromLocation);
 
     try {
       if (loc.dataCode && (loc.route === '/editor' || loc.route === '/verbose' || loc.route === '/tree')) {
