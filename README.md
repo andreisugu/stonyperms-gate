@@ -103,7 +103,7 @@ github.com/andreisugu/stonyperms-gate
 
 ### In Go Code
 ```bash
-go get github.com/andreisugu/stonyperms-gate@v0.5.1
+go get github.com/andreisugu/stonyperms-gate@latest
 ```
 
 ```go

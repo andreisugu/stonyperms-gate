@@ -334,9 +334,9 @@ All endpoints below require a valid **write-tier** bearer token (`401 unauthoriz
 | `PUT /v1/users/{id}/meta/{key}` | `{"value":"..."}` | `{revision, user}` |
 | `DELETE /v1/users/{id}/meta/{key}` | — | `{revision, user}` (`404 meta_not_found`) |
 | `POST /v1/users/{id}/prefixes` | `{"priority":100,"value":"&a[VIP] ","durationSeconds":0,"expiry":0,"contexts":{}}` | `{revision, user}` |
-| `DELETE /v1/users/{id}/prefixes/{priority}` | Integer `{priority}` in path | `{revision, user}` (`404 prefix_not_found`) |
+| `DELETE /v1/users/{id}/prefixes` / `/{priority}` | Path `{priority}`, `?priority=`, or JSON `{"priority":100}` | `{revision, user}` (`404 prefix_not_found`) |
 | `POST /v1/users/{id}/suffixes` | `{"priority":100,"value":" &7*","durationSeconds":0,"expiry":0,"contexts":{}}` | `{revision, user}` |
-| `DELETE /v1/users/{id}/suffixes/{priority}` | Integer `{priority}` in path | `{revision, user}` (`404 suffix_not_found`) |
+| `DELETE /v1/users/{id}/suffixes` / `/{priority}` | Path `{priority}`, `?priority=`, or JSON `{"priority":100}` | `{revision, user}` (`404 suffix_not_found`) |
 | `POST /v1/users/{id}/promote` | `{"track":"ranks"}` | `{revision, fromGroup, toGroup, user}` |
 | `POST /v1/users/{id}/demote` | `{"track":"ranks"}` | `{revision, fromGroup, toGroup, user}` |
 | `POST /v1/users/{id}/clear` | `{"scope":"all"\|"permissions"\|"parents"\|"meta"}` (empty defaults `"all"`) | `{revision, user}` |

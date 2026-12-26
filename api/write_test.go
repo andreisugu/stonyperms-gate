@@ -441,12 +441,24 @@ func TestUserWriteEndpointsParentsPermissionsMetaPromoteClear(t *testing.T) {
 		t.Fatalf("delete prefix failed: %d %s", rec.Code, rec.Body.String())
 	}
 	assertErrorCode(t, doWriteRequest(t, h, http.MethodDelete, "/v1/users/"+onlineID.String()+"/prefixes/120", testWriteToken, "admin", "", nil), http.StatusNotFound, "prefix_not_found")
+	if rec := doWriteRequest(t, h, http.MethodPost, "/v1/users/"+onlineID.String()+"/prefixes", testWriteToken, "admin", "", []byte(`{"priority":121,"value":"&b[Alt] "}`)); rec.Code != http.StatusOK {
+		t.Fatalf("post prefix (bare delete) failed: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := doWriteRequest(t, h, http.MethodDelete, "/v1/users/"+onlineID.String()+"/prefixes?priority=121", testWriteToken, "admin", "", nil); rec.Code != http.StatusOK {
+		t.Fatalf("bare delete prefix failed: %d %s", rec.Code, rec.Body.String())
+	}
 
 	if rec := doWriteRequest(t, h, http.MethodPost, "/v1/users/"+onlineID.String()+"/suffixes", testWriteToken, "admin", "", []byte(`{"priority":50,"value":" &7[S]"}`)); rec.Code != http.StatusOK {
 		t.Fatalf("post suffix failed: %d %s", rec.Code, rec.Body.String())
 	}
 	if rec := doWriteRequest(t, h, http.MethodDelete, "/v1/users/"+onlineID.String()+"/suffixes/50", testWriteToken, "admin", "", nil); rec.Code != http.StatusOK {
 		t.Fatalf("delete suffix failed: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := doWriteRequest(t, h, http.MethodPost, "/v1/users/"+onlineID.String()+"/suffixes", testWriteToken, "admin", "", []byte(`{"priority":51,"value":" &7[S2]"}`)); rec.Code != http.StatusOK {
+		t.Fatalf("post suffix (bare delete) failed: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := doWriteRequest(t, h, http.MethodDelete, "/v1/users/"+onlineID.String()+"/suffixes", testWriteToken, "admin", "", []byte(`{"priority":51}`)); rec.Code != http.StatusOK {
+		t.Fatalf("bare delete suffix failed: %d %s", rec.Code, rec.Body.String())
 	}
 
 	// Promote / Demote
