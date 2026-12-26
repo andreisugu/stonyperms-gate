@@ -2,6 +2,7 @@ package stonyperms
 
 import (
 	"fmt"
+	"math"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -285,6 +286,26 @@ func decodeConfig(data []byte) (*Config, error) {
 	}
 	if err := storage.ValidateTablePrefix(cfg.Database.TablePrefix); err != nil {
 		return nil, err
+	}
+	if cfg.Database.Port < 0 || cfg.Database.Port > 65535 {
+		return nil, fmt.Errorf("database.port must be between 0 and 65535, got %d", cfg.Database.Port)
+	}
+	if strings.TrimSpace(cfg.DefaultGroup) == "" {
+		cfg.DefaultGroup = "default"
+	} else {
+		cfg.DefaultGroup = strings.ToLower(strings.TrimSpace(cfg.DefaultGroup))
+	}
+	if strings.TrimSpace(cfg.StorageDir) == "" {
+		cfg.StorageDir = "config/stonyperms"
+	}
+	if math.IsNaN(cfg.APIRateLimitPerSec) || math.IsInf(cfg.APIRateLimitPerSec, 0) {
+		return nil, fmt.Errorf("api_rate_limit_per_sec must be a finite number")
+	}
+	if math.IsNaN(cfg.APIWriteRateLimitPerSec) || math.IsInf(cfg.APIWriteRateLimitPerSec, 0) {
+		return nil, fmt.Errorf("api_write_rate_limit_per_sec must be a finite number")
+	}
+	if cfg.APISnapshotTTLSeconds < 0 {
+		return nil, fmt.Errorf("api_snapshot_ttl_seconds must not be negative")
 	}
 	return cfg, nil
 }
