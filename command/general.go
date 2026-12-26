@@ -375,7 +375,7 @@ func HandleVerbose(mgr *manager.Manager, src command.Source, args []string) erro
 		}
 		return src.SendMessage(ClickableURL("&a&n"+created.URL+"&r", created.URL, "Open the recorded checks in Verbose Viewer"))
 
-	case "off", "disable":
+	case "off", "disable", "stop":
 		mgr.Engine().SetVerbose(false, engine.VerboseFilter{}, nil)
 		mgr.Engine().StopVerboseRecording()
 		return src.SendMessage(Msg(Prefix + "&cVerbose logging and recording disabled.&r"))

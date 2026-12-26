@@ -90,7 +90,7 @@ func HandleGroupDispatch(mgr *manager.Manager, src command.Source, args []string
 		mgr.LogAction(getActorName(src), "group", newName, fmt.Sprintf("Cloned group from '%s'", group.Name))
 		return src.SendMessage(Msg(Prefix+"&aCloned group &e%s&a to &e%s&a!&r", group.Name, newName))
 
-	case "listmembers":
+	case "listmembers", "members":
 		return handleGroupListMembers(mgr, src, group)
 
 	case "showtracks":

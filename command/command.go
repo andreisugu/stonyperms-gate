@@ -92,7 +92,7 @@ func Dispatch(mgr *manager.Manager, src command.Source, args []string) error {
 			return nil
 		}
 		return HandleHelp(mgr, src, rest)
-	case "info":
+	case "info", "status":
 		if !checkPerm(src, "stonyperms.info") {
 			return nil
 		}
