@@ -830,7 +830,7 @@
 
   function renderHome() {
     const verEl = document.getElementById('web-version');
-    const ver = (window.STONYPERMS_VERSION ? `v${String(window.STONYPERMS_VERSION).replace(/^v/i, '')}` : '') || (verEl && verEl.textContent) || 'v0.5.2';
+    const ver = (window.STONYPERMS_VERSION ? `v${String(window.STONYPERMS_VERSION).replace(/^v/i, '')}` : '') || (verEl && verEl.textContent) || 'dev';
     const icoPlay = `<svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4.2 2.8a.75.75 0 0 1 1.13-.65l8.25 4.95a.75.75 0 0 1 0 1.29l-8.25 4.95A.75.75 0 0 1 4.2 12.7z"/></svg>`;
     const icoDl = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v7.5"/><path d="M4.75 7.25 8 10.5l3.25-3.25"/><path d="M2.5 13h11"/></svg>`;
     const icoArrow = `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8h9"/><path d="m8.75 4.25 3.75 3.75-3.75 3.75"/></svg>`;
