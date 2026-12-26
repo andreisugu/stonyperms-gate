@@ -145,7 +145,14 @@ function startMockWebServer() {
       return;
     }
 
-    let rel = p === "/" || p === "/editor" || p === "/verbose" || p === "/tree" || p === "/wiki" ? "index.html" : p.replace(/^\/+/, "");
+    const isSpaRoute =
+      p === "/" ||
+      p === "/editor" || p === "/editor/" ||
+      p === "/verbose" || p === "/verbose/" ||
+      p === "/tree" || p === "/tree/" ||
+      p === "/wiki" || p === "/wiki/" ||
+      /^\/wiki\/[^/.]+\/?$/.test(p);
+    let rel = isSpaRoute ? "index.html" : p.replace(/^\/+/, "");
     const full = path.resolve(WEB_DIR, rel);
     if (!full.startsWith(WEB_DIR) || !fs.existsSync(full) || fs.statSync(full).isDirectory()) {
       res.writeHead(404);
@@ -285,7 +292,8 @@ async function main() {
     async function evalJs(expression) {
       const res = await cdp.send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
       if (res.exceptionDetails) {
-        throw new Error(`Eval error: ${res.exceptionDetails.text}`);
+        const desc = res.exceptionDetails.exception?.description || res.exceptionDetails.text;
+        throw new Error(`Eval error: ${desc}`);
       }
       return res.result?.value;
     }
@@ -412,8 +420,38 @@ async function main() {
       fs.writeFileSync(path.join(args.screenshots, "web-editor-desktop.png"), Buffer.from(deskShot.data, "base64"));
     }
 
-    // 2b. Desktop Wiki E2E crawl + interactive components + screenshots (1440x900)
-    await navigateAndSettle(`${baseUrl}/wiki#/wiki/home`, 1440, 900);
+    // 2b. Desktop Wiki E2E crawl + clean URL routing + legacy redirect + interactive components (1440x900)
+    await navigateAndSettle(`${baseUrl}/wiki/group-commands`, 1440, 900);
+    const directWiki = await evalJs(`({
+      pathname: window.location.pathname,
+      hash: window.location.hash,
+      heading: (document.querySelector('.wiki-header h1')?.innerText || '').trim(),
+      brokenImages: Array.from(document.images).filter(i => !i.complete || i.naturalWidth === 0).map(i => i.src)
+    })`);
+    console.log("[web-smoke] Direct /wiki/group-commands:", JSON.stringify(directWiki));
+    if (directWiki.pathname !== "/wiki/group-commands" || directWiki.hash !== "") {
+      throw new Error(`Direct wiki URL mutated unexpectedly: ${JSON.stringify(directWiki)}`);
+    }
+    if (!directWiki.heading.toLowerCase().includes("group")) {
+      throw new Error(`Direct /wiki/group-commands rendered wrong heading: ${directWiki.heading}`);
+    }
+    if (directWiki.brokenImages.length > 0) {
+      throw new Error(`Broken images on /wiki/group-commands: ${directWiki.brokenImages.join(", ")}`);
+    }
+
+    // Legacy hash bookmark must still resolve and canonicalize to clean /wiki/<slug>#<section>
+    await navigateAndSettle(`${baseUrl}/wiki#/wiki/group-commands`, 1440, 900);
+    const legacyWiki = await evalJs(`({
+      pathname: window.location.pathname,
+      hash: window.location.hash,
+      heading: (document.querySelector('.wiki-header h1')?.innerText || '').trim()
+    })`);
+    console.log("[web-smoke] Legacy #/wiki canonicalized:", JSON.stringify(legacyWiki));
+    if (legacyWiki.pathname !== "/wiki/group-commands" || legacyWiki.hash !== "") {
+      throw new Error(`Legacy /wiki#/wiki/group-commands did not canonicalize: ${JSON.stringify(legacyWiki)}`);
+    }
+
+    await navigateAndSettle(`${baseUrl}/wiki`, 1440, 900);
     if (args.screenshots) {
       fs.mkdirSync(args.screenshots, { recursive: true });
       const shot = await cdp.send("Page.captureScreenshot", { format: "png" });
@@ -431,19 +469,38 @@ async function main() {
         if (!btn) throw new Error('Missing sidebar link for wiki slug: ' + d.slug);
         btn.click();
         await new Promise(r => setTimeout(r, 40));
-        if (!window.location.hash.includes('/wiki/' + d.slug)) {
-          throw new Error('URL hash did not update for slug ' + d.slug + ': ' + window.location.hash);
+        const wantPath = d.slug === 'home' ? '/wiki' : '/wiki/' + d.slug;
+        if (window.location.pathname !== wantPath || window.location.hash !== '') {
+          throw new Error('URL did not update cleanly for slug ' + d.slug + ': ' + window.location.pathname + window.location.hash);
         }
         if (document.documentElement.scrollWidth > window.innerWidth + 2) {
           throw new Error('Desktop wiki page overflowX on slug: ' + d.slug);
         }
-        document.querySelectorAll('.wiki-article a[href^="#/wiki/"]').forEach(a => {
+        document.querySelectorAll('.wiki-article a[href^="/wiki/"], .wiki-article a[href^="#/wiki/"]').forEach(a => {
           totalLinks++;
-          const target = a.getAttribute('href').slice(7).split('?')[0].split('#')[0];
+          const href = a.getAttribute('href');
+          if (href.startsWith('#/wiki/')) {
+            brokenLinks.push(d.slug + ' uses legacy hash href: ' + href);
+            return;
+          }
+          const target = href.slice(6).split('?')[0].split('#')[0];
           if (!slugs.has(target)) brokenLinks.push(d.slug + ' -> ' + target);
         });
       }
-      return { pageCount: docs.length, totalLinks, brokenLinks };
+
+      // Click a heading anchor button and verify clean /wiki/<slug>#<section> URL
+      document.querySelector('[data-wiki-slug="group-commands"]')?.click();
+      await new Promise(r => setTimeout(r, 60));
+      const anchorBtn = document.querySelector('.wiki-article .wiki-anchor');
+      if (!anchorBtn) throw new Error('Missing heading anchor button on group-commands');
+      anchorBtn.click();
+      await new Promise(r => setTimeout(r, 40));
+      const anchorUrl = window.location.pathname + window.location.hash;
+      if (!new RegExp('^/wiki/group-commands#[a-z0-9-]+$').test(anchorUrl)) {
+        throw new Error('Section anchor URL not clean: ' + anchorUrl);
+      }
+
+      return { pageCount: docs.length, totalLinks, brokenLinks, anchorUrl };
     })()`);
     console.log("[web-smoke] Wiki Crawl:", JSON.stringify(wikiAudit));
     if (wikiAudit.pageCount < 15) throw new Error(`Expected >= 15 wiki pages, got ${wikiAudit.pageCount}`);
@@ -552,7 +609,7 @@ async function main() {
     await evalJs(`document.getElementById('modal-close-btn')?.click()`);
 
     // Mobile Wiki (article must be immediately visible above the fold, sidebar collapsed by default)
-    await navigateAndSettle(`${baseUrl}/#/wiki`, mobileWidth, 844);
+    await navigateAndSettle(`${baseUrl}/wiki`, mobileWidth, 844);
     const wikiMob = await evalJs(`(() => {
       const art = document.querySelector('.wiki-article');
       const r = art ? art.getBoundingClientRect() : { top: 9999, height: 0 };
@@ -564,11 +621,11 @@ async function main() {
       throw new Error(`Mobile Wiki article pushed down or sidebar uncollapsed: ${JSON.stringify(wikiMob)}`);
     }
     await checkMobileLayout("wiki", "mobile-wiki.png");
-    await navigateAndSettle(`${baseUrl}/wiki#/wiki/quick-start`, mobileWidth, 844);
+    await navigateAndSettle(`${baseUrl}/wiki/quick-start`, mobileWidth, 844);
     await checkMobileLayout("wiki-quickstart", "mobile-wiki-quickstart.png");
 
     // Mobile Permission Tree Demo (exercises visible DEMO pill in navbar!)
-    await navigateAndSettle(`${baseUrl}/#/tree`, mobileWidth, 844);
+    await navigateAndSettle(`${baseUrl}/tree`, mobileWidth, 844);
     await evalJs(`(async () => { document.getElementById('btn-tree-demo')?.click(); await new Promise(r => setTimeout(r, 250)); })()`);
     await checkMobileLayout("tree-demo", "mobile-tree.png");
 

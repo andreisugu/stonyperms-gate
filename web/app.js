@@ -52,15 +52,40 @@
   };
 
   function detectBasePath() {
-    const p = window.location.pathname;
-    for (const suffix of ['/editor', '/verbose', '/tree', '/wiki', '/index.html', '/404.html']) {
+    const p = window.location.pathname || '/';
+    const wikiMatch = p.match(/^(.*)\/wiki(?:\/.*)?$/);
+    if (wikiMatch) return (wikiMatch[1] || '/').replace(/\/?$/, '/');
+    for (const suffix of ['/editor', '/verbose', '/tree', '/index.html', '/404.html']) {
       if (p.endsWith(suffix)) return (p.slice(0, -suffix.length) || '/').replace(/\/?$/, '/');
       if (p.endsWith(suffix + '/')) return (p.slice(0, -(suffix.length + 1)) || '/').replace(/\/?$/, '/');
     }
-    return p.endsWith('/') ? p : p + '/';
+    if (window.location.hostname.endsWith('.github.io')) {
+      const seg = p.split('/').filter(Boolean)[0];
+      if (seg && !['editor', 'verbose', 'tree', 'wiki'].includes(seg)) {
+        return '/' + seg + '/';
+      }
+    }
+    return '/';
   }
 
   const BASE_PATH = detectBasePath();
+
+  function routeHref(route, extra = '') {
+    const baseNoSlash = BASE_PATH.replace(/\/$/, '');
+    const clean = route.startsWith('/') ? route : '/' + route;
+    return (clean === '/' ? BASE_PATH : baseNoSlash + clean) + extra;
+  }
+
+  function wikiHref(slug, section = '') {
+    const resolved = resolveWikiSlug(slug);
+    const path = resolved === 'home' ? '/wiki' : '/wiki/' + resolved;
+    const hash = section ? '#' + encodeURIComponent(section) : '';
+    return routeHref(path, hash);
+  }
+
+  function isModifiedClick(ev) {
+    return ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button !== 0;
+  }
 
   function esc(str) {
     return String(str ?? '').replace(/[&<>"']/g, ch => ({
@@ -339,15 +364,18 @@
   function parseRouteFromLocation() {
     const url = new URL(window.location.href);
     const hash = url.hash || '';
-    const path = url.pathname;
+    const path = url.pathname || '/';
+    const params = url.searchParams;
 
     let route = '/';
     let subSlug = 'home';
     let subSection = '';
+    let needsCanonicalize = false;
 
     if (hash.startsWith('#/')) {
+      needsCanonicalize = true;
       const afterHash = hash.slice(1);
-      const cleanHash = afterHash.split('?')[0].split('#')[0];
+      const cleanHash = afterHash.split('?')[0].split('#')[0].replace(/\/+$/, '') || '/';
       if (cleanHash.startsWith('/wiki/')) {
         route = '/wiki';
         const parsed = parseWikiTarget(afterHash.slice(6));
@@ -357,26 +385,36 @@
         route = cleanHash;
       }
     } else {
-      for (const r of ['/editor', '/verbose', '/tree', '/wiki']) {
-        if (path.endsWith(r) || path.endsWith(r + '/')) {
-          route = r;
-          break;
-        }
-      }
-      if (path.includes('/wiki/')) {
+      const baseNoSlash = BASE_PATH.replace(/\/$/, '');
+      const relPath = baseNoSlash && path.startsWith(baseNoSlash) ? (path.slice(baseNoSlash.length) || '/') : path;
+      const strippedPath = relPath.replace(/\/+$/, '') || '/';
+      const hadTrailingSlash = relPath.length > 1 && relPath.endsWith('/');
+
+      if (strippedPath === '/wiki' || strippedPath.startsWith('/wiki/')) {
         route = '/wiki';
-        const parsed = parseWikiTarget(path.split('/wiki/')[1]);
+        const rawSlug = strippedPath === '/wiki' ? 'home' : strippedPath.slice(6);
+        const querySection = params.get('section') || params.get('s') || '';
+        const rawHash = hash && !hash.startsWith('#data=') ? hash.slice(1) : '';
+        let decodedHash = rawHash;
+        try { decodedHash = decodeURIComponent(rawHash); } catch {}
+        const parsed = parseWikiTarget(rawSlug);
         subSlug = parsed.slug;
-        subSection = parsed.section;
+        subSection = querySection || parsed.section || decodedHash;
+        if (hadTrailingSlash || querySection || rawSlug !== subSlug || (strippedPath === '/wiki/home')) {
+          needsCanonicalize = true;
+        }
+      } else if (['/editor', '/verbose', '/tree'].includes(strippedPath)) {
+        route = strippedPath;
+        if (hadTrailingSlash) needsCanonicalize = true;
       }
     }
 
-    const params = url.searchParams;
     const hashDataMatch = hash.match(/data=(sp1_[A-Za-z0-9_-]+)/);
     return {
       route,
       subSlug,
       subSection,
+      needsCanonicalize: needsCanonicalize && !hashDataMatch,
       session: params.get('session') || params.get('token') || '',
       target: params.get('target') || '',
       api: params.get('api') || '',
@@ -384,15 +422,28 @@
     };
   }
 
+  function canonicalizeLocation(loc) {
+    if (!loc || !loc.needsCanonicalize) return;
+    let targetUrl;
+    if (loc.route === '/wiki') {
+      targetUrl = wikiHref(loc.subSlug, loc.subSection);
+    } else {
+      const sp = new URLSearchParams(window.location.search);
+      const q = sp.toString();
+      targetUrl = routeHref(loc.route, q ? '?' + q : '');
+    }
+    try {
+      window.history.replaceState({}, '', targetUrl);
+    } catch {}
+  }
+
   function navigateWiki(slug, section = '') {
     const resolved = resolveWikiSlug(slug);
-    const baseNoSlash = BASE_PATH.replace(/\/$/, '');
-    const hashFrag = '#/wiki/' + resolved + (section ? '?section=' + encodeURIComponent(section) : '');
-    const targetUrl = baseNoSlash + '/wiki' + hashFrag;
+    const targetUrl = wikiHref(resolved, section);
     try {
       window.history.pushState({}, '', targetUrl);
     } catch {
-      window.location.hash = hashFrag;
+      window.location.hash = '#/wiki/' + resolved + (section ? '?section=' + encodeURIComponent(section) : '');
     }
     STATE.route = '/wiki';
     STATE.wikiSlug = resolved;
@@ -406,13 +457,16 @@
 
   function navigate(route, extraQuery = '') {
     let clean = route.startsWith('/') ? route : '/' + route;
+    if (clean === '/wiki') {
+      navigateWiki('home');
+      return;
+    }
     if (clean.startsWith('/wiki/')) {
       const parsed = parseWikiTarget(clean.slice(6));
       navigateWiki(parsed.slug, parsed.section);
       return;
     }
-    const baseNoSlash = BASE_PATH.replace(/\/$/, '');
-    const targetPath = (clean === '/' ? BASE_PATH : baseNoSlash + clean) + extraQuery;
+    const targetPath = routeHref(clean, extraQuery);
     try {
       window.history.pushState({}, '', targetPath);
     } catch {
@@ -780,13 +834,13 @@
             <p>Authoritative permissions engine for Gate proxies and backend Minecraft servers via <strong>StonyPerms Java</strong> (Paper / Folia, Fabric / Quilt, NeoForge, Velocity) and <strong>StonyPerms Pumpkin</strong>. Manage groups, inheritance trees, promotion tracks, contextual nodes, and verbose traces right from your browser.</p>
             <div class="hero-actions">
               <button type="button" class="btn btn-primary" id="home-open-demo">View Interactive Demo</button>
-              <a href="#/editor" class="btn btn-secondary" data-route="/editor">Web Editor</a>
-              <a href="#/verbose" class="btn btn-secondary" data-route="/verbose">Verbose Viewer</a>
-              <a href="#/tree" class="btn btn-secondary" data-route="/tree">Permission Tree</a>
-              <a href="#/wiki" class="btn btn-secondary" data-route="/wiki">Documentation</a>
+              <a href="${esc(routeHref('/editor'))}" class="btn btn-secondary" data-route="/editor">Web Editor</a>
+              <a href="${esc(routeHref('/verbose'))}" class="btn btn-secondary" data-route="/verbose">Verbose Viewer</a>
+              <a href="${esc(routeHref('/tree'))}" class="btn btn-secondary" data-route="/tree">Permission Tree</a>
+              <a href="${esc(routeHref('/wiki'))}" class="btn btn-secondary" data-route="/wiki">Documentation</a>
             </div>
           </div>
-          <div class="hero-logo-box"><img src="./assets/gem-gate.svg" alt="StonyPerms Gate gem" width="1024" height="1024" decoding="async"></div>
+          <div class="hero-logo-box"><img src="/assets/gem-gate.svg" alt="StonyPerms Gate gem" width="1024" height="1024" decoding="async"></div>
         </section>
 
         <section class="feature-grid">
@@ -835,7 +889,7 @@
       <div class="center-stage">
         <div class="session-card">
           <div class="session-card-head">
-            <img src="./favicon.svg" alt="StonyPerms" class="session-card-logo">
+            <img src="/favicon.svg" alt="StonyPerms" class="session-card-logo">
             <div class="session-card-title">
               <h1>StonyPerms</h1>
               <p>${esc(title)}</p>
@@ -848,7 +902,7 @@
           </ul>
           <div class="session-card-actions">
             ${extraButtonId ? `<button type="button" class="btn btn-secondary btn-sm" id="${esc(extraButtonId)}">${esc(extraButtonLabel)}</button>` : ''}
-            <a href="#/wiki" class="btn btn-secondary btn-sm" data-route="/wiki">Read Docs</a>
+            <a href="${esc(routeHref('/wiki'))}" class="btn btn-secondary btn-sm" data-route="/wiki">Read Docs</a>
           </div>
         </div>
       </div>
@@ -1468,10 +1522,10 @@
               <div class="wiki-cat-group">
                 <div class="wiki-cat">${esc(cat)}</div>
                 ${visibleDocs.filter(d => d.category === cat).map(d => `
-                  <button type="button" class="wiki-link ${current && d.slug === current.slug ? 'active' : ''}" data-wiki-slug="${esc(d.slug)}">
+                  <a href="${esc(wikiHref(d.slug))}" class="wiki-link ${current && d.slug === current.slug ? 'active' : ''}" data-wiki-slug="${esc(d.slug)}">
                     <span>${esc(d.title)}</span>
                     ${d.tag ? `<span class="wiki-link-tag">${esc(d.tag)}</span>` : ''}
-                  </button>
+                  </a>
                 `).join('')}
               </div>
             `).join('') : '<div class="wiki-sidebar-empty">No pages match your filter. Press Ctrl+K for full-text search.</div>'}
@@ -1498,13 +1552,13 @@
               <div class="wiki-body">${current.html}</div>
               <nav class="wiki-footer-nav" aria-label="Page pagination">
                 ${prevDoc ? `
-                  <a href="#/wiki/${esc(prevDoc.slug)}" class="wiki-pager-card prev" data-wiki-slug="${esc(prevDoc.slug)}">
+                  <a href="${esc(wikiHref(prevDoc.slug))}" class="wiki-pager-card prev" data-wiki-slug="${esc(prevDoc.slug)}">
                     <span class="wiki-pager-dir">← Previous</span>
                     <span class="wiki-pager-title">${esc(prevDoc.title)}</span>
                   </a>
                 ` : '<div></div>'}
                 ${nextDoc ? `
-                  <a href="#/wiki/${esc(nextDoc.slug)}" class="wiki-pager-card next" data-wiki-slug="${esc(nextDoc.slug)}">
+                  <a href="${esc(wikiHref(nextDoc.slug))}" class="wiki-pager-card next" data-wiki-slug="${esc(nextDoc.slug)}">
                     <span class="wiki-pager-dir">Next →</span>
                     <span class="wiki-pager-title">${esc(nextDoc.title)}</span>
                   </a>
@@ -1693,9 +1747,8 @@
       anchor.title = 'Copy section link';
       anchor.textContent = '#';
       anchor.onclick = () => {
-        const baseNoSlash = BASE_PATH.replace(/\/$/, '');
-        const hashFrag = `#/wiki/${STATE.wikiSlug}?section=${encodeURIComponent(candidate)}`;
-        try { window.history.replaceState({}, '', baseNoSlash + '/wiki' + hashFrag); } catch {}
+        const targetUrl = wikiHref(STATE.wikiSlug, candidate);
+        try { window.history.replaceState({}, '', targetUrl); } catch {}
         if (navigator.clipboard && navigator.clipboard.writeText) {
           navigator.clipboard.writeText(window.location.href).then(() => toast('Section link copied')).catch(() => {});
         }
@@ -1723,6 +1776,7 @@
       const scrollToTarget = (id) => {
         const el = document.getElementById(id);
         if (!el) return;
+        try { window.history.replaceState({}, '', wikiHref(STATE.wikiSlug, id)); } catch {}
         el.scrollIntoView({ behavior: 'smooth', block: 'start' });
         tocList.querySelectorAll('.wiki-toc-link').forEach(b => b.classList.toggle('active', b.dataset.tocTarget === id));
       };
@@ -1770,11 +1824,15 @@
       update();
     });
 
-    // 6. Intercept internal #/wiki/... links inside article
-    article.querySelectorAll('a[href^="#/wiki/"]').forEach(a => {
+    // 6. Intercept internal /wiki/... (and legacy #/wiki/...) links inside article
+    article.querySelectorAll('a[href^="/wiki"], a[href^="#/wiki"]').forEach(a => {
       a.onclick = ev => {
+        if (isModifiedClick(ev)) return;
         ev.preventDefault();
-        const parsed = parseWikiTarget(a.getAttribute('href').slice(7));
+        const rawHref = a.getAttribute('href') || '';
+        const stripped = rawHref.startsWith('#/wiki') ? rawHref.slice(6) : rawHref.slice(5);
+        const afterSlash = stripped.replace(/^\/+/, '');
+        const parsed = parseWikiTarget(afterSlash || 'home');
         navigateWiki(parsed.slug, parsed.section);
       };
     });
@@ -2062,7 +2120,7 @@
   const SUITE_DOWNLOADS = [
     {
       name: 'StonyPerms Gate',
-      gem: './assets/gem-gate.svg',
+      gem: '/assets/gem-gate.svg',
       platform: 'Minekube Gate proxy',
       what: 'The permission engine, storage, HTTP API &amp; SSE, and the web UI you are reading.',
       asset: 'no file: it compiles into your Gate binary',
@@ -2071,7 +2129,7 @@
     },
     {
       name: 'StonyPerms Java',
-      gem: './assets/gem-java.svg',
+      gem: '/assets/gem-java.svg',
       platform: 'Velocity 4.4 · Paper / Folia · Fabric / Quilt · NeoForge (MC 26.4.1)',
       what: 'Full Velocity proxy hub (HTTP/SSE + Web UI) plus Paper/Folia (region-safe + Vault/PlaceholderAPI), Fabric/Quilt (standard Fabric API + <code>fabric-permissions-api</code>), and NeoForge adapters with <code>/stonyperms</code> and <code>/sp</code>.',
       asset: '<code>stonyperms-java-{velocity,paper,fabric,neoforge,core}.jar</code>',
@@ -2080,7 +2138,7 @@
     },
     {
       name: 'StonyPerms Pumpkin',
-      gem: './assets/gem-pumpkin.svg',
+      gem: '/assets/gem-pumpkin.svg',
       platform: 'PumpkinMC, WASM component',
       what: 'Answers Pumpkin permission checks from Gate, or from a local JSON or SQLite store.',
       asset: '<code>stonyperms-pumpkin-&lt;version&gt;.wasm</code>',
@@ -2117,12 +2175,17 @@
     openModal('Download StonyPerms', `
       <p style="margin:0;color:var(--text-muted)">Three repositories, one permission system. Every release is tagged with the same version across all of them.</p>
       <div class="dl-grid">${renderSuiteDownloadCards()}</div>
-      <p class="dl-asset" style="margin:0">Building a custom Gate binary? <a href="https://github.com/andreisugu/gate-plugin-builder" target="_blank" rel="noopener noreferrer">gate-plugin-builder</a> resolves and compiles these plugins for you. Step-by-step setup lives in the <a href="#/wiki/quick-start" data-modal-wiki="quick-start">Quick Start wiki</a>.</p>
+      <p class="dl-asset" style="margin:0">Building a custom Gate binary? <a href="https://github.com/andreisugu/gate-plugin-builder" target="_blank" rel="noopener noreferrer">gate-plugin-builder</a> resolves and compiles these plugins for you. Step-by-step setup lives in the <a href="${esc(wikiHref('quick-start'))}" data-modal-wiki="quick-start">Quick Start wiki</a>.</p>
     `);
     const box = document.querySelector('#modal-root .modal-box');
     if (box) box.classList.add('modal-wide');
     document.querySelectorAll('#modal-root [data-modal-wiki]').forEach(a => {
-      a.onclick = ev => { ev.preventDefault(); closeModal(); navigateWiki(a.dataset.modalWiki); };
+      a.onclick = ev => {
+        if (isModifiedClick(ev)) return;
+        ev.preventDefault();
+        closeModal();
+        navigateWiki(a.dataset.modalWiki);
+      };
     });
   }
 
@@ -2663,6 +2726,7 @@
   function bindCommonActions() {
     document.querySelectorAll('[data-route]').forEach(el => {
       el.onclick = e => {
+        if (isModifiedClick(e)) return;
         e.preventDefault();
         navigate(el.getAttribute('data-route'));
       };
@@ -3166,6 +3230,7 @@
     }
     document.querySelectorAll('[data-wiki-slug]').forEach(btn => {
       btn.onclick = ev => {
+        if (isModifiedClick(ev)) return;
         ev.preventDefault();
         navigateWiki(btn.dataset.wikiSlug);
       };
@@ -3234,12 +3299,13 @@
       if (badge) badge.textContent = `v${String(window.STONYPERMS_VERSION).replace(/^v/i, '')}`;
     }
     const loc = parseRouteFromLocation();
+    canonicalizeLocation(loc);
     STATE.route = loc.route;
     STATE.wikiSlug = resolveWikiSlug(loc.subSlug || 'home');
     STATE.wikiSection = loc.subSection || '';
     const apiBase = resolveApiOrigin(loc.api);
 
-    document.getElementById('nav-brand').onclick = e => { e.preventDefault(); navigate('/'); };
+    document.getElementById('nav-brand').onclick = e => { if (isModifiedClick(e)) return; e.preventDefault(); navigate('/'); };
     document.getElementById('btn-global-search').onclick = openSearchModal;
     document.getElementById('nav-download').onclick = openDownloadModal;
     const footerDownload = document.getElementById('footer-download');
@@ -3269,6 +3335,7 @@
     });
     const syncFromLocation = () => {
       const next = parseRouteFromLocation();
+      canonicalizeLocation(next);
       STATE.route = next.route;
       STATE.wikiSlug = resolveWikiSlug(next.subSlug || 'home');
       STATE.wikiSection = next.subSection || '';

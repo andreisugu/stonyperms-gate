@@ -10,42 +10,42 @@ window.STONYPERMS_WIKI = [
     keywords: "overview home intro family gate velocity paper folia fabric quilt neoforge pumpkin",
     html: `
       <div class="wiki-card-grid">
-        <a href="#/wiki/quick-start" class="wiki-card">
+        <a href="/wiki/quick-start" class="wiki-card">
           <div class="wiki-card-top">
             <span class="wiki-card-title">🚀 Quick Start</span>
             <span class="wiki-card-arrow">→</span>
           </div>
           <p class="wiki-card-desc">Pick your platform and get StonyPerms running in under 2 minutes, with every required extra step called out clearly.</p>
         </a>
-        <a href="#/wiki/modes-and-architecture" class="wiki-card">
+        <a href="/wiki/modes-and-architecture" class="wiki-card">
           <div class="wiki-card-top">
             <span class="wiki-card-title">🔀 Standalone vs. Bridge</span>
             <span class="wiki-card-arrow">→</span>
           </div>
           <p class="wiki-card-desc">Run self-contained on a single server out of the box, or connect a full proxy network to a Gate or Velocity hub.</p>
         </a>
-        <a href="#/wiki/general-commands" class="wiki-card">
+        <a href="/wiki/general-commands" class="wiki-card">
           <div class="wiki-card-top">
             <span class="wiki-card-title">⌨️ Command Reference</span>
             <span class="wiki-card-arrow">→</span>
           </div>
           <p class="wiki-card-desc">Filterable tables and copy-ready examples for users, groups, tracks, contexts, temporary nodes, and audit logs.</p>
         </a>
-        <a href="#/wiki/web-editor" class="wiki-card">
+        <a href="/wiki/web-editor" class="wiki-card">
           <div class="wiki-card-top">
             <span class="wiki-card-title">🌐 StonyPermsWeb Suite</span>
             <span class="wiki-card-arrow">→</span>
           </div>
           <p class="wiki-card-desc">Edit groups visually with Live Save or portable <code>sp1_</code> codes, trace verbose checks, and browse permission trees.</p>
         </a>
-        <a href="#/wiki/bridge-sync" class="wiki-card">
+        <a href="/wiki/bridge-sync" class="wiki-card">
           <div class="wiki-card-top">
             <span class="wiki-card-title">🌉 Bridge &amp; Proxy Sync</span>
             <span class="wiki-card-arrow">→</span>
           </div>
           <p class="wiki-card-desc">Provision scoped read/write tokens, enable live SSE invalidation, and wire backends to Gate or Velocity securely.</p>
         </a>
-        <a href="#/wiki/troubleshooting" class="wiki-card">
+        <a href="/wiki/troubleshooting" class="wiki-card">
           <div class="wiki-card-top">
             <span class="wiki-card-title">🛠️ Troubleshooting &amp; FAQ</span>
             <span class="wiki-card-arrow">→</span>
@@ -57,23 +57,23 @@ window.STONYPERMS_WIKI = [
       <h2>The StonyPerms Family</h2>
       <p>Every platform shares the exact same evaluation specification (<code>spec/SPEC.md</code>), interchangeable storage formats, and the same web interface.</p>
       <div class="wiki-card-grid cols-3">
-        <a href="#/wiki/quick-start" class="wiki-card">
+        <a href="/wiki/quick-start" class="wiki-card">
           <div class="wiki-card-top">
-            <span class="wiki-card-title"><img class="wiki-card-gem" src="./assets/gem-gate.svg" alt="" width="22" height="22"> Gate</span>
+            <span class="wiki-card-title"><img class="wiki-card-gem" src="/assets/gem-gate.svg" alt="" width="22" height="22"> Gate</span>
             <span class="wiki-card-arrow">→</span>
           </div>
           <p class="wiki-card-desc">Go 1.26 proxy hub, reference engine, HTTP/SSE server, and embedded Web UI.</p>
         </a>
-        <a href="#/wiki/platforms-java" class="wiki-card">
+        <a href="/wiki/platforms-java" class="wiki-card">
           <div class="wiki-card-top">
-            <span class="wiki-card-title"><img class="wiki-card-gem" src="./assets/gem-java.svg" alt="" width="22" height="22"> Java Suite</span>
+            <span class="wiki-card-title"><img class="wiki-card-gem" src="/assets/gem-java.svg" alt="" width="22" height="22"> Java Suite</span>
             <span class="wiki-card-arrow">→</span>
           </div>
           <p class="wiki-card-desc">Velocity 4.4 hub plus Paper/Folia, Fabric/Quilt, and NeoForge adapters (Java 25).</p>
         </a>
-        <a href="#/wiki/platforms-pumpkin" class="wiki-card">
+        <a href="/wiki/platforms-pumpkin" class="wiki-card">
           <div class="wiki-card-top">
-            <span class="wiki-card-title"><img class="wiki-card-gem" src="./assets/gem-pumpkin.svg" alt="" width="22" height="22"> PumpkinMC</span>
+            <span class="wiki-card-title"><img class="wiki-card-gem" src="/assets/gem-pumpkin.svg" alt="" width="22" height="22"> PumpkinMC</span>
             <span class="wiki-card-arrow">→</span>
           </div>
           <p class="wiki-card-desc">Rust <code>wasm32-wasip3</code> component for Pumpkin 0.3.1+ with JSON, SQLite, and IPC.</p>
@@ -268,7 +268,7 @@ allowed_permissions = ["http.outbound", "fs.read.data", "fs.write.data"]</code><
 /sp group vip parent add default
 /sp group vip meta setprefix 30 "&amp;6[VIP] "
 /sp user YourName parent add vip</code></pre>
-      <p>Prefer clicking instead of typing commands? Run <code>/sp editor</code> to open the live visual <a href="#/wiki/web-editor">Web Permissions Editor</a>.</p>
+      <p>Prefer clicking instead of typing commands? Run <code>/sp editor</code> to open the live visual <a href="/wiki/web-editor">Web Permissions Editor</a>.</p>
     `
   },
   {

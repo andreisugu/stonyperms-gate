@@ -50,9 +50,15 @@ func (s *Server) registerWebRoutes(mux *http.ServeMux) {
 	// Embedded static UI and SPA entrypoints
 	mux.HandleFunc("GET /{$}", s.handleWebHTML)
 	mux.HandleFunc("GET /editor", s.handleWebHTML)
+	mux.HandleFunc("GET /editor/{$}", s.handleWebHTML)
 	mux.HandleFunc("GET /verbose", s.handleWebHTML)
+	mux.HandleFunc("GET /verbose/{$}", s.handleWebHTML)
 	mux.HandleFunc("GET /tree", s.handleWebHTML)
+	mux.HandleFunc("GET /tree/{$}", s.handleWebHTML)
 	mux.HandleFunc("GET /wiki", s.handleWebHTML)
+	mux.HandleFunc("GET /wiki/{$}", s.handleWebHTML)
+	mux.HandleFunc("GET /wiki/{slug}", s.handleWebWikiHTML)
+	mux.HandleFunc("GET /wiki/{slug}/{$}", s.handleWebWikiHTML)
 	mux.HandleFunc("GET /favicon.svg", s.serveWebAsset("favicon.svg", "image/svg+xml"))
 	mux.HandleFunc("GET /assets/gem-gate.svg", s.serveWebAsset("assets/gem-gate.svg", "image/svg+xml"))
 	mux.HandleFunc("GET /assets/gem-java.svg", s.serveWebAsset("assets/gem-java.svg", "image/svg+xml"))
@@ -80,6 +86,15 @@ func (s *Server) registerWebRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /v1/tree/sessions/{token}", s.corsSessionRead(s.handleGetTreeSession))
 }
 
+func (s *Server) handleWebWikiHTML(w http.ResponseWriter, r *http.Request) {
+	slug := r.PathValue("slug")
+	if slug == "" || strings.Contains(slug, ".") {
+		writeError(w, http.StatusNotFound, "not_found", "endpoint not found")
+		return
+	}
+	s.handleWebHTML(w, r)
+}
+
 func (s *Server) handleWebHTML(w http.ResponseWriter, r *http.Request) {
 	page, err := web.FS.ReadFile("index.html")
 	if err != nil {
@@ -103,9 +118,13 @@ func injectWebVersion(page []byte, version string) []byte {
 		return page
 	}
 	tag := []byte("<script>window.STONYPERMS_VERSION=" + strconv.Quote(version) + ";</script>\n")
-	script := []byte(`<script src="./app.js"></script>`)
-	if bytes.Contains(page, script) {
-		return bytes.Replace(page, script, append(tag, script...), 1)
+	for _, script := range [][]byte{
+		[]byte(`<script src="/app.js"></script>`),
+		[]byte(`<script src="./app.js"></script>`),
+	} {
+		if bytes.Contains(page, script) {
+			return bytes.Replace(page, script, append(tag, script...), 1)
+		}
 	}
 	if bytes.Contains(page, []byte("</head>")) {
 		return bytes.Replace(page, []byte("</head>"), append(tag, []byte("</head>")...), 1)

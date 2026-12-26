@@ -65,9 +65,15 @@ func TestEmbeddedWebRoutesAndMIME(t *testing.T) {
 	}{
 		{"/", "text/html"},
 		{"/editor", "text/html"},
+		{"/editor/", "text/html"},
 		{"/verbose", "text/html"},
+		{"/verbose/", "text/html"},
 		{"/tree", "text/html"},
+		{"/tree/", "text/html"},
 		{"/wiki", "text/html"},
+		{"/wiki/", "text/html"},
+		{"/wiki/group-commands", "text/html"},
+		{"/wiki/group-commands/", "text/html"},
 		{"/styles.css", "text/css"},
 		{"/app.js", "application/javascript"},
 		{"/demo-data.js", "application/javascript"},
@@ -93,6 +99,13 @@ func TestEmbeddedWebRoutesAndMIME(t *testing.T) {
 			t.Fatalf("GET %s should not emit CORS wildcard, got %q", tc.path, got)
 		}
 	}
+	// File-like paths under /wiki/ must return 404 rather than HTML.
+	reqBad := httptest.NewRequest(http.MethodGet, "/wiki/styles.css", nil)
+	recBad := httptest.NewRecorder()
+	h.ServeHTTP(recBad, reqBad)
+	if recBad.Code != http.StatusNotFound {
+		t.Fatalf("GET /wiki/styles.css status=%d, want 404", recBad.Code)
+	}
 }
 
 func TestEmbeddedPageReportsTheServingVersion(t *testing.T) {
@@ -114,19 +127,21 @@ func TestInjectWebVersion(t *testing.T) {
 		t.Fatalf("an empty version must leave the page untouched, got %q", got)
 	}
 
-	page = []byte("<html><head></head><body><script src=\"./app.js\"></script></body></html>")
-	got := string(injectWebVersion(page, "0.4.0"))
-	want := `<script>window.STONYPERMS_VERSION="0.4.0";</script>`
-	if !strings.Contains(got, want) {
-		t.Fatalf("injected page = %q, want it to contain %q", got, want)
-	}
-	if strings.Index(got, want) > strings.Index(got, `<script src="./app.js"></script>`) {
-		t.Fatalf("version script must run before app.js: %q", got)
-	}
+	for _, scriptTag := range []string{`<script src="/app.js"></script>`, `<script src="./app.js"></script>`} {
+		page = []byte("<html><head></head><body>" + scriptTag + "</body></html>")
+		got := string(injectWebVersion(page, "0.4.0"))
+		want := `<script>window.STONYPERMS_VERSION="0.4.0";</script>`
+		if !strings.Contains(got, want) {
+			t.Fatalf("injected page = %q, want it to contain %q", got, want)
+		}
+		if strings.Index(got, want) > strings.Index(got, scriptTag) {
+			t.Fatalf("version script must run before app.js: %q", got)
+		}
 
-	// A quote in the value must not be able to break out of the string literal.
-	if quoted := string(injectWebVersion(page, `1"2`)); !strings.Contains(quoted, `STONYPERMS_VERSION="1\"2"`) {
-		t.Fatalf("version was not quoted for the JavaScript string: %q", quoted)
+		// A quote in the value must not be able to break out of the string literal.
+		if quoted := string(injectWebVersion(page, `1"2`)); !strings.Contains(quoted, `STONYPERMS_VERSION="1\"2"`) {
+			t.Fatalf("version was not quoted for the JavaScript string: %q", quoted)
+		}
 	}
 }
 

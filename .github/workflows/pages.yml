@@ -27,13 +27,32 @@ jobs:
       - uses: actions/checkout@v7
       - name: Stage static StonyPermsWeb site
         run: |
-          mkdir -p _site
+          mkdir -p _site/wiki
           cp -R web/. _site/
           rm -f _site/embed.go
           touch _site/.nojekyll
           for route in editor verbose tree wiki 404; do
             cp web/index.html "_site/${route}.html"
           done
+          cp web/index.html _site/wiki/index.html
+          node -e '
+            const fs = require("node:fs");
+            const vm = require("node:vm");
+            const ctx = { window: {} };
+            vm.runInNewContext(fs.readFileSync("web/wiki-data.js", "utf8"), ctx);
+            const slugs = new Set((ctx.window.STONYPERMS_WIKI || []).map(d => d.slug).filter(Boolean));
+            const appSrc = fs.readFileSync("web/app.js", "utf8");
+            const aliasBlock = appSrc.match(/WIKI_SLUG_ALIASES\s*=\s*\{([\s\S]*?)\};/);
+            if (aliasBlock) {
+              for (const m of aliasBlock[1].matchAll(/["\x27]?([a-z0-9-]+)["\x27]?\s*:/g)) {
+                slugs.add(m[1]);
+              }
+            }
+            for (const slug of slugs) {
+              fs.copyFileSync("web/index.html", `_site/wiki/${slug}.html`);
+            }
+            console.log(`Staged ${slugs.size} wiki routes under _site/wiki/`);
+          '
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
