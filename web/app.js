@@ -1234,7 +1234,7 @@
                   <div class="node-cell">
                     ${r.inherited ? `<span class="badge-pill type-inherited">INHERITED · ${esc(r.sourceGroup)}</span>` : ''}
                     <span class="badge-pill ${esc(r.cls)}">${esc(r.badge)}</span>
-                    <span class="node-key" title="${esc(r.key)}">${(r.category === 'AFFIX' || r.badge === 'DISPLAY NAME') ? renderMcText(r.key) : esc(r.key)}</span>
+                    <span class="${(r.category === 'AFFIX' || ((r.badge === 'DISPLAY NAME') && /[&§]/.test(String(r.key || '')))) ? 'mc-preview-pill' : 'node-key'}" title="${esc(r.key)}">${(r.category === 'AFFIX' || r.badge === 'DISPLAY NAME') ? renderMcText(r.key) : esc(r.key)}</span>
                     ${r.extraNote ? `<span class="node-extra-note">${esc(r.extraNote)}</span>` : ''}
                   </div>
                 </td>
@@ -2524,7 +2524,7 @@
     const diff = (liveResult && Array.isArray(liveResult.diff)) ? liveResult.diff : [];
     const diffLine = line => {
       const prefix = String(line).charAt(0);
-      const color = prefix === '+' ? '#7ee787' : prefix === '-' ? '#ff7b72' : '#d29922';
+      const color = prefix === '+' ? 'var(--diff-add)' : prefix === '-' ? 'var(--diff-del)' : 'var(--diff-mod)';
       return `<div style="font-family:var(--mono);font-size:12px;line-height:1.5;color:${color}">${esc(line)}</div>`;
     };
     const diffHtml = diff.length ? `
@@ -3579,7 +3579,54 @@
     }
   }
 
+  function getCurrentTheme() {
+    return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+  }
+
+  function applyTheme(theme, persist) {
+    const next = theme === 'light' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    document.documentElement.style.colorScheme = next;
+    const cs = document.querySelector('meta[name="color-scheme"]');
+    if (cs) cs.setAttribute('content', next);
+    const existingLock = document.querySelector('meta[name="darkreader-lock"]');
+    if (next === 'dark') {
+      if (!existingLock) {
+        const lock = document.createElement('meta');
+        lock.name = 'darkreader-lock';
+        document.head.appendChild(lock);
+      }
+    } else if (existingLock) {
+      existingLock.remove();
+    }
+    if (persist) {
+      try { localStorage.setItem('stonyperms.theme', next); } catch {}
+    }
+    const btn = document.getElementById('btn-theme-toggle');
+    if (btn) {
+      const label = next === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
+      btn.title = label;
+      btn.setAttribute('aria-label', label);
+      btn.setAttribute('aria-pressed', next === 'light' ? 'true' : 'false');
+    }
+  }
+
   async function init() {
+    applyTheme(getCurrentTheme(), false);
+    const themeBtn = document.getElementById('btn-theme-toggle');
+    if (themeBtn) {
+      themeBtn.onclick = () => applyTheme(getCurrentTheme() === 'dark' ? 'light' : 'dark', true);
+    }
+    if (window.matchMedia) {
+      const mq = window.matchMedia('(prefers-color-scheme: light)');
+      const onOsTheme = e => {
+        let saved = null;
+        try { saved = localStorage.getItem('stonyperms.theme'); } catch {}
+        if (saved !== 'light' && saved !== 'dark') applyTheme(e.matches ? 'light' : 'dark', false);
+      };
+      if (typeof mq.addEventListener === 'function') mq.addEventListener('change', onOsTheme);
+    }
+
     // Gate injects the version it is running; the static Pages copy keeps its literal.
     if (window.STONYPERMS_VERSION) {
       const badge = document.getElementById('web-version');
