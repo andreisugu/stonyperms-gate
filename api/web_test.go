@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/go-logr/logr"
+	"github.com/google/uuid"
 
 	"github.com/andreisugu/stonyperms-gate/manager"
 	"github.com/andreisugu/stonyperms-gate/model"
@@ -231,5 +232,31 @@ func TestWebSessionAPIAuthCORSAndSaveFlow(t *testing.T) {
 	h.ServeHTTP(recTreeGet, reqTreeGet)
 	if recTreeGet.Code != http.StatusOK || !bytes.Contains(recTreeGet.Body.Bytes(), []byte("paper.custom.fly")) {
 		t.Fatalf("GET tree failed: status=%d body=%s", recTreeGet.Code, recTreeGet.Body.String())
+	}
+
+	// Per-player color-coded permission tree session
+	alex := mgr.GetOrCreateUser(uuid.New(), "Alex")
+	alex.AddNode(model.NewNode("paper.custom.fly", true))
+	if err := mgr.SaveUser(alex); err != nil {
+		t.Fatalf("SaveUser(Alex): %v", err)
+	}
+	reqPlayerTree := httptest.NewRequest(http.MethodPost, "/v1/tree/sessions",
+		bytes.NewBufferString(`{"actor":"Bridge","root":"paper","player":"Alex","extraPermissions":["paper.custom.fly","paper.custom.admin"]}`))
+	reqPlayerTree.Header.Set("Authorization", "Bearer "+testWriteTok)
+	recPlayerTree := httptest.NewRecorder()
+	h.ServeHTTP(recPlayerTree, reqPlayerTree)
+	if recPlayerTree.Code != http.StatusCreated {
+		t.Fatalf("POST /v1/tree/sessions (player)=%d body=%s", recPlayerTree.Code, recPlayerTree.Body.String())
+	}
+	var playerTreeCreated manager.TreeSessionCreated
+	if err := json.Unmarshal(recPlayerTree.Body.Bytes(), &playerTreeCreated); err != nil {
+		t.Fatalf("unmarshal player tree: %v", err)
+	}
+	reqPlayerTreeGet := httptest.NewRequest(http.MethodGet, "/v1/tree/sessions/"+playerTreeCreated.Token, nil)
+	recPlayerTreeGet := httptest.NewRecorder()
+	h.ServeHTTP(recPlayerTreeGet, reqPlayerTreeGet)
+	bodyStr := recPlayerTreeGet.Body.String()
+	if recPlayerTreeGet.Code != http.StatusOK || !strings.Contains(bodyStr, `"targetUsername":"Alex"`) || !strings.Contains(bodyStr, `"paper.custom.fly":"true"`) {
+		t.Fatalf("GET player tree failed: status=%d body=%s", recPlayerTreeGet.Code, bodyStr)
 	}
 }

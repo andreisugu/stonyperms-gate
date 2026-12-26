@@ -505,6 +505,7 @@ type ImportSummary struct {
 	Users    int    `json:"users"`
 	Replaced bool   `json:"replaced"`
 	Revision uint64 `json:"revision"`
+	Format   string `json:"format,omitempty"`
 }
 
 func resolveSafeExportPath(baseDir, rawName string, forWrite bool) (string, bool, error) {
@@ -615,8 +616,18 @@ func (m *Manager) ExportToFile(filename, actor string) (string, *ExportBundle, e
 	return fullPath, bundle, nil
 }
 
-// ImportFromFile loads groups, tracks, and users from an export file (merge or full replace).
+// ImportFromFile loads groups, tracks, and users from a StonyPerms or LuckPerms export file
+// (auto-detecting the format, merge or full replace).
 func (m *Manager) ImportFromFile(filename string, replace bool, actor string) (ImportSummary, error) {
+	return m.importFromFileWithFormat(filename, "", replace, actor)
+}
+
+// ImportLuckPermsFromFile explicitly imports a LuckPerms `/lp export` JSON or `.json.gz` file.
+func (m *Manager) ImportLuckPermsFromFile(filename string, replace bool, actor string) (ImportSummary, error) {
+	return m.importFromFileWithFormat(filename, "luckperms", replace, actor)
+}
+
+func (m *Manager) importFromFileWithFormat(filename, forcedFormat string, replace bool, actor string) (ImportSummary, error) {
 	exportDir := m.ExportDir()
 	fullPath, useGzip, err := resolveSafeExportPath(exportDir, filename, false)
 	if err != nil {
@@ -642,8 +653,18 @@ func (m *Manager) ImportFromFile(filename string, replace bool, actor string) (I
 	}
 
 	var bundle ExportBundle
-	if err := json.Unmarshal(data, &bundle); err != nil {
-		return ImportSummary{}, fmt.Errorf("invalid export file JSON: %w", err)
+	detectedFormat := "stonyperms"
+	if strings.EqualFold(forcedFormat, "luckperms") || (forcedFormat == "" && IsLuckPermsExportData(data)) {
+		converted, lpErr := ConvertLuckPermsExport(data)
+		if lpErr != nil {
+			return ImportSummary{}, lpErr
+		}
+		bundle = *converted
+		detectedFormat = "luckperms"
+	} else {
+		if err := json.Unmarshal(data, &bundle); err != nil {
+			return ImportSummary{}, fmt.Errorf("invalid export file JSON: %w", err)
+		}
 	}
 
 	m.mu.Lock()
@@ -760,7 +781,7 @@ func (m *Manager) ImportFromFile(filename string, replace bool, actor string) (I
 	rev := m.bumpRevisionLocked()
 	if actor != "" {
 		m.logActionLocked(actor, "general", filepath.Base(fullPath),
-			fmt.Sprintf("Imported %d groups, %d tracks, %d users (replace=%v)", importedGroups, importedTracks, importedUsers, replace))
+			fmt.Sprintf("Imported %d groups, %d tracks, %d users (format=%s, replace=%v)", importedGroups, importedTracks, importedUsers, detectedFormat, replace))
 	}
 	m.mu.Unlock()
 
@@ -776,6 +797,7 @@ func (m *Manager) ImportFromFile(filename string, replace bool, actor string) (I
 		Users:    importedUsers,
 		Replaced: replace,
 		Revision: rev,
+		Format:   detectedFormat,
 	}, nil
 }
 

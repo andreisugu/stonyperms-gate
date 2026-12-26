@@ -99,20 +99,29 @@ func sendApplySummary(src command.Source, summary manager.EditorApplySummary) er
 	))
 }
 
-// HandleTree generates a web permission tree session across registered proxy & storage permissions.
+// HandleTree generates a web permission tree session across registered proxy & storage permissions,
+// optionally color-coded for a target player: /sp tree [scope] [player].
 func HandleTree(mgr *manager.Manager, src command.Source, args []string) error {
 	if !checkPerm(src, "stonyperms.tree") {
 		return nil
 	}
 	root := "."
+	targetPlayer := ""
 	if len(args) > 0 && strings.TrimSpace(args[0]) != "" {
 		root = strings.TrimSpace(args[0])
 	}
-	created, err := mgr.CreateTreeSession(root, getActorName(src), "sp", nil)
+	if len(args) > 1 && strings.TrimSpace(args[1]) != "" {
+		targetPlayer = strings.TrimSpace(args[1])
+	}
+	created, err := mgr.CreateTreeSessionForPlayer(root, getActorName(src), "sp", nil, targetPlayer, nil)
 	if err != nil {
 		return src.SendMessage(Msg(Prefix+"&cFailed to create permission tree session: %v&r", err))
 	}
-	if sendErr := src.SendMessage(MsgPlain(Prefix + fmt.Sprintf("&aPermission tree prepared (&e%d&a nodes under &b%s&a):&r", created.Count, root))); sendErr != nil {
+	targetTag := ""
+	if created.TargetUsername != "" {
+		targetTag = fmt.Sprintf(" for &e%s&a", created.TargetUsername)
+	}
+	if sendErr := src.SendMessage(MsgPlain(Prefix + fmt.Sprintf("&aPermission tree prepared%s (&e%d&a nodes under &b%s&a):&r", targetTag, created.Count, root))); sendErr != nil {
 		return sendErr
 	}
 	return src.SendMessage(ClickableURL("&a&n"+created.URL+"&r", created.URL, "Open the interactive Permission Tree Viewer"))

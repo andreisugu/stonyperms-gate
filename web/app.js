@@ -41,6 +41,7 @@
     verboseExpanded: new Set(),
     tree: null,
     treeFilter: '',
+    treeResultFilter: 'all', // 'all' | 'true' | 'false' | 'undefined'
     treeCollapsed: new Set(),
     mobileWikiOpen: false,
     wikiFilter: '',
@@ -329,6 +330,9 @@
   }
 
   const WIKI_SLUG_ALIASES = {
+    why: 'why-stonyperms',
+    luckperms: 'why-stonyperms',
+    migration: 'why-stonyperms',
     install: 'quick-start',
     installation: 'quick-start',
     'getting-started': 'quick-start',
@@ -1309,7 +1313,10 @@
       const res = (e.result || 'undefined').toLowerCase();
       if (STATE.verboseExclude[res]) return false;
       if (!fq) return true;
-      return (e.subject || '').toLowerCase().includes(fq) || (e.permission || '').toLowerCase().includes(fq);
+      return (e.subject || '').toLowerCase().includes(fq)
+        || (e.permission || '').toLowerCase().includes(fq)
+        || (e.origin || '').toLowerCase().includes(fq)
+        || (e.source || '').toLowerCase().includes(fq);
     });
     const countTrue = entries.filter(e => (e.result || '').toLowerCase() === 'true').length;
     const countFalse = entries.filter(e => (e.result || '').toLowerCase() === 'false').length;
@@ -1369,12 +1376,29 @@
               const res = (e.result || 'undefined').toLowerCase();
               const mark = res === 'true' ? '✔' : res === 'false' ? '✘' : '—';
               const open = STATE.verboseExpanded.has(idx);
+              const traceFrames = Array.isArray(e.stackTrace) ? e.stackTrace : [];
               return `
                 <div class="verbose-row" data-verbose-idx="${idx}">
                   <span class="verbose-subj">${esc(e.subject || 'internal')}</span>
-                  <span class="verbose-perm"><span>${esc(e.permission)}</span></span>
+                  <span class="verbose-perm">
+                    <span class="verbose-perm-key">${esc(e.permission)}</span>
+                    ${e.origin ? `<span class="verbose-origin" title="Calling plugin or subsystem">${esc(e.origin)}</span>` : ''}
+                  </span>
                   <span class="val-pill val-${esc(res)}">${esc(res)} ${mark}</span>
-                  ${open ? `<div class="verbose-trace">Source: ${esc(e.source || 'none')} · Timestamp: ${esc(e.timestamp ? new Date(e.timestamp).toISOString() : '-')}</div>` : ''}
+                  ${open ? `
+                    <div class="verbose-trace">
+                      <div class="verbose-trace-meta">
+                        <span>Rule: <strong>${esc(e.source || 'none')}</strong></span>
+                        ${e.origin ? `<span>Origin: <strong>${esc(e.origin)}</strong></span>` : ''}
+                        <span>Time: ${esc(e.timestamp ? new Date(e.timestamp).toISOString() : '-')}</span>
+                      </div>
+                      ${traceFrames.length ? `
+                        <ol class="verbose-stack">
+                          ${traceFrames.map(f => `<li>at ${esc(f)}</li>`).join('')}
+                        </ol>
+                      ` : ''}
+                    </div>
+                  ` : ''}
                 </div>
               `;
             }).join('') || '<div style="padding:32px;color:var(--text-dim);text-align:center">No recorded checks match your filter.</div>'}
@@ -1401,30 +1425,57 @@
     return root;
   }
 
-  function renderTreeBranch(map) {
+  function summarizeTreeBranch(node, results) {
+    let total = 0;
+    let granted = 0;
+    if (node.isLeafPerm) {
+      total++;
+      if ((results[node.path] || 'undefined').toLowerCase() === 'true') granted++;
+    }
+    for (const child of node.children.values()) {
+      const sub = summarizeTreeBranch(child, results);
+      total += sub.total;
+      granted += sub.granted;
+    }
+    return { total, granted };
+  }
+
+  function renderTreeBranch(map, results = null) {
     let html = '';
     for (const node of map.values()) {
       const hasChildren = node.children.size > 0;
+      const val = results ? (results[node.path] || 'undefined').toLowerCase() : '';
+      const valClass = val ? ` tree-val-${val}` : '';
+      const valPill = val
+        ? `<span class="val-pill val-${esc(val)}">${val === 'true' ? 'true ✔' : val === 'false' ? 'false ✘' : 'undef —'}</span>`
+        : '';
       if (hasChildren) {
         const collapsed = STATE.treeCollapsed.has(node.path);
         const wild = node.path + '.*';
+        let summaryBadge = '';
+        if (results) {
+          const sum = summarizeTreeBranch(node, results);
+          summaryBadge = `<span class="tree-branch-summary ${sum.granted > 0 ? 'has-true' : ''}">${sum.granted}/${sum.total} true</span>`;
+        }
         html += `
           <div>
-            <div class="tree-row tree-branch" data-tree-toggle="${esc(node.path)}">
-              <span>${collapsed ? '▸' : '▾'} ${esc(node.path)} <span style="color:var(--text-dim);font-size:11px">(${node.children.size})</span></span>
+            <div class="tree-row tree-branch${node.isLeafPerm ? valClass : ''}" data-tree-toggle="${esc(node.path)}">
+              <span>${collapsed ? '▸' : '▾'} ${esc(node.path)} <span style="color:var(--text-dim);font-size:11px">(${node.children.size})</span> ${summaryBadge}</span>
               <span class="tree-actions">
+                ${node.isLeafPerm ? valPill : ''}
                 <button type="button" class="preset-chip" data-copy-node="${esc(wild)}" title="Copy wildcard ${esc(wild)}">copy *</button>
                 ${STATE.editor ? `<button type="button" class="preset-chip" data-use-tree-node="${esc(wild)}" title="Load wildcard into editor">use</button>` : ''}
               </span>
             </div>
-            ${collapsed ? '' : `<div class="tree-children">${renderTreeBranch(node.children)}</div>`}
+            ${collapsed ? '' : `<div class="tree-children">${renderTreeBranch(node.children, results)}</div>`}
           </div>
         `;
       } else {
         html += `
-          <div class="tree-row" data-copy-node="${esc(node.path)}" title="Click to copy">
+          <div class="tree-row${valClass}" data-copy-node="${esc(node.path)}" title="Click to copy">
             <span>${esc(node.path)}</span>
             <span class="tree-actions">
+              ${valPill}
               <span style="color:var(--text-dim);font-size:11px">copy</span>
               ${STATE.editor ? `<button type="button" class="preset-chip" data-use-tree-node="${esc(node.path)}" title="Load into editor">use</button>` : ''}
             </span>
@@ -1439,15 +1490,26 @@
     if (!STATE.tree) {
       return renderSessionPromptCard({
         title: 'Permission Tree Viewer',
-        commands: ['/sp tree', '/sp tree gate', '/stonyperms tree'],
+        commands: ['/sp tree', '/sp tree essentials Alex', '/stonyperms tree . Alex'],
         onDemoId: 'btn-tree-demo'
       });
     }
     const meta = STATE.tree.metadata || {};
     const allPerms = STATE.tree.permissions || [];
+    const results = (STATE.tree.results && Object.keys(STATE.tree.results).length > 0) ? STATE.tree.results : null;
     const fq = STATE.treeFilter.trim().toLowerCase();
-    const perms = allPerms.filter(p => !fq || p.toLowerCase().includes(fq));
+    const rf = results ? STATE.treeResultFilter : 'all';
+    const perms = allPerms.filter(p => {
+      if (fq && !p.toLowerCase().includes(fq)) return false;
+      if (results && rf !== 'all') {
+        return (results[p] || 'undefined').toLowerCase() === rf;
+      }
+      return true;
+    });
     const treeMap = buildPermTree(perms);
+    const totalTrue = results ? allPerms.filter(p => (results[p] || '').toLowerCase() === 'true').length : 0;
+    const totalFalse = results ? allPerms.filter(p => (results[p] || '').toLowerCase() === 'false').length : 0;
+    const totalUndef = results ? allPerms.length - totalTrue - totalFalse : 0;
 
     return `
       <div class="viewer-layout">
@@ -1455,11 +1517,32 @@
           <h2>Permission Tree Viewer</h2>
           <div class="meta-card">
             <span class="k">Uploaded by</span><span class="v">${esc(meta.uploadedBy || 'Console')}</span>
+            ${meta.targetUsername ? `
+              <span class="k">Player</span>
+              <span class="v">
+                <span class="tree-target-pill">
+                  <img class="user-head" src="https://mc-heads.net/avatar/${esc(meta.targetUuid || meta.targetUsername)}/20" data-name="${esc(meta.targetUsername)}" onerror="__spHeadFallback(this)" alt="" style="width:18px;height:18px">
+                  ${esc(meta.targetUsername)}
+                </span>
+              </span>
+            ` : ''}
             <span class="k">Time</span><span class="v">${esc(meta.time ? new Date(meta.time).toISOString().replace('T',' ').slice(0,19)+' UTC' : '-')}</span>
             <span class="k">Root</span><span class="v"><span class="mono-chip">${esc(meta.root || '.')}</span></span>
             <span class="k">Nodes</span><span class="v">${perms.length} / ${allPerms.length}</span>
             <span class="k">Top Branches</span><span class="v">${treeMap.size}</span>
           </div>
+
+          ${results ? `
+            <div class="field-group">
+              <label>Player Result Filter</label>
+              <div class="tree-filter-pills">
+                <button type="button" class="tree-filter-btn ${rf === 'all' ? 'active' : ''}" data-tree-res-filter="all">All (${allPerms.length})</button>
+                <button type="button" class="tree-filter-btn ${rf === 'true' ? 'active' : ''}" data-tree-res-filter="true">True (${totalTrue})</button>
+                <button type="button" class="tree-filter-btn ${rf === 'false' ? 'active' : ''}" data-tree-res-filter="false">False (${totalFalse})</button>
+                <button type="button" class="tree-filter-btn ${rf === 'undefined' ? 'active' : ''}" data-tree-res-filter="undefined">Undef (${totalUndef})</button>
+              </div>
+            </div>
+          ` : ''}
 
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <button type="button" class="btn btn-secondary btn-sm" id="btn-tree-expand">+ Expand</button>
@@ -1473,7 +1556,7 @@
         </aside>
 
         <section class="viewer-main">
-          ${renderTreeBranch(treeMap) || '<div style="padding:32px;color:var(--text-dim);text-align:center">No permissions matched.</div>'}
+          ${renderTreeBranch(treeMap, results) || '<div style="padding:32px;color:var(--text-dim);text-align:center">No permissions matched.</div>'}
         </section>
       </div>
     `;
@@ -3180,6 +3263,9 @@
 
     const tf = document.getElementById('input-tree-filter');
     if (tf) tf.oninput = e => { STATE.treeFilter = e.target.value; render(); };
+    document.querySelectorAll('[data-tree-res-filter]').forEach(btn => {
+      btn.onclick = () => { STATE.treeResultFilter = btn.dataset.treeResFilter; render(); };
+    });
     const bExp = document.getElementById('btn-tree-expand');
     if (bExp) bExp.onclick = () => { STATE.treeCollapsed.clear(); render(); };
     const bCol = document.getElementById('btn-tree-collapse');

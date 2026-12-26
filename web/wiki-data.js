@@ -10,6 +10,13 @@ window.STONYPERMS_WIKI = [
     keywords: "overview home intro family gate velocity paper folia fabric quilt neoforge pumpkin",
     html: `
       <div class="wiki-card-grid">
+        <a href="/wiki/why-stonyperms" class="wiki-card">
+          <div class="wiki-card-top">
+            <span class="wiki-card-title">✨ Why StonyPerms?</span>
+            <span class="wiki-card-arrow">→</span>
+          </div>
+          <p class="wiki-card-desc">What sets StonyPerms apart (Gate, PumpkinMC, SSE sync, self-hosted Live Save Web UI) and how to migrate from LuckPerms in 2 commands.</p>
+        </a>
         <a href="/wiki/quick-start" class="wiki-card">
           <div class="wiki-card-top">
             <span class="wiki-card-title">🚀 Quick Start</span>
@@ -92,6 +99,56 @@ window.STONYPERMS_WIKI = [
         <div class="wiki-callout-title">Tip · Press Ctrl+K anytime</div>
         <p>Hit <kbd>Ctrl</kbd>+<kbd>K</kbd> (or <kbd>⌘</kbd>+<kbd>K</kbd>) from anywhere in StonyPermsWeb to full-text search every wiki section, command, config key, and live editor entity.</p>
       </div>
+    `
+  },
+  {
+    category: "START HERE",
+    slug: "why-stonyperms",
+    title: "Why StonyPerms?",
+    tag: "Guide",
+    heading: "Why StonyPerms?",
+    lead: "Built for modern polyglot Minecraft networks — uniting Minekube Gate, Velocity, Paper / Folia, Fabric / Quilt, NeoForge, and PumpkinMC under one fast, self-hosted permissions suite.",
+    badges: ["Apache-2.0 Open Source", "Zero-Redis HTTP + SSE", "Built-in LuckPerms Importer"],
+    keywords: "why stonyperms comparison luckperms migrate migration switch advantages self hosted sse gate pumpkin folia",
+    html: `
+      <h2>Built for Today's Server Stack</h2>
+      <p>StonyPerms was engineered from the ground up so every proxy and backend in your network — whether written in <strong>Go</strong>, <strong>Java 25</strong>, or <strong>Rust WASM</strong> — evaluates permissions using one canonical specification (<code>spec/SPEC.md</code>), shares identical storage schemas, and syncs instantaneously without heavy message-broker plumbing.</p>
+      <ul>
+        <li><strong>Fast by Architecture:</strong> Backends evaluate locally against cached snapshots kept fresh via HTTP <code>ETag</code> + real-time <strong>Server-Sent Events (SSE)</strong> push — no Redis/RabbitMQ cluster required and no SQL polling storms. Vault writes are non-blocking and Paper runs on Folia region-safe schedulers.</li>
+        <li><strong>True Polyglot Coverage:</strong> Native first-class plugins for <strong>Minekube Gate</strong> and <strong>PumpkinMC</strong> alongside <strong>Velocity</strong>, <strong>Paper / Folia</strong>, <strong>Fabric / Quilt</strong> (with bundled <code>fabric-permissions-api</code>), and <strong>NeoForge</strong> (auto-activating <code>PermissionAPI</code>).</li>
+        <li><strong>Self-Hosted Web Suite with Live Save:</strong> The Web Editor, Verbose Viewer, and Permission Tree Viewer are embedded directly inside Gate and Velocity. Click <strong>Save</strong> to apply changes live with a full diff preview — no external third-party bytebin server needed, and portable <code>sp1_</code>/<code>sp2_</code> codes work offline on standalone servers.</li>
+        <li><strong>Deep Debugging Out of the Box:</strong> Silent <code>/sp verbose record</code> captures the <em>calling plugin/mod and stack frame</em> (<code>Class.method(File.java:line)</code>) alongside the matched rule; <code>/sp tree [scope] [player]</code> color-codes every known node for any player.</li>
+        <li><strong>Interchangeable Storage:</strong> Start with zero-config JSON or SQLite and move cleanly to MariaDB/MySQL or PostgreSQL at any time using identical schemas and portable <code>.json.gz</code> exports.</li>
+        <li><strong>Free &amp; Permissively Licensed:</strong> 100% open source under <strong>Apache-2.0</strong> across all three repositories.</li>
+      </ul>
+
+      <h2>Switching from LuckPerms in 2 Commands</h2>
+      <p>Already running LuckPerms? You do not need to rebuild your groups, tracks, prefixes, regex rules, contexts, or users by hand. StonyPerms reads standard <code>/lp export</code> files (<code>.json</code> and gzipped <code>.json.gz</code>) natively across Gate, Velocity, standalone Java servers, and PumpkinMC.</p>
+      <pre data-lang="commands" data-title="Migrate directly from LuckPerms"><code># 1. On your existing LuckPerms server, export a backup:
+/lp export lp-migration
+
+# 2. Copy lp-migration.json.gz into StonyPerms' exports/ folder and import it:
+/sp import luckperms lp-migration.json.gz --replace</code></pre>
+
+      <div class="wiki-callout tip">
+        <div class="wiki-callout-title">Auto-Detection Built In</div>
+        <p>Plain <code>/sp import lp-migration.json.gz</code> also auto-detects LuckPerms exports automatically. Weights, display names, parent inheritance, priorities, escaped dots in prefixes/suffixes/meta, multi-value contexts (e.g. <code>server: ["hub", "lobby"]</code>), temporary expiries, regex <code>r=</code> permissions, tracks, and user assignments are all converted losslessly.</p>
+      </div>
+
+      <h2>Feature Highlights</h2>
+      <table>
+        <thead>
+          <tr><th>Capability</th><th>How StonyPerms Handles It</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>Network Sync</strong></td><td>Built-in HTTP API + live SSE push from Gate or Velocity (no Redis/SQL polling required)</td></tr>
+          <tr><td><strong>Web Editor</strong></td><td>Embedded self-hosted UI with Live Save + diff preview, plus portable <code>sp1_</code>/<code>sp2_</code> offline codes</td></tr>
+          <tr><td><strong>Verbose Tracing</strong></td><td>Zero-overhead when off; captures matched rule, contexts, calling plugin/mod, and stack trace when recording</td></tr>
+          <tr><td><strong>Permission Trees</strong></td><td>Auto-discovered plugin/mod catalogs + per-player color-coded evaluation (<code>/sp tree [scope] [player]</code>)</td></tr>
+          <tr><td><strong>Action Audit Log</strong></td><td>Searchable, paginated history by actor, user, group, or track across all storage backends</td></tr>
+          <tr><td><strong>Ecosystem Hooks</strong></td><td>Paper Vault + VaultUnlocked + PlaceholderAPI, Fabric bundled FPA + v1 API, NeoForge <code>PermissionAPI</code></td></tr>
+        </tbody>
+      </table>
     `
   },
   {
@@ -797,11 +854,11 @@ allowed_permissions = ["http.outbound", "fs.read.data", "fs.write.data"]</code><
           <tr><td><code>/sp search &lt;perm|group.&lt;g&gt;&gt; [page]</code></td><td><code>stonyperms.search</code></td><td>Find every user and group holding a matching permission node or parent</td></tr>
           <tr><td><code>/sp bulkupdate &lt;scope&gt; &lt;action&gt; ...</code></td><td><code>stonyperms.bulkupdate</code></td><td>Mass update or delete nodes/parents with 60s dry-run confirmation</td></tr>
           <tr><td><code>/sp export &lt;file&gt;</code></td><td><code>stonyperms.export</code></td><td>Export all groups, tracks &amp; users to <code>.json</code> or gzipped <code>.json.gz</code></td></tr>
-          <tr><td><code>/sp import &lt;file&gt; [--replace]</code></td><td><code>stonyperms.import</code></td><td>Merge or replace data from an export bundle</td></tr>
+          <tr><td><code>/sp import [luckperms] &lt;file&gt; [--replace]</code></td><td><code>stonyperms.import</code></td><td>Merge or replace data from a StonyPerms bundle or a LuckPerms <code>/lp export</code> file (auto-detected)</td></tr>
           <tr><td><code>/sp editor [filter]</code></td><td><code>stonyperms.editor</code></td><td>Open a live or portable StonyPermsWeb editor session</td></tr>
           <tr><td><code>/sp applyedits &lt;code&gt;</code></td><td><code>stonyperms.applyedits</code></td><td>Apply a portable <code>sp1_</code> / <code>sp2_</code> edit code from StonyPermsWeb</td></tr>
-          <tr><td><code>/sp verbose &lt;on|off|record|paste&gt;</code></td><td><code>stonyperms.verbose</code></td><td>Stream live checks to chat or upload a silent recording to the Verbose Viewer</td></tr>
-          <tr><td><code>/sp tree [prefix]</code></td><td><code>stonyperms.tree</code></td><td>Open all known proxy + backend permission nodes in the Permission Tree Viewer</td></tr>
+          <tr><td><code>/sp verbose &lt;on|off|record|paste&gt;</code></td><td><code>stonyperms.verbose</code></td><td>Stream live checks to chat or upload a silent recording with caller stack traces to the Verbose Viewer</td></tr>
+          <tr><td><code>/sp tree [scope] [player]</code></td><td><code>stonyperms.tree</code></td><td>Open all known proxy + backend permission nodes in the Permission Tree Viewer, optionally color-coded for a player</td></tr>
         </tbody>
       </table>
     `
@@ -1234,8 +1291,9 @@ allowed_permissions = ["http.outbound", "fs.read.data", "fs.write.data"]</code><
       <h2>What the Viewer Shows</h2>
       <ul>
         <li>Color-coded tri-state badges for <strong><code>TRUE</code></strong>, <strong><code>FALSE</code></strong>, and <strong><code>UNDEFINED</code></strong> results.</li>
-        <li>The exact winning source (e.g. <code>user</code>, <code>group:vip</code>, or <code>none</code>) and active context map.</li>
-        <li>Instant filters by subject, permission substring, or result state — plus one-click JSON export for bug reports.</li>
+        <li><strong>Caller Origin &amp; Stack Trace Attribution:</strong> Identifies which plugin, mod, or subsystem triggered the check (e.g. <code>EssentialsX</code>, <code>gate</code>, <code>minecraft</code>) and expands to show the trimmed call stack (<code>Class.method(File.java:line)</code>) with zero overhead when verbose recording is off.</li>
+        <li>The exact winning rule/source (e.g. <code>user:direct</code>, <code>group:vip</code>, or <code>none</code>) and active context map.</li>
+        <li>Instant filters by subject, permission, origin, or result state — plus one-click JSON export for bug reports.</li>
       </ul>
     `
   },
@@ -1249,9 +1307,11 @@ allowed_permissions = ["http.outbound", "fs.read.data", "fs.write.data"]</code><
     keywords: "tree viewer permissions catalog discover autocomplete",
     html: `
       <h2>Launching the Tree Viewer</h2>
-      <pre data-lang="commands" data-title="Open permission tree"><code>/sp tree                  # Show all known permission nodes
-/sp tree essentials       # Filter root to essentials.*
-/stonyperms tree          # Launch from a backend server</code></pre>
+      <pre data-lang="commands" data-title="Open permission tree"><code>/sp tree                      # Show all known permission nodes
+/sp tree essentials           # Filter root to essentials.*
+/sp tree . Alex               # Color-code every node for player Alex (true/false/undefined)
+/sp tree essentials Alex      # Color-coded essentials.* tree for Alex
+/stonyperms tree . Alex       # Launch from a backend server with Alex's live contexts</code></pre>
 
       <h2>How Nodes Are Discovered</h2>
       <p>StonyPerms combines nodes from three sources automatically:</p>
@@ -1259,7 +1319,7 @@ allowed_permissions = ["http.outbound", "fs.read.data", "fs.write.data"]</code><
         <li>Built-in proxy commands and stored permissions in your groups/users.</li>
         <li>Live backend catalogs uploaded via <code>POST /v1/backends/catalog</code> (Bukkit <code>PluginManager#getPermissions()</code> on Paper/Folia, NeoForge <code>PermissionNode</code> registries, Fabric/Pumpkin declarations).</li>
       </ul>
-      <p>Inside the Permission Tree Viewer you can expand/collapse branches, filter by substring, copy a node or wildcard (<code>branch.*</code>), or click <strong>Use</strong> to pre-fill it directly inside the Web Editor.</p>
+      <p>When a player is specified, every node is evaluated against that player's active contexts and color-coded green (<code>true</code>), red (<code>false</code>), or dim (<code>undefined</code>) with branch rollup counts and result filters. You can expand/collapse branches, copy a node or wildcard (<code>branch.*</code>), or click <strong>Use</strong> to pre-fill it directly inside the Web Editor.</p>
     `
   },
 

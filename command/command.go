@@ -431,6 +431,8 @@ func buildSuggestions(p *proxy.Proxy, mgr *manager.Manager) SuggestionFunc {
 				candidates = []string{"on", "off", "record", "paste", "upload"}
 			case "tree":
 				candidates = []string{".", "gate", "stonyperms", "bettertab", "simplewhitelist", "smartlimbo", "skinschanger", "discord4gate"}
+			case "import":
+				candidates = []string{"luckperms"}
 			case "log", "logs":
 				candidates = []string{"recent", "search", "userhistory", "grouphistory", "trackhistory", "notify"}
 			case "search":
@@ -463,6 +465,8 @@ func buildSuggestions(p *proxy.Proxy, mgr *manager.Manager) SuggestionFunc {
 				}
 			case "import":
 				candidates = []string{"--replace"}
+			case "tree":
+				candidates = collectKnownUsers("")
 			case "search":
 				candidates = []string{"1", "2", "3"}
 			case "log", "logs":

@@ -130,22 +130,22 @@ window.STONYPERMS_DEMO = {
       truncated: false
     },
     entries: [
-      { subject: "RestlessStone", permission: "stonyperms.user.info", result: "true", source: "group:operator (*)", timestamp: Date.now() - 9500 },
-      { subject: "Larryy_", permission: "stonyperms.editor", result: "false", source: "default:none", timestamp: Date.now() - 8800 },
-      { subject: "Larryy_", permission: "gate.command.send", result: "true", source: "group:mod", timestamp: Date.now() - 8100 },
-      { subject: "Alex", permission: "essentials.fly", result: "true", source: "group:vip (server=hub)", timestamp: Date.now() - 7400 },
-      { subject: "Alex", permission: "stonyperms.track.info", result: "undefined", source: "none", timestamp: Date.now() - 6900 },
-      { subject: "Steve", permission: "gate.command.server", result: "true", source: "group:default", timestamp: Date.now() - 6200 },
-      { subject: "Steve", permission: "stonyperms.admin", result: "false", source: "none", timestamp: Date.now() - 5500 },
-      { subject: "Console", permission: "stonyperms.log.recent", result: "true", source: "console", timestamp: Date.now() - 4800 },
-      { subject: "Console", permission: "stonyperms.sync", result: "true", source: "console", timestamp: Date.now() - 4100 },
-      { subject: "Console", permission: "stonyperms.tree", result: "true", source: "console", timestamp: Date.now() - 3200 },
-      { subject: "Steve", permission: "skinschanger.url", result: "undefined", source: "none", timestamp: Date.now() - 2500 },
-      { subject: "Larryy_", permission: "minecraft.command.kick", result: "true", source: "group:mod", timestamp: Date.now() - 1900 },
-      { subject: "Alex", permission: "bettertab.admin", result: "false", source: "none", timestamp: Date.now() - 1200 },
-      { subject: "Console", permission: "stonyperms.applyedits", result: "true", source: "console", timestamp: Date.now() - 700 },
-      { subject: "Steve", permission: "gate.command.ping", result: "true", source: "group:default", timestamp: Date.now() - 400 },
-      { subject: "Larryy_", permission: "stonyperms.verbose", result: "false", source: "none", timestamp: Date.now() - 100 }
+      { subject: "RestlessStone", permission: "stonyperms.user.info", result: "true", source: "group:operator (*)", origin: "stonyperms", stackTrace: ["stonyperms-gate/command.HandleUser (user.go:42)", "stonyperms-gate/command.dispatchCommand (command.go:154)"], timestamp: Date.now() - 9500 },
+      { subject: "Larryy_", permission: "stonyperms.editor", result: "false", source: "default:none", origin: "stonyperms", stackTrace: ["stonyperms-gate/command.HandleEditor (editor.go:26)", "stonyperms-gate/command.dispatchCommand (command.go:171)"], timestamp: Date.now() - 8800 },
+      { subject: "Larryy_", permission: "gate.command.send", result: "true", source: "group:mod", origin: "gate", stackTrace: ["gate/command.SendCommand (send.go:58)", "brigodier/CommandDispatcher.Execute (dispatcher.go:219)"], timestamp: Date.now() - 8100 },
+      { subject: "Alex", permission: "essentials.fly", result: "true", source: "group:vip (server=hub)", origin: "EssentialsX", stackTrace: ["com.earth2me.essentials.commands.Commandfly.run(Commandfly.java:42)", "com.earth2me.essentials.commands.EssentialsCommand.run(EssentialsCommand.java:181)", "com.earth2me.essentials.Essentials.onCommandEssentials(Essentials.java:742)"], timestamp: Date.now() - 7400 },
+      { subject: "Alex", permission: "stonyperms.track.info", result: "undefined", source: "none", origin: "stonyperms", stackTrace: ["stonyperms-gate/command.HandleTrack (track.go:31)"], timestamp: Date.now() - 6900 },
+      { subject: "Steve", permission: "gate.command.server", result: "true", source: "group:default", origin: "gate", stackTrace: ["gate/command.ServerCommand (server.go:64)", "brigodier/CommandDispatcher.Execute (dispatcher.go:219)"], timestamp: Date.now() - 6200 },
+      { subject: "Steve", permission: "stonyperms.admin", result: "false", source: "none", origin: "stonyperms", stackTrace: ["stonyperms-gate/command.checkPerm (command.go:118)"], timestamp: Date.now() - 5500 },
+      { subject: "Console", permission: "stonyperms.log.recent", result: "true", source: "console", origin: "stonyperms", stackTrace: ["stonyperms-gate/command.HandleLogDispatch (log.go:28)"], timestamp: Date.now() - 4800 },
+      { subject: "Console", permission: "stonyperms.sync", result: "true", source: "console", origin: "stonyperms", stackTrace: ["stonyperms-gate/command.HandleSync (general.go:74)"], timestamp: Date.now() - 4100 },
+      { subject: "Console", permission: "stonyperms.tree", result: "true", source: "console", origin: "stonyperms", stackTrace: ["stonyperms-gate/command.HandleTree (editor.go:104)"], timestamp: Date.now() - 3200 },
+      { subject: "Steve", permission: "skinschanger.url", result: "undefined", source: "none", origin: "skinschanger", stackTrace: ["skinschanger/plugin.handleSkinCommand (commands.go:93)", "brigodier/CommandDispatcher.Execute (dispatcher.go:219)"], timestamp: Date.now() - 2500 },
+      { subject: "Larryy_", permission: "minecraft.command.kick", result: "true", source: "group:mod", origin: "minecraft", stackTrace: ["net.minecraft.server.commands.KickCommand.lambda$register$0(KickCommand.java:36)", "com.mojang.brigadier.tree.CommandNode.canUse(CommandNode.java:78)"], timestamp: Date.now() - 1900 },
+      { subject: "Alex", permission: "bettertab.admin", result: "false", source: "none", origin: "bettertab", stackTrace: ["bettertab/plugin.onTabCommand (tab.go:118)"], timestamp: Date.now() - 1200 },
+      { subject: "Console", permission: "stonyperms.applyedits", result: "true", source: "console", origin: "stonyperms", stackTrace: ["stonyperms-gate/command.HandleApplyEdits (editor.go:54)"], timestamp: Date.now() - 700 },
+      { subject: "Steve", permission: "gate.command.ping", result: "true", source: "group:default", origin: "gate", stackTrace: ["gate/command.PingCommand (ping.go:29)"], timestamp: Date.now() - 400 },
+      { subject: "Larryy_", permission: "stonyperms.verbose", result: "false", source: "none", origin: "stonyperms", stackTrace: ["stonyperms-gate/command.HandleVerbose (verbose.go:19)"], timestamp: Date.now() - 100 }
     ]
   },
   tree: {
@@ -155,10 +155,24 @@ window.STONYPERMS_DEMO = {
       commandAlias: "sp",
       time: Date.now(),
       root: ".",
-      count: 64
+      count: 64,
+      targetUsername: "Alex",
+      targetUuid: "e6b5c088-0680-44df-9e1b-9bf9dc792290"
     },
-    permissions: []
+    permissions: [],
+    results: {}
   }
 };
 window.STONYPERMS_DEMO.tree.permissions = window.STONYPERMS_DEMO.editor.knownPermissions.slice();
 window.STONYPERMS_DEMO.tree.metadata.count = window.STONYPERMS_DEMO.tree.permissions.length;
+window.STONYPERMS_DEMO.tree.results = Object.fromEntries(
+  window.STONYPERMS_DEMO.tree.permissions.map(p => {
+    if (["essentials.fly", "essentials.back", "skinschanger.use", "gate.command.server", "gate.command.glist", "gate.command.ping"].includes(p)) {
+      return [p, "true"];
+    }
+    if (["stonyperms.admin", "bettertab.admin", "minecraft.command.ban"].includes(p)) {
+      return [p, "false"];
+    }
+    return [p, "undefined"];
+  })
+);

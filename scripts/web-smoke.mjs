@@ -324,7 +324,7 @@ async function main() {
     console.log("[web-smoke] Wiki:", JSON.stringify(wikiRes));
     if (wikiRes.links < 3 || wikiRes.articleLen < 50) throw new Error("Wiki view failed to render interactively");
 
-    // Interactive navigation: Verbose Viewer Demo
+    // Interactive navigation: Verbose Viewer Demo (with caller origin + expandable stack trace)
     const verboseRes = await evalJs(`(async () => {
       document.getElementById('btn-tools-menu')?.click();
       await new Promise(r => setTimeout(r, 100));
@@ -332,12 +332,19 @@ async function main() {
       await new Promise(r => setTimeout(r, 200));
       document.getElementById('btn-verbose-demo')?.click();
       await new Promise(r => setTimeout(r, 250));
-      return { rows: document.querySelectorAll('.verbose-row').length };
+      const rows = document.querySelectorAll('.verbose-row').length;
+      const origins = document.querySelectorAll('.verbose-origin').length;
+      document.querySelector('.verbose-row')?.click();
+      await new Promise(r => setTimeout(r, 100));
+      const stackFrames = document.querySelectorAll('.verbose-stack li').length;
+      return { rows, origins, stackFrames };
     })()`);
     console.log("[web-smoke] Verbose Demo:", JSON.stringify(verboseRes));
-    if (verboseRes.rows < 1) throw new Error("Verbose Viewer demo rendered 0 rows");
+    if (verboseRes.rows < 1 || verboseRes.origins < 1 || verboseRes.stackFrames < 1) {
+      throw new Error(`Verbose Viewer demo missing rows/origins/stackFrames: ${JSON.stringify(verboseRes)}`);
+    }
 
-    // Interactive navigation: Permission Tree Demo
+    // Interactive navigation: Permission Tree Demo (with per-player color-coded results + filter)
     const treeRes = await evalJs(`(async () => {
       document.getElementById('btn-tools-menu')?.click();
       await new Promise(r => setTimeout(r, 100));
@@ -345,10 +352,20 @@ async function main() {
       await new Promise(r => setTimeout(r, 200));
       document.getElementById('btn-tree-demo')?.click();
       await new Promise(r => setTimeout(r, 250));
-      return { rows: document.querySelectorAll('.tree-row').length };
+      const rows = document.querySelectorAll('.tree-row').length;
+      const trueRows = document.querySelectorAll('.tree-val-true').length;
+      const falseRows = document.querySelectorAll('.tree-val-false').length;
+      const hasPlayer = (document.querySelector('.tree-target-pill')?.innerText || '').includes('Alex');
+      document.querySelector('[data-tree-res-filter="true"]')?.click();
+      await new Promise(r => setTimeout(r, 120));
+      const filteredFalseRows = document.querySelectorAll('.tree-val-false').length;
+      document.querySelector('[data-tree-res-filter="all"]')?.click();
+      return { rows, trueRows, falseRows, hasPlayer, filteredFalseRows };
     })()`);
     console.log("[web-smoke] Tree Demo:", JSON.stringify(treeRes));
-    if (treeRes.rows < 1) throw new Error("Permission Tree demo rendered 0 rows");
+    if (treeRes.rows < 1 || treeRes.trueRows < 1 || treeRes.falseRows < 1 || !treeRes.hasPlayer || treeRes.filteredFalseRows !== 0) {
+      throw new Error(`Permission Tree demo color-coding/filter check failed: ${JSON.stringify(treeRes)}`);
+    }
 
     // 2. Live Editor E2E: select group vip -> add permission -> click Save -> verify live apply
     await navigateAndSettle(`${baseUrl}/editor?session=${encodeURIComponent(args.session)}`, 1440, 900);

@@ -29,11 +29,13 @@ const maxVerboseEntries = 2000
 
 // VerboseEntry captures a single evaluated permission check during verbose recording.
 type VerboseEntry struct {
-	Subject    string `json:"subject"`
-	Permission string `json:"permission"`
-	Result     string `json:"result"`
-	Source     string `json:"source,omitempty"`
-	Timestamp  int64  `json:"timestamp"`
+	Subject    string   `json:"subject"`
+	Permission string   `json:"permission"`
+	Result     string   `json:"result"`
+	Source     string   `json:"source,omitempty"`
+	Origin     string   `json:"origin,omitempty"`
+	StackTrace []string `json:"stackTrace,omitempty"`
+	Timestamp  int64    `json:"timestamp"`
 }
 
 // VerboseRecording captures a session of recorded permission checks.
@@ -277,12 +279,15 @@ func (e *Engine) PermissionValueAt(user *model.User, groups map[string]*model.Gr
 		chatLogger(subject, targetPerm, res.Result, res.Source)
 	}
 	if needRecord {
+		origin, trace := captureCallOrigin()
 		nowMs := now.UTC().UnixMilli()
 		entry := VerboseEntry{
 			Subject:    subject,
 			Permission: targetPerm,
 			Result:     strings.ToLower(res.Result.String()),
 			Source:     res.Source,
+			Origin:     origin,
+			StackTrace: trace,
 			Timestamp:  nowMs,
 		}
 		e.mu.Lock()

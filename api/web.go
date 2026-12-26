@@ -35,10 +35,12 @@ type createVerboseSessionRequest struct {
 }
 
 type createTreeSessionRequest struct {
-	Actor            string   `json:"actor"`
-	CommandAlias     string   `json:"commandAlias"`
-	Root             string   `json:"root"`
-	ExtraPermissions []string `json:"extraPermissions"`
+	Actor            string            `json:"actor"`
+	CommandAlias     string            `json:"commandAlias"`
+	Root             string            `json:"root"`
+	ExtraPermissions []string          `json:"extraPermissions"`
+	Player           string            `json:"player"`
+	Contexts         map[string]string `json:"contexts"`
 }
 
 type applyEditsRequest struct {
@@ -293,8 +295,12 @@ func (s *Server) handleCreateTreeSession(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusBadRequest, "invalid_body", err.Error())
 		return
 	}
-	created, err := s.mgr.CreateTreeSession(req.Root, req.Actor, req.CommandAlias, req.ExtraPermissions)
+	created, err := s.mgr.CreateTreeSessionForPlayer(req.Root, req.Actor, req.CommandAlias, req.ExtraPermissions, req.Player, req.Contexts)
 	if err != nil {
+		if strings.Contains(err.Error(), "not found") {
+			writeError(w, http.StatusNotFound, "user_not_found", err.Error())
+			return
+		}
 		writeError(w, http.StatusInternalServerError, "session_create_failed", err.Error())
 		return
 	}

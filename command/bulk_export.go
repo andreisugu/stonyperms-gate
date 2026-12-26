@@ -280,16 +280,21 @@ func HandleExport(mgr *manager.Manager, src command.Source, args []string) error
 	return src.SendMessage(Msg(Prefix+"&aExported &e%d&a groups, &e%d&a tracks, &e%d&a users to &b%s&a.&r", len(bundle.Groups), len(bundle.Tracks), len(bundle.Users), filepath.Base(path)))
 }
 
-// HandleImport executes /sp import <filename> [--replace].
+// HandleImport executes /sp import [luckperms] <filename> [--replace].
 func HandleImport(mgr *manager.Manager, src command.Source, args []string) error {
 	if len(args) < 1 {
-		return src.SendMessage(Msg(Prefix + "&cUsage: /sp import <filename> [--replace]&r"))
+		return src.SendMessage(Msg(Prefix + "&cUsage: /sp import [luckperms] <filename> [--replace]&r"))
 	}
 	replace := false
+	forceLuckPerms := false
 	filename := ""
 	for _, a := range args {
 		if strings.EqualFold(a, "--replace") {
 			replace = true
+			continue
+		}
+		if filename == "" && !forceLuckPerms && (strings.EqualFold(a, "luckperms") || strings.EqualFold(a, "lp")) {
+			forceLuckPerms = true
 			continue
 		}
 		if filename == "" {
@@ -297,11 +302,24 @@ func HandleImport(mgr *manager.Manager, src command.Source, args []string) error
 		}
 	}
 	if filename == "" {
-		return src.SendMessage(Msg(Prefix + "&cUsage: /sp import <filename> [--replace]&r"))
+		return src.SendMessage(Msg(Prefix + "&cUsage: /sp import [luckperms] <filename> [--replace]&r"))
 	}
-	summary, err := mgr.ImportFromFile(filename, replace, getActorName(src))
+	var (
+		summary manager.ImportSummary
+		err     error
+	)
+	if forceLuckPerms {
+		summary, err = mgr.ImportLuckPermsFromFile(filename, replace, getActorName(src))
+	} else {
+		summary, err = mgr.ImportFromFile(filename, replace, getActorName(src))
+	}
 	if err != nil {
 		return src.SendMessage(Msg(Prefix+"&cImport failed: %v&r", err))
 	}
-	return src.SendMessage(Msg(Prefix+"&aImported &e%d&a groups, &e%d&a tracks, &e%d&a users &7(replace=%v, rev=%d)&a.&r", summary.Groups, summary.Tracks, summary.Users, summary.Replaced, summary.Revision))
+	formatTag := ""
+	if summary.Format != "" && summary.Format != "stonyperms" {
+		formatTag = "format=" + summary.Format + ", "
+	}
+	return src.SendMessage(Msg(Prefix+"&aImported &e%d&a groups, &e%d&a tracks, &e%d&a users &7(%sreplace=%v, rev=%d)&a.&r",
+		summary.Groups, summary.Tracks, summary.Users, formatTag, summary.Replaced, summary.Revision))
 }

@@ -202,27 +202,31 @@ type VerboseSessionCreated struct {
 
 // TreeSessionMetadata describes a permission tree snapshot.
 type TreeSessionMetadata struct {
-	UploadedBy   string `json:"uploadedBy"`
-	CommandAlias string `json:"commandAlias,omitempty"`
-	Time         int64  `json:"time"`
-	Root         string `json:"root"`
-	Count        int    `json:"count"`
-	ExpiresAt    int64  `json:"expiresAt"`
+	UploadedBy     string `json:"uploadedBy"`
+	CommandAlias   string `json:"commandAlias,omitempty"`
+	Time           int64  `json:"time"`
+	Root           string `json:"root"`
+	Count          int    `json:"count"`
+	ExpiresAt      int64  `json:"expiresAt"`
+	TargetUsername string `json:"targetUsername,omitempty"`
+	TargetUUID     string `json:"targetUuid,omitempty"`
 }
 
-// TreeSessionData holds permissions for StonyPermsWeb's permission tree viewer.
+// TreeSessionData holds permissions (and optional per-player evaluation results) for StonyPermsWeb's tree viewer.
 type TreeSessionData struct {
 	Token       string              `json:"token"`
 	Metadata    TreeSessionMetadata `json:"metadata"`
 	Permissions []string            `json:"permissions"`
+	Results     map[string]string   `json:"results,omitempty"`
 }
 
 // TreeSessionCreated is returned when creating a permission tree viewer session.
 type TreeSessionCreated struct {
-	Token     string `json:"token"`
-	URL       string `json:"url"`
-	ExpiresAt int64  `json:"expiresAt"`
-	Count     int    `json:"count"`
+	Token          string `json:"token"`
+	URL            string `json:"url"`
+	ExpiresAt      int64  `json:"expiresAt"`
+	Count          int    `json:"count"`
+	TargetUsername string `json:"targetUsername,omitempty"`
 }
 
 func (m *Manager) getWebState() *managerWebState {
@@ -967,9 +971,45 @@ func (m *Manager) GetVerboseSession(token string) (*VerboseSessionData, bool) {
 
 // CreateTreeSession builds an ephemeral permission tree viewer session.
 func (m *Manager) CreateTreeSession(root, actor, commandAlias string, extraPerms []string) (*TreeSessionCreated, error) {
+	return m.CreateTreeSessionForPlayer(root, actor, commandAlias, extraPerms, "", nil)
+}
+
+// CreateTreeSessionForPlayer builds a permission tree session optionally color-coded for a target player.
+func (m *Manager) CreateTreeSessionForPlayer(
+	root, actor, commandAlias string,
+	extraPerms []string,
+	targetPlayer string,
+	contexts map[string]string,
+) (*TreeSessionCreated, error) {
 	now := time.Now().UTC()
 	expiresAt := now.Add(webSessionTTL)
 	cfg := m.GetWebConfig()
+
+	var (
+		targetUser     *model.User
+		targetUsername string
+		targetUUID     string
+	)
+	if cleanTarget := strings.TrimSpace(targetPlayer); cleanTarget != "" {
+		if parsedID, parseErr := uuid.Parse(cleanTarget); parseErr == nil && parsedID != uuid.Nil {
+			u := m.GetUser(parsedID)
+			if u == nil {
+				return nil, fmt.Errorf("user %q not found", cleanTarget)
+			}
+			targetUser = u
+		} else {
+			u, found, _ := m.ResolveUserByName(cleanTarget)
+			if !found || u == nil {
+				return nil, fmt.Errorf("user %q not found", cleanTarget)
+			}
+			targetUser = u
+		}
+		targetUUID = targetUser.UUID.String()
+		targetUsername = targetUser.Username
+		if targetUsername == "" {
+			targetUsername = targetUUID
+		}
+	}
 
 	token, err := generateWebToken(16)
 	if err != nil {
@@ -991,9 +1031,11 @@ func (m *Manager) CreateTreeSession(root, actor, commandAlias string, extraPerms
 	rawGroups, _ := m.GroupsSnapshot()
 	rawUsers, _, _ := m.ListUsers("", 0, maxEditorUsers)
 	groups := make([]model.Group, 0, len(rawGroups))
+	groupsMap := make(map[string]*model.Group, len(rawGroups))
 	for _, g := range rawGroups {
 		if g != nil {
 			groups = append(groups, *g)
+			groupsMap[g.Name] = g
 		}
 	}
 	users := make([]model.User, 0, len(rawUsers))
@@ -1031,17 +1073,29 @@ func (m *Manager) CreateTreeSession(root, actor, commandAlias string, extraPerms
 		filtered = []string{}
 	}
 
+	var results map[string]string
+	if targetUser != nil {
+		results = make(map[string]string, len(filtered))
+		for _, p := range filtered {
+			res := m.engine.EvaluateAt(targetUser, groupsMap, p, contexts, now)
+			results[p] = strings.ToLower(res.Result.String())
+		}
+	}
+
 	session := TreeSessionData{
 		Token: token,
 		Metadata: TreeSessionMetadata{
-			UploadedBy:   actor,
-			CommandAlias: commandAlias,
-			Time:         now.UnixMilli(),
-			Root:         normalizedRoot,
-			Count:        len(filtered),
-			ExpiresAt:    expiresAt.UnixMilli(),
+			UploadedBy:     actor,
+			CommandAlias:   commandAlias,
+			Time:           now.UnixMilli(),
+			Root:           normalizedRoot,
+			Count:          len(filtered),
+			ExpiresAt:      expiresAt.UnixMilli(),
+			TargetUsername: targetUsername,
+			TargetUUID:     targetUUID,
 		},
 		Permissions: filtered,
+		Results:     results,
 	}
 
 	var webURL string
@@ -1064,10 +1118,11 @@ func (m *Manager) CreateTreeSession(root, actor, commandAlias string, extraPerms
 	}
 
 	return &TreeSessionCreated{
-		Token:     token,
-		URL:       webURL,
-		ExpiresAt: expiresAt.UnixMilli(),
-		Count:     len(filtered),
+		Token:          token,
+		URL:            webURL,
+		ExpiresAt:      expiresAt.UnixMilli(),
+		Count:          len(filtered),
+		TargetUsername: targetUsername,
 	}, nil
 }
 
