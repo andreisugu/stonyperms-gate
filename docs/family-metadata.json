@@ -2,58 +2,57 @@
   "homepage": "https://stonyperms.192015145.xyz/",
   "repos": {
     "andreisugu/stonyperms-gate": {
-      "description": "Cross-server Minecraft permissions engine, HTTP/SSE hub, and StonyPermsWeb UI for Minekube Gate — syncing live with Velocity, Paper/Folia, Fabric/Quilt, NeoForge, and PumpkinMC",
+      "description": "Cross-server Minecraft permissions engine, HTTP/SSE hub, and StonyPermsWeb UI for Minekube Gate \u2014 syncing live with Velocity, Paper/Folia, Fabric/Quilt, NeoForge, and PumpkinMC",
       "homepage": "https://stonyperms.192015145.xyz/",
       "topics": [
-        "fabric",
-        "folia",
         "gate-extension",
-        "go",
+        "golang",
         "minecraft",
-        "minecraft-serverside",
-        "minekube-gate",
-        "neoforge",
-        "paper",
-        "permissions",
-        "plugin",
-        "pumpkinmc",
-        "stonyperms",
-        "velocity"
-      ]
-    },
-    "andreisugu/stonyperms-java": {
-      "description": "StonyPerms Java 25 hub & adapters for Velocity, Paper/Folia, Fabric/Quilt, and NeoForge — standalone SQL/JSON or live HTTP/SSE bridge with StonyPermsWeb",
-      "homepage": "https://stonyperms.192015145.xyz/",
-      "topics": [
-        "fabric",
-        "folia",
-        "java",
-        "minecraft",
-        "minekube-gate",
-        "neoforge",
-        "paper",
-        "permissions",
-        "quilt",
-        "stonyperms",
-        "velocity"
-      ]
-    },
-    "andreisugu/stonyperms-pumpkin": {
-      "description": "StonyPerms Rust WASM permissions plugin for PumpkinMC — standalone JSON/SQLite or live bridge to StonyPerms Gate and Velocity hubs",
-      "homepage": "https://stonyperms.192015145.xyz/",
-      "topics": [
-        "minecraft",
+        "minecraft-plugin",
+        "minecraft-proxy",
         "minecraft-server",
         "minekube-gate",
         "permissions",
-        "pumpkin",
+        "stonyperms"
+      ]
+    },
+    "andreisugu/stonyperms-java": {
+      "description": "StonyPerms Java 25 hub & adapters for Velocity, Paper/Folia, Fabric/Quilt, and NeoForge \u2014 standalone SQL/JSON or live HTTP/SSE bridge with StonyPermsWeb",
+      "homepage": "https://stonyperms.192015145.xyz/",
+      "topics": [
+        "fabricmc",
+        "fabric-mod",
+        "folia",
+        "folia-plugin",
+        "minecraft",
+        "minecraft-mod",
+        "minecraft-plugin",
+        "minecraft-server",
+        "minekube-gate",
+        "neoforge",
+        "neoforge-mod",
+        "paper-plugin",
+        "permissions",
+        "quilt",
+        "stonyperms",
+        "velocity",
+        "velocity-plugin"
+      ]
+    },
+    "andreisugu/stonyperms-pumpkin": {
+      "description": "StonyPerms Rust WASM permissions plugin for PumpkinMC \u2014 standalone JSON/SQLite or live bridge to StonyPerms Gate and Velocity hubs",
+      "homepage": "https://stonyperms.192015145.xyz/",
+      "topics": [
+        "minecraft",
+        "minecraft-plugin",
+        "minecraft-server",
+        "minekube-gate",
+        "permissions",
         "pumpkinmc",
-        "rust",
         "stonyperms",
         "velocity",
         "wasi",
-        "wasip3",
-        "wasm"
+        "wasip3"
       ]
     }
   }
