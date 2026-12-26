@@ -1,6 +1,7 @@
 package stonyperms
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -138,5 +139,196 @@ max_open_conns = 16
 	}
 	if _, err := LoadConfig(cfgPath); err == nil {
 		t.Fatal("expected error for invalid database.table_prefix")
+	}
+}
+
+func TestLoadConfigAllOptionsAndScrewups(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "exhaustive.toml")
+
+	// 1. Every valid option round-trips cleanly.
+	full := `
+config_version = 4
+default_group = "Member"
+primary_group_calculation = "all-parents-by-weight"
+storage_type = "sqlite3"
+storage_dir = "custom/dir"
+apply_gate_permissions = false
+apply_server_contexts = false
+enable_audit_log = false
+api_enabled = true
+api_listen = "127.0.0.1:8744"
+api_token = "read-token-0123456789abcdef"
+api_token_file = ""
+api_allow_remote = true
+api_snapshot_ttl_seconds = 60
+api_write_enabled = true
+api_write_token = "write-token-fedcba9876543210"
+api_write_token_file = ""
+api_rate_limit_per_sec = -1
+api_rate_limit_burst = 50
+api_write_rate_limit_per_sec = 10.5
+api_write_rate_limit_burst = 20
+api_sse_enabled = false
+api_sse_max_clients = 8
+api_editor_public_url = "https://perms.example.com///"
+prefix_stacking = true
+prefix_start_spacer = "["
+prefix_middle_spacer = "|"
+prefix_end_spacer = "] "
+suffix_stacking = true
+suffix_start_spacer = " ("
+suffix_middle_spacer = ","
+suffix_end_spacer = ")"
+stack_deduplicate = false
+
+[database]
+file = "custom.db"
+host = "127.0.0.1"
+port = 5432
+database = "sp"
+username = "spuser"
+table_prefix = "sp_"
+ssl_mode = "require"
+max_open_conns = 25
+max_idle_conns = 5
+conn_max_lifetime_seconds = 900
+connect_timeout_seconds = 10
+`
+	if err := os.WriteFile(cfgPath, []byte(full), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadConfig(cfgPath)
+	if err != nil {
+		t.Fatalf("LoadConfig full: %v", err)
+	}
+	if cfg.DefaultGroup != "member" || cfg.PrimaryGroupCalculation != "all-parents-by-weight" || cfg.StorageType != "sqlite" {
+		t.Fatalf("unexpected normalized fields: %+v", cfg)
+	}
+	if cfg.ApplyGatePermissions || cfg.ApplyServerContexts || cfg.EnableAuditLog || cfg.StackDeduplicate {
+		t.Fatalf("expected false toggles to stick: %+v", cfg)
+	}
+	if !cfg.PrefixStacking || cfg.PrefixMiddleSpacer != "|" || !cfg.SuffixStacking || cfg.SuffixEndSpacer != ")" {
+		t.Fatalf("unexpected stacking config: %+v", cfg)
+	}
+	if cfg.APIEditorPublicURL != "https://perms.example.com" || cfg.APISnapshotTTLSeconds != 60 || cfg.APIRateLimitPerSec != -1 {
+		t.Fatalf("unexpected API fields: %+v", cfg)
+	}
+
+	// 2. Blank default_group and storage_dir fall back safely.
+	blankFallbacks := "config_version = 4\ndefault_group = \"   \"\nstorage_dir = \"\"\n"
+	if err := os.WriteFile(cfgPath, []byte(blankFallbacks), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err = LoadConfig(cfgPath)
+	if err != nil {
+		t.Fatalf("LoadConfig blank fallbacks: %v", err)
+	}
+	if cfg.DefaultGroup != "default" || cfg.StorageDir != "config/stonyperms" {
+		t.Fatalf("expected safe fallbacks, got default_group=%q storage_dir=%q", cfg.DefaultGroup, cfg.StorageDir)
+	}
+
+	// 3. Exhaustive broken & misconfigured TOML cases must all return errors cleanly.
+	badConfigs := map[string]string{
+		"malformed_toml":       `config_version = 4` + "\n" + `storage_type = "unterminated`,
+		"wrong_type_version":   `config_version = "four"`,
+		"wrong_type_bool":      `config_version = 4` + "\n" + `api_enabled = "yes"`,
+		"wrong_type_port":      "config_version = 4\n[database]\nport = \"5432\"\n",
+		"bad_storage_type":     `config_version = 4` + "\n" + `storage_type = "oracle"`,
+		"bad_primary_calc":     `config_version = 4` + "\n" + `primary_group_calculation = "parents_by_weight"`,
+		"negative_db_port":     "config_version = 4\n[database]\nport = -1\n",
+		"overflow_db_port":     "config_version = 4\n[database]\nport = 70000\n",
+		"sqli_table_prefix":    "config_version = 4\n[database]\ntable_prefix = \"sp_; DROP TABLE users;\"\n",
+		"bad_editor_url_ftp":   `config_version = 4` + "\n" + `api_editor_public_url = "ftp://example.com"`,
+		"bad_editor_url_xss":   `config_version = 4` + "\n" + `api_editor_public_url = "javascript:alert(1)"`,
+		"bad_editor_url_query": `config_version = 4` + "\n" + `api_editor_public_url = "https://example.com?leak=1"`,
+		"bad_editor_url_frag":  `config_version = 4` + "\n" + `api_editor_public_url = "https://example.com#frag"`,
+		"negative_ttl":         `config_version = 4` + "\n" + `api_snapshot_ttl_seconds = -5`,
+		"overflow_ttl":         `config_version = 4` + "\n" + `api_snapshot_ttl_seconds = 9223372037`,
+		"nan_rate_limit":       `config_version = 4` + "\n" + `api_rate_limit_per_sec = nan`,
+		"inf_write_rate_limit": `config_version = 4` + "\n" + `api_write_rate_limit_per_sec = inf`,
+	}
+	for name, body := range badConfigs {
+		t.Run(name, func(t *testing.T) {
+			p := filepath.Join(t.TempDir(), name+".toml")
+			if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := LoadConfig(p); err == nil {
+				t.Fatalf("expected LoadConfig to reject %s", name)
+			}
+		})
+	}
+}
+
+func TestAPIServerOptionsRejectSecurityMisconfigurations(t *testing.T) {
+	store, err := storage.NewJSONStorage(filepath.Join(t.TempDir(), "stonyperms"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mgr, err := manager.New(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer mgr.Close()
+
+	validRead := "read-token-0123456789abcdef"
+
+	cases := map[string]api.Options{
+		"remote_without_allow_remote": {
+			Listen: "0.0.0.0:8737",
+			Tokens: []string{validRead},
+		},
+		"missing_tokens": {
+			Listen: "127.0.0.1:8737",
+		},
+		"short_token": {
+			Listen: "127.0.0.1:8737",
+			Tokens: []string{"too-short"},
+		},
+		"too_many_tokens": {
+			Listen: "127.0.0.1:8737",
+			Tokens: []string{
+				"tok1-0123456789abcdef",
+				"tok2-0123456789abcdef",
+				"tok3-0123456789abcdef",
+				"tok4-0123456789abcdef",
+				"tok5-0123456789abcdef",
+			},
+		},
+		"tls_cert_without_key": {
+			Listen:      "127.0.0.1:8737",
+			Tokens:      []string{validRead},
+			TLSCertFile: "cert.pem",
+		},
+		"tls_key_without_cert": {
+			Listen:     "127.0.0.1:8737",
+			Tokens:     []string{validRead},
+			TLSKeyFile: "key.pem",
+		},
+		"write_enabled_without_write_tokens": {
+			Listen:       "127.0.0.1:8737",
+			Tokens:       []string{validRead},
+			WriteEnabled: true,
+		},
+	}
+	for name, opts := range cases {
+		t.Run(name, func(t *testing.T) {
+			if _, err := api.New(mgr, opts); err == nil {
+				t.Fatalf("expected api.New to reject %s", name)
+			}
+		})
+	}
+}
+
+func TestPluginInitFailsClosedOnInvalidConfig(t *testing.T) {
+	badPath := filepath.Join(t.TempDir(), "broken.toml")
+	if err := os.WriteFile(badPath, []byte("config_version = 4\nstorage_type = \"oracle\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("STONYPERMS_CONFIG", badPath)
+
+	if err := Plugin.Init(context.Background(), nil); err == nil {
+		t.Fatal("expected Plugin.Init to return an error instead of falling back to default storage")
 	}
 }
