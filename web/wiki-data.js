@@ -305,7 +305,7 @@ allowed_permissions = ["http.outbound", "fs.read.data", "fs.write.data"]</code><
           <ol class="wiki-steps">
             <li>
               <span class="wiki-step-title">Download the WASM component</span>
-              Grab <code>stonyperms-pumpkin-&lt;version&gt;.wasm</code> from <a href="https://github.com/andreisugu/stonyperms-pumpkin/releases/latest" target="_blank" rel="noopener noreferrer">StonyPerms Pumpkin Releases</a> and place it in <code>plugins/</code>. (Need local SQLite? Use <code>stonyperms_pumpkin-sqlite.wasm</code> from the nightly release.)
+              Grab <code>stonyperms-pumpkin-&lt;version&gt;.wasm</code> (or <code>stonyperms-pumpkin-&lt;version&gt;-sqlite.wasm</code> for local SQLite storage) from <a href="https://github.com/andreisugu/stonyperms-pumpkin/releases/latest" target="_blank" rel="noopener noreferrer">StonyPerms Pumpkin Releases</a> and place it in <code>plugins/</code>.
             </li>
             <li>
               <span class="wiki-step-title">Start Pumpkin &amp; verify</span>
@@ -1404,7 +1404,7 @@ allowed_permissions = ["http.outbound", "fs.read.data", "fs.write.data"]</code><
         </thead>
         <tbody>
           <tr><td><code>stonyperms-pumpkin-&lt;version&gt;.wasm</code></td><td>Default pure-Rust build: standalone <code>json</code> storage or <code>bridge</code> mode</td></tr>
-          <tr><td><code>stonyperms_pumpkin-sqlite.wasm</code></td><td>Optional build (nightly or <code>--features sqlite</code> + wasi-sdk 35+) adding Gate-compatible <code>sqlite</code> storage</td></tr>
+          <tr><td><code>stonyperms-pumpkin-&lt;version&gt;-sqlite.wasm</code></td><td>Versioned SQLite build (<code>--features sqlite</code> + wasi-sdk 35+) adding Gate-compatible <code>sqlite</code> storage</td></tr>
         </tbody>
       </table>
 
