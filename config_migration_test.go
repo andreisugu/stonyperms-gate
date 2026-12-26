@@ -48,7 +48,7 @@ api_editor_public_url = "http://restedfreevm2nd:8737"
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"config_version = 4", "primary_group_calculation = \"stored\"", "[database]", "prefix_stacking = false"} {
+	for _, want := range []string{"config_version = 5", "primary_group_calculation = \"stored\"", "[standalone.database]", "prefix_enabled = false", "[http_api]"} {
 		if !strings.Contains(string(upgraded), want) {
 			t.Fatalf("upgraded config missing %q:\n%s", want, upgraded)
 		}
@@ -61,7 +61,8 @@ api_editor_public_url = "http://restedfreevm2nd:8737"
 func TestLoadConfigDoesNotMigrateCurrentFile(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "stonyperms.toml")
-	current := `config_version = 4
+	current := `config_version = 5
+[standalone]
 default_group = "default"
 storage_type = "json"
 storage_dir = "config/stonyperms"

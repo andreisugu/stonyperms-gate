@@ -17,10 +17,10 @@ import (
 const maxExpandedLuckPermsContexts = 64
 
 type luckPermsExportDoc struct {
-	Metadata json.RawMessage             `json:"metadata"`
-	Groups   map[string]luckPermsGroup   `json:"groups"`
-	Tracks   map[string]luckPermsTrack   `json:"tracks"`
-	Users    map[string]luckPermsUser    `json:"users"`
+	Metadata json.RawMessage           `json:"metadata"`
+	Groups   map[string]luckPermsGroup `json:"groups"`
+	Tracks   map[string]luckPermsTrack `json:"tracks"`
+	Users    map[string]luckPermsUser  `json:"users"`
 }
 
 type luckPermsGroup struct {

@@ -117,8 +117,19 @@ jobs:
           subject=${subject//|/\\|}
 
           {
-            printf "\`StonyPerms Gate %s\` is the plugin as source: it is compiled into a custom\n" "$TAG"
-            printf 'Gate binary, so this release has no file to download. That is the whole design.\n\n'
+            ./scripts/generate-release-notes.sh "$TAG" "$previous_tag" "$GITHUB_REPOSITORY" "$GITHUB_SHA"
+
+            printf '### Installing (`StonyPerms Gate %s`)\n\n' "$TAG"
+            printf 'StonyPerms Gate is a Go plugin library for [Minekube Gate](https://github.com/minekube/gate) compiled into your Gate binary (no downloadable jar/archive).\n\n'
+            printf "List the plugin in \`plugins.txt\` or \`GATE_PLUGINS\` for \`gate-plugin-builder\`:\n\n"
+            printf "\`\`\`text\n"
+            printf 'github.com/andreisugu/stonyperms-gate@%s\n' "$TAG"
+            printf "\`\`\`\n\n"
+            printf 'Or register directly in Go (`go get github.com/andreisugu/stonyperms-gate@%s`):\n\n' "$TAG"
+            printf "\`\`\`go\n"
+            printf 'proxy.Plugins = append(proxy.Plugins, stonyperms.Plugin)\n'
+            printf "\`\`\`\n\n"
+            printf '<details>\n<summary>Build metadata</summary>\n\n'
             printf '| Field | Value |\n'
             printf '| :--- | :--- |\n'
             printf "| Commit | \`%s\` |\n" "$short_sha"
@@ -126,29 +137,8 @@ jobs:
             printf '| Built | %s |\n' "$built_at"
             printf '| Workflow run | [%s](%s) |\n' "$GITHUB_RUN_ID" "$run_url"
             printf "| Trigger | \`%s\` |\n" "$GITHUB_EVENT_NAME"
-            printf '| Assets | none: the plugin is compiled into Gate |\n'
-            printf '\n'
-            printf '### Why there is no download\n\n'
-            printf 'StonyPerms Gate is a Go plugin library for [Minekube Gate](https://github.com/minekube/gate),\n'
-            printf "not a server or a jar. \`gate-plugin-builder\` fetches this module at the tag this\n"
-            printf 'release names and links it into the binary you run, so there is no artefact for a\n'
-            printf 'release to carry. An attached archive would be a second copy of source that no build\n'
-            printf 'reads, and it would go stale the moment the module moved.\n\n'
-            printf '### Installing\n\n'
-            printf "List the plugin in \`plugins.txt\` or \`GATE_PLUGINS\` and let the builder compile it in:\n\n"
-            printf "\`\`\`text\n"
-            printf 'github.com/andreisugu/stonyperms-gate@%s\n' "$TAG"
-            printf "\`\`\`\n\n"
-            printf 'In Go, pin the module and register the plugin:\n\n'
-            printf "\`\`\`go\n"
-            printf 'proxy.Plugins = append(proxy.Plugins, stonyperms.Plugin)\n'
-            printf "\`\`\`\n\n"
-            printf '### What the release carries\n\n'
-            printf 'No assets, and no digest table, because there are no bytes to identify. The release\n'
-            printf "is the tag: \`go get github.com/andreisugu/stonyperms-gate@%s\` resolves to the\n" "$TAG"
-            printf 'commit above, and every build in the family derives its version from the tag it\n'
-            printf 'sits on, so one tag names one number in all three repositories. There is no nightly\n'
-            printf 'channel for the same reason - see docs/versioning.md.\n'
+            printf '| Assets | none (Go source module compiled into Gate) |\n'
+            printf '\n</details>\n'
             if [[ -n "$previous_tag" ]]; then
               printf '\n**Full changelog**: %s/%s/compare/%s...%s\n' \
                 "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$previous_tag" "$TAG"
