@@ -26,14 +26,18 @@ const REPO_ROOT = path.resolve(__dirname, "..");
 const WEB_DIR = path.join(REPO_ROOT, "web");
 
 function parseArgs(argv) {
-  const out = { url: "", screenshots: "" };
+  const out = { url: "", session: "smoke-session", addPerm: "smoke.web.e2e", screenshots: "" };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--url" && argv[i + 1]) {
       out.url = argv[++i];
+    } else if (argv[i] === "--session" && argv[i + 1]) {
+      out.session = argv[++i];
+    } else if (argv[i] === "--add-perm" && argv[i + 1]) {
+      out.addPerm = argv[++i];
     } else if (argv[i] === "--screenshots" && argv[i + 1]) {
       out.screenshots = argv[++i];
     } else if (argv[i] === "-h" || argv[i] === "--help") {
-      console.log("usage: node scripts/web-smoke.mjs [--url BASE_URL] [--screenshots DIR]");
+      console.log("usage: node scripts/web-smoke.mjs [--url BASE_URL] [--session TOKEN] [--add-perm NODE] [--screenshots DIR]");
       process.exit(0);
     } else {
       throw new Error(`Unknown argument: ${argv[i]}`);
@@ -136,7 +140,7 @@ function startMockWebServer() {
       req.on("end", () => {
         savedBodies.push(raw);
         res.writeHead(200, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ ok: true, revision: 8, applied: 1 }));
+        res.end(JSON.stringify({ ok: true, revision: 8, groupsUpdated: 1, tracksUpdated: 0, usersUpdated: 0, diff: ["+ group:vip perm smoke.web.e2e=true"] }));
       });
       return;
     }
@@ -286,7 +290,7 @@ async function main() {
       return res.result?.value;
     }
 
-    // 1. Desktop landing + wiki + editor session
+    // 1. Desktop landing + interactive Wiki, Verbose Demo, Permission Tree Demo
     await navigateAndSettle(`${baseUrl}/`, 1440, 900);
     const homeInfo = await evalJs(`({
       title: document.title,
@@ -298,22 +302,117 @@ async function main() {
     if (homeInfo.bodyLen < 50) throw new Error("Home page rendered empty body");
     if (homeInfo.brokenImages.length > 0) throw new Error(`Broken images: ${homeInfo.brokenImages.join(", ")}`);
 
-    // Switch to Wiki & Demo Editor via real DOM clicks if nav buttons exist
-    await navigateAndSettle(`${baseUrl}/editor?session=smoke-session`, 1440, 900);
+    // Interactive navigation: Wiki
+    const wikiRes = await evalJs(`(async () => {
+      const link = document.querySelector('a[data-route="/wiki"]');
+      if (!link) throw new Error('Wiki nav link missing');
+      link.click();
+      await new Promise(r => setTimeout(r, 250));
+      return {
+        links: document.querySelectorAll('.wiki-link').length,
+        articleLen: (document.querySelector('.wiki-article')?.innerText || '').trim().length
+      };
+    })()`);
+    console.log("[web-smoke] Wiki:", JSON.stringify(wikiRes));
+    if (wikiRes.links < 3 || wikiRes.articleLen < 50) throw new Error("Wiki view failed to render interactively");
+
+    // Interactive navigation: Verbose Viewer Demo
+    const verboseRes = await evalJs(`(async () => {
+      document.getElementById('btn-tools-menu')?.click();
+      await new Promise(r => setTimeout(r, 100));
+      document.querySelector('a[data-route="/verbose"]')?.click();
+      await new Promise(r => setTimeout(r, 200));
+      document.getElementById('btn-verbose-demo')?.click();
+      await new Promise(r => setTimeout(r, 250));
+      return { rows: document.querySelectorAll('.verbose-row').length };
+    })()`);
+    console.log("[web-smoke] Verbose Demo:", JSON.stringify(verboseRes));
+    if (verboseRes.rows < 1) throw new Error("Verbose Viewer demo rendered 0 rows");
+
+    // Interactive navigation: Permission Tree Demo
+    const treeRes = await evalJs(`(async () => {
+      document.getElementById('btn-tools-menu')?.click();
+      await new Promise(r => setTimeout(r, 100));
+      document.querySelector('a[data-route="/tree"]')?.click();
+      await new Promise(r => setTimeout(r, 200));
+      document.getElementById('btn-tree-demo')?.click();
+      await new Promise(r => setTimeout(r, 250));
+      return { rows: document.querySelectorAll('.tree-row').length };
+    })()`);
+    console.log("[web-smoke] Tree Demo:", JSON.stringify(treeRes));
+    if (treeRes.rows < 1) throw new Error("Permission Tree demo rendered 0 rows");
+
+    // 2. Live Editor E2E: select group vip -> add permission -> click Save -> verify live apply
+    await navigateAndSettle(`${baseUrl}/editor?session=${encodeURIComponent(args.session)}`, 1440, 900);
     const editorInfo = await evalJs(`({
-      hasVip: document.body.innerText.includes('vip') || document.body.innerText.includes('VIP'),
+      hasVip: Boolean(document.querySelector('button[data-select-group="vip"]')),
       hasBody: (document.body.innerText || '').trim().length,
       overflowX: document.documentElement.scrollWidth > window.innerWidth + 2
     })`);
     console.log("[web-smoke] Editor:", JSON.stringify(editorInfo));
-    if (editorInfo.hasBody < 50) throw new Error("Editor page rendered empty body");
+    if (editorInfo.hasBody < 50 || !editorInfo.hasVip) throw new Error("Editor page failed to load vip group");
+
+    const liveSaveRes = await evalJs(`(async () => {
+      const vipBtn = document.querySelector('button[data-select-group="vip"]');
+      if (!vipBtn) throw new Error('vip group button missing');
+      vipBtn.click();
+      await new Promise(r => setTimeout(r, 200));
+
+      const dockKey = document.getElementById('dock-key');
+      if (!dockKey) throw new Error('#dock-key input missing after selecting vip');
+      dockKey.value = ${JSON.stringify(args.addPerm)};
+      dockKey.dispatchEvent(new Event('input', { bubbles: true }));
+      await new Promise(r => setTimeout(r, 100));
+
+      const addBtn = document.getElementById('btn-dock-add');
+      if (!addBtn) throw new Error('#btn-dock-add missing');
+      addBtn.click();
+      await new Promise(r => setTimeout(r, 250));
+
+      const addedInDom = document.body.innerText.includes(${JSON.stringify(args.addPerm)});
+      const dirtyVisible = document.body.innerText.includes('unsaved edit');
+
+      const saveBtn = document.getElementById('btn-save-editor');
+      if (!saveBtn) throw new Error('#btn-save-editor missing');
+      saveBtn.click();
+
+      // Poll up to 5s for live-save modal confirmation
+      let modalText = '';
+      for (let i = 0; i < 25; i++) {
+        await new Promise(r => setTimeout(r, 200));
+        const m = document.getElementById('modal-root');
+        if (m && !m.classList.contains('hidden')) {
+          modalText = (m.innerText || '').trim();
+          if (modalText.includes('Applied live') || modalText.includes('Live save failed')) break;
+        }
+      }
+      return { addedInDom, dirtyVisible, modalText };
+    })()`);
+    console.log("[web-smoke] Live-Save E2E:", JSON.stringify({
+      addedInDom: liveSaveRes.addedInDom,
+      dirtyVisible: liveSaveRes.dirtyVisible,
+      applied: liveSaveRes.modalText.includes("Applied live"),
+    }));
+    if (!liveSaveRes.addedInDom) throw new Error(`Added permission ${args.addPerm} not shown in editor DOM`);
+    if (!liveSaveRes.dirtyVisible) throw new Error("Dirty edit counter did not appear after adding node");
+    if (!liveSaveRes.modalText.includes("Applied live")) {
+      throw new Error(`Live save did not confirm apply; modal text: ${liveSaveRes.modalText}`);
+    }
+    if (mock) {
+      if (mock.savedBodies.length !== 1) throw new Error(`Expected 1 POST /save to mock, got ${mock.savedBodies.length}`);
+      const parsed = JSON.parse(mock.savedBodies[0]);
+      const vipGroup = (parsed.groups || []).find((g) => g.name === "vip");
+      if (!vipGroup || !(vipGroup.nodes || []).some((n) => n.key === args.addPerm && n.value === true)) {
+        throw new Error(`Mock /save payload missing ${args.addPerm}=true on vip: ${mock.savedBodies[0]}`);
+      }
+    }
     if (args.screenshots) {
       fs.mkdirSync(args.screenshots, { recursive: true });
       const deskShot = await cdp.send("Page.captureScreenshot", { format: "png" });
       fs.writeFileSync(path.join(args.screenshots, "web-editor-desktop.png"), Buffer.from(deskShot.data, "base64"));
     }
 
-    // 2. Mobile viewport check (390x844)
+    // 3. Mobile viewport check (390x844)
     const mobileWidth = 390;
     await navigateAndSettle(`${baseUrl}/`, mobileWidth, 844);
     const mobileInfo = await evalJs(`({
