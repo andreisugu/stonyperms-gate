@@ -2564,7 +2564,7 @@
 
     const longWarning = (!liveResult && tooLong) ? `
       <div class="val-pill val-false" style="padding:10px 12px;width:100%;justify-content:flex-start;white-space:normal">
-        This code is ${preferredCode.length} characters — Minecraft chat allows 256. Download the <code>.spedit</code> file, upload it to <code>config/stonyperms/imports/</code>, then run <code>/sp applyedits file &lt;name&gt;</code>.
+        This code is ${preferredCode.length} characters — Minecraft chat allows 256. Download the <code>.spedit</code> file, place it in the server's <code>imports/</code> folder (Gate: <code>config/stonyperms/imports/</code>), then run <code>/sp applyedits file &lt;name&gt;</code> or <code>/stonyperms applyedits file &lt;name&gt;</code>.
       </div>
     ` : '';
 
