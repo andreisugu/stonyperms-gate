@@ -998,10 +998,28 @@ func (m *Manager) stepUserOnTrack(id uuid.UUID, trackName string, actor string, 
 		}
 	}
 
+	var preservedExpiry int64
 	if currentGroup != "" {
+		hasPermanent := false
+		for _, p := range updated.Parents {
+			if len(p.Contexts) == 0 && strings.EqualFold(p.Group, currentGroup) {
+				if p.Expiry <= 0 {
+					hasPermanent = true
+					break
+				}
+				if p.Expiry > preservedExpiry {
+					preservedExpiry = p.Expiry
+				}
+			}
+		}
+		if hasPermanent {
+			preservedExpiry = 0
+		}
 		updated.RemoveParent(currentGroup, nil)
 	}
-	updated.AddParent(model.NewInheritance(nextGroup))
+	nextParent := model.NewInheritance(nextGroup)
+	nextParent.Expiry = preservedExpiry
+	updated.AddParent(nextParent)
 	updated.PrimaryGroup = nextGroup
 
 	if err := m.storage.SaveUser(updated); err != nil {

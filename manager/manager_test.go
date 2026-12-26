@@ -74,6 +74,58 @@ func TestManagerPromoteDemote(t *testing.T) {
 	}
 }
 
+func TestManagerPromoteDemotePreservesTemporaryExpiry(t *testing.T) {
+	tmpDir := t.TempDir()
+	store, err := storage.NewJSONStorage(filepath.Join(tmpDir, "stonyperms"))
+	if err != nil {
+		t.Fatalf("storage: %v", err)
+	}
+	mgr, err := New(store)
+	if err != nil {
+		t.Fatalf("new manager: %v", err)
+	}
+	defer mgr.Close()
+
+	_, _ = mgr.CreateGroup("vip", 50, "")
+	_, _ = mgr.CreateGroup("mvp", 60, "")
+	tr, _ := mgr.CreateTrack("donors")
+	_ = tr.Append("vip")
+	_ = tr.Append("mvp")
+	_ = mgr.SaveTrack(tr)
+
+	exp := time.Now().Add(48 * time.Hour).Unix()
+	id := uuid.New()
+	mgr.GetOrCreateUser(id, "TempDonor")
+	u := mgr.GetUserCopy(id)
+	u.Parents = append(u.Parents, model.Inheritance{Group: "vip", Expiry: exp})
+	u.PrimaryGroup = "vip"
+	if err := mgr.SaveUser(u); err != nil {
+		t.Fatalf("save user: %v", err)
+	}
+
+	promoted, from, to, _, err := mgr.PromoteUserByID(id, "donors", "Console")
+	if err != nil {
+		t.Fatalf("promote: %v", err)
+	}
+	if from != "vip" || to != "mvp" {
+		t.Fatalf("expected vip -> mvp, got %s -> %s", from, to)
+	}
+	if len(promoted.Parents) != 1 || promoted.Parents[0].Group != "mvp" || promoted.Parents[0].Expiry != exp {
+		t.Fatalf("expected promoted mvp parent to preserve expiry=%d, got %+v", exp, promoted.Parents)
+	}
+
+	demoted, from, to, _, err := mgr.DemoteUserByID(id, "donors", "Console")
+	if err != nil {
+		t.Fatalf("demote: %v", err)
+	}
+	if from != "mvp" || to != "vip" {
+		t.Fatalf("expected mvp -> vip, got %s -> %s", from, to)
+	}
+	if len(demoted.Parents) != 1 || demoted.Parents[0].Group != "vip" || demoted.Parents[0].Expiry != exp {
+		t.Fatalf("expected demoted vip parent to preserve expiry=%d, got %+v", exp, demoted.Parents)
+	}
+}
+
 func TestManagerGatePermissionFunc(t *testing.T) {
 	tmpDir, _ := os.MkdirTemp("", "stonyperms_mgr_test2_*")
 	defer os.RemoveAll(tmpDir)

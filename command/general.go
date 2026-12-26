@@ -5,6 +5,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	c "go.minekube.com/common/minecraft/component"
 	"go.minekube.com/gate/pkg/command"
@@ -278,6 +280,41 @@ func HandleCheck(mgr *manager.Manager, src command.Source, args []string) error 
 	return nil
 }
 
+const verboseChatMaxPerSec = 20
+
+type verboseChatLimiter struct {
+	mu           sync.Mutex
+	maxPerSec    int
+	windowStart  time.Time
+	sentInWindow int
+	suppressed   int64
+}
+
+func newVerboseChatLimiter(maxPerSec int) *verboseChatLimiter {
+	if maxPerSec <= 0 {
+		maxPerSec = verboseChatMaxPerSec
+	}
+	return &verboseChatLimiter{maxPerSec: maxPerSec}
+}
+
+func (l *verboseChatLimiter) allow(now time.Time) (emit bool, suppressedBefore int64) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.windowStart.IsZero() || now.Sub(l.windowStart) >= time.Second {
+		suppressedBefore = l.suppressed
+		l.windowStart = now
+		l.sentInWindow = 1
+		l.suppressed = 0
+		return true, suppressedBefore
+	}
+	if l.sentInWindow < l.maxPerSec {
+		l.sentInWindow++
+		return true, 0
+	}
+	l.suppressed++
+	return false, 0
+}
+
 // HandleVerbose toggles or filters real-time permission check logging.
 func HandleVerbose(mgr *manager.Manager, src command.Source, args []string) error {
 	if len(args) == 0 {
@@ -304,7 +341,15 @@ func HandleVerbose(mgr *manager.Manager, src command.Source, args []string) erro
 	action := strings.ToLower(args[0])
 	switch action {
 	case "on", "enable":
+		limiter := newVerboseChatLimiter(verboseChatMaxPerSec)
 		mgr.Engine().SetVerbose(true, parseVerboseFilter(args[1:]), func(subject string, permission string, result model.Tristate, source string) {
+			emit, suppressed := limiter.allow(time.Now())
+			if !emit {
+				return
+			}
+			if suppressed > 0 {
+				_ = src.SendMessage(MsgPlain(fmt.Sprintf("&7[SP:V] &8(suppressed %d checks to prevent chat flood)&r", suppressed)))
+			}
 			resColor := "&cFAIL"
 			if result == model.True {
 				resColor = "&aPASS"
