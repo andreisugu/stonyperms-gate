@@ -87,7 +87,7 @@ Already running LuckPerms? Migrate your entire setup in two commands — groups,
 
 Staff muscle memory carries over directly: `/sp` implements full LuckPerms-style command parity (`creategroup`, `deletegroup`, `listgroups`, `createtrack`, `listtracks`, `user`/`group`/`track`/`log`, `settemp`, `addtemp`, `promote`/`demote`, `clone`, `clear`, `bulkupdate`, `verbose`, `tree`).
 
-> **Supported Versions Policy:** StonyPerms intentionally targets the modern unobfuscated Minecraft era (**Minekube Gate**, **Velocity 4.4+**, **Minecraft 26.4.1+** on Paper/Folia/Fabric/Quilt/NeoForge with **Java 25+**, and **PumpkinMC 0.3.1+**) instead of carrying legacy NMS/reflection shims. No backports to Minecraft `1.8`–`1.21` are planned — if your network is staying on `1.21` or older, LuckPerms remains the right choice for that version line.
+> **Supported Versions Policy:** StonyPerms targets the modern unobfuscated Minecraft era: **Minecraft 26.4.1+ / Java 25+** on Paper/Folia, Fabric/Quilt, and NeoForge, with **Minekube Gate**, **Velocity 4.4+**, and **PumpkinMC 0.3.1+** following their own host versions (their Minecraft range comes from the proxy or server). Legacy Minecraft `1.8`–`1.21` backports are not supported today and are not a committed roadmap item; a low-priority Paper/Folia compatibility investigation is tracked internally. If you need older versions today, LuckPerms remains the right choice for that line.
 
 ---
 

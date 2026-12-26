@@ -95,7 +95,7 @@ Export from LuckPerms (\`/lp export lp-migration\`), copy \`lp-migration.json.gz
 
 Groups, weights, prefixes/suffixes, inheritance, regex \`r=\` rules, contexts, temporary expiries, tracks, and users migrate natively — and \`/sp\` provides full LuckPerms-style CLI command parity.
 
-> **Supported Versions Policy:** StonyPerms intentionally targets the modern unobfuscated Minecraft era (**Minekube Gate**, **Velocity 4.4+**, **Minecraft 26.4.1+ / Java 25+**, and **PumpkinMC 0.3.1+**). No backports to legacy Minecraft \`1.8\`–\`1.21\` are planned.
+> **Supported Versions Policy:** StonyPerms targets the modern unobfuscated Minecraft era — **Minecraft 26.4.1+ / Java 25+** on Paper/Folia, Fabric/Quilt, and NeoForge, while **Minekube Gate**, **Velocity 4.4+**, and **PumpkinMC 0.3.1+** follow their own host versions. Legacy Minecraft \`1.8\`–\`1.21\` backports are not supported today and are not a committed roadmap item; a low-priority Paper/Folia compatibility investigation is tracked internally. If you need older versions today, LuckPerms remains the right choice for that line.
 
 ---
 

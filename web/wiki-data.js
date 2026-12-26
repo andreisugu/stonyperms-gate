@@ -136,10 +136,10 @@ window.STONYPERMS_WIKI = [
       </div>
 
       <h2>Supported Versions Policy</h2>
-      <p>StonyPerms intentionally targets the modern unobfuscated Minecraft era — <strong>Minecraft 26.4.1+</strong>, <strong>Java 25+</strong>, <strong>Velocity 4.4+</strong>, <strong>Minekube Gate</strong>, and <strong>PumpkinMC 0.3.1+</strong> — rather than carrying a decade of legacy Bukkit/NMS compatibility shims.</p>
+      <p>StonyPerms targets the modern unobfuscated Minecraft era — <strong>Minecraft 26.4.1+ / Java 25+</strong> on Paper/Folia, Fabric/Quilt, and NeoForge, while <strong>Minekube Gate</strong>, <strong>Velocity 4.4+</strong>, and <strong>PumpkinMC 0.3.1+</strong> follow their own host versions (their Minecraft range comes from the proxy or server).</p>
       <div class="wiki-callout note">
         <div class="wiki-callout-title">Running Minecraft 1.21 or Older?</div>
-        <p>No backports to Minecraft <code>1.8</code>–<code>1.21</code> are planned. If your server is staying on an older Minecraft version, LuckPerms remains the right tool for that line; StonyPerms is built cleanly for modern <code>26.x+</code> servers and polyglot Gate / Velocity / Pumpkin networks.</p>
+        <p>Legacy Minecraft <code>1.8</code>–<code>1.21</code> backports are not supported today and are not a committed roadmap item; a low-priority Paper/Folia compatibility investigation is tracked internally. If your server needs an older version today, LuckPerms remains the right tool for that line; StonyPerms is built for modern <code>26.x+</code> servers and polyglot Gate / Velocity / Pumpkin networks.</p>
       </div>
 
       <h2>Feature Highlights</h2>
