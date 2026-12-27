@@ -1090,3 +1090,51 @@ func TestClearMetaEntriesAndBatchParity(t *testing.T) {
 		t.Fatalf("expected cleared user meta in snapshot, got %v", parsed.User.Meta)
 	}
 }
+
+func TestParentSetContextualPreservesOtherContextsAndPrimary(t *testing.T) {
+	srv, mgr := newWriteTestServer(t)
+	h := srv.Handler()
+	if _, err := mgr.CreateGroup("vip", 20, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mgr.CreateGroup("mvp", 30, ""); err != nil {
+		t.Fatal(err)
+	}
+	uid := uuid.New()
+	if rec := doWriteRequest(t, h, http.MethodPost, "/v1/users", testWriteToken, "ops", "", []byte(`{"uuid":"`+uid.String()+`","username":"CtxApiUser","primaryGroup":"vip","createOffline":true}`)); rec.Code != http.StatusCreated {
+		t.Fatalf("create user: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := doWriteRequest(t, h, http.MethodPost, "/v1/users/"+uid.String()+"/parents", testWriteToken, "ops", "", []byte(`{"group":"vip","mode":"set"}`)); rec.Code != http.StatusOK {
+		t.Fatalf("global parent set: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := doWriteRequest(t, h, http.MethodPost, "/v1/users/"+uid.String()+"/parents", testWriteToken, "ops", "", []byte(`{"group":"vip","mode":"add","contexts":{"server":"survival"}}`)); rec.Code != http.StatusOK {
+		t.Fatalf("survival parent add: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := doWriteRequest(t, h, http.MethodPost, "/v1/users/"+uid.String()+"/parents", testWriteToken, "ops", "", []byte(`{"group":"mvp","mode":"set","contexts":{"server":"creative"}}`)); rec.Code != http.StatusOK {
+		t.Fatalf("creative contextual parent set: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := doWriteRequest(t, h, http.MethodPost, "/v1/users/"+uid.String()+"/parents", testWriteToken, "ops", "", []byte(`{"group":"vip","mode":"set","contexts":{"server":"creative"}}`)); rec.Code != http.StatusOK {
+		t.Fatalf("replace creative contextual parent: %d %s", rec.Code, rec.Body.String())
+	}
+
+	u := mgr.GetUser(uid)
+	if u.PrimaryGroup != "vip" {
+		t.Fatalf("contextual parent set overwrote primaryGroup: got %q, want vip", u.PrimaryGroup)
+	}
+	hasGlobal, hasSurvival, creativeCount := false, false, 0
+	for _, p := range u.Parents {
+		if len(p.Contexts) == 0 && p.Group == "vip" {
+			hasGlobal = true
+		} else if p.Contexts["server"] == "survival" && p.Group == "vip" {
+			hasSurvival = true
+		} else if p.Contexts["server"] == "creative" {
+			creativeCount++
+			if p.Group != "vip" {
+				t.Fatalf("expected replaced creative parent vip, got %+v", p)
+			}
+		}
+	}
+	if !hasGlobal || !hasSurvival || creativeCount != 1 {
+		t.Fatalf("unexpected parents after contextual set: %+v", u.Parents)
+	}
+}

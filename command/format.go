@@ -2,6 +2,7 @@ package command
 
 import (
 	"fmt"
+	"math"
 	"regexp"
 	"sort"
 	"strconv"
@@ -13,14 +14,17 @@ import (
 )
 
 var (
-	legacyCodec       = &legacy.Legacy{Char: legacy.AmpersandChar}
-	entityNamePattern = regexp.MustCompile(`^[a-z0-9_+-]{1,64}$`)
-	commandContextKey = regexp.MustCompile(`^[a-z0-9_-]{1,32}$`)
+	legacyCodec          = &legacy.Legacy{Char: legacy.AmpersandChar}
+	entityNamePattern    = regexp.MustCompile(`^[a-z0-9_+-]{1,64}$`)
+	commandContextKey    = regexp.MustCompile(`^[a-z0-9_-]{1,32}$`)
+	durationTokenPattern = regexp.MustCompile(`^(\d+(?:\.\d+)?)(mo|ms|us|µs|ns|y|w|d|h|m|s)`)
 )
 
 const (
 	maxCommandContexts   = 16
 	maxCommandContextVal = 128
+	maxDurationSeconds   = int64(315360000) // 10 years
+	maxDuration          = time.Duration(maxDurationSeconds) * time.Second
 )
 
 // Msg converts a legacy ampersand-colored string to a Component, with optional sprintf formatting.
@@ -220,47 +224,89 @@ func FormatDuration(d time.Duration) string {
 	return strings.Join(parts, " ")
 }
 
-// ParseDuration parses human duration strings like "10s", "5m", "2h", "7d", "30d", "1y".
+// ParseDuration parses human duration strings like "10s", "5m", "2h", "7d", "30d12h", "1h30m", "1y",
+// as well as "permanent" / "perm" (returning 0), enforcing the canonical 10-year (315360000s) cap.
 func ParseDuration(input string) (time.Duration, error) {
 	input = strings.TrimSpace(strings.ToLower(input))
 	if input == "" {
 		return 0, fmt.Errorf("empty duration")
 	}
-
-	if strings.HasSuffix(input, "d") {
-		daysStr := strings.TrimSuffix(input, "d")
-		days, err := strconv.Atoi(daysStr)
-		if err != nil {
-			return 0, fmt.Errorf("invalid day duration: %s", input)
-		}
-		return time.Duration(days) * 24 * time.Hour, nil
+	if input == "permanent" || input == "perm" {
+		return 0, nil
 	}
-	if strings.HasSuffix(input, "w") {
-		weeksStr := strings.TrimSuffix(input, "w")
-		weeks, err := strconv.Atoi(weeksStr)
-		if err != nil {
-			return 0, fmt.Errorf("invalid week duration: %s", input)
-		}
-		return time.Duration(weeks) * 7 * 24 * time.Hour, nil
-	}
-	if strings.HasSuffix(input, "mo") {
-		moStr := strings.TrimSuffix(input, "mo")
-		mo, err := strconv.Atoi(moStr)
-		if err != nil {
-			return 0, fmt.Errorf("invalid month duration: %s", input)
-		}
-		return time.Duration(mo) * 30 * 24 * time.Hour, nil
-	}
-	if strings.HasSuffix(input, "y") {
-		yStr := strings.TrimSuffix(input, "y")
-		y, err := strconv.Atoi(yStr)
-		if err != nil {
-			return 0, fmt.Errorf("invalid year duration: %s", input)
-		}
-		return time.Duration(y) * 365 * 24 * time.Hour, nil
+	if strings.HasPrefix(input, "-") {
+		return 0, fmt.Errorf("duration cannot be negative: %s", input)
 	}
 
-	return time.ParseDuration(input)
+	var total time.Duration
+	remaining := input
+	matchedAny := false
+	for remaining != "" {
+		m := durationTokenPattern.FindStringSubmatch(remaining)
+		if m == nil {
+			return 0, fmt.Errorf("invalid duration: %s", input)
+		}
+		matchedAny = true
+		numStr, unit := m[1], m[2]
+		remaining = remaining[len(m[0]):]
+
+		var unitDur time.Duration
+		switch unit {
+		case "y":
+			unitDur = 365 * 24 * time.Hour
+		case "mo":
+			unitDur = 30 * 24 * time.Hour
+		case "w":
+			unitDur = 7 * 24 * time.Hour
+		case "d":
+			unitDur = 24 * time.Hour
+		case "h":
+			unitDur = time.Hour
+		case "m":
+			unitDur = time.Minute
+		case "s":
+			unitDur = time.Second
+		case "ms":
+			unitDur = time.Millisecond
+		case "us", "µs":
+			unitDur = time.Microsecond
+		case "ns":
+			unitDur = time.Nanosecond
+		default:
+			return 0, fmt.Errorf("unknown duration unit %q in %s", unit, input)
+		}
+
+		var part time.Duration
+		if strings.ContainsRune(numStr, '.') {
+			f, err := strconv.ParseFloat(numStr, 64)
+			if err != nil || math.IsNaN(f) || math.IsInf(f, 0) || f < 0 {
+				return 0, fmt.Errorf("invalid duration value %q in %s", numStr, input)
+			}
+			ns := f * float64(unitDur)
+			if ns > float64(maxDuration) {
+				return 0, fmt.Errorf("duration %q exceeds maximum of 10 years (%ds)", input, maxDurationSeconds)
+			}
+			part = time.Duration(math.Round(ns))
+		} else {
+			n, err := strconv.ParseInt(numStr, 10, 64)
+			if err != nil || n < 0 {
+				return 0, fmt.Errorf("invalid duration value %q in %s", numStr, input)
+			}
+			if n > int64(maxDuration/unitDur) {
+				return 0, fmt.Errorf("duration %q exceeds maximum of 10 years (%ds)", input, maxDurationSeconds)
+			}
+			part = time.Duration(n) * unitDur
+		}
+
+		if part > maxDuration-total {
+			return 0, fmt.Errorf("duration %q exceeds maximum of 10 years (%ds)", input, maxDurationSeconds)
+		}
+		total += part
+	}
+	if !matchedAny {
+		return 0, fmt.Errorf("invalid duration: %s", input)
+	}
+	return total, nil
 }
 
 // ParseContexts validates key=value context pairs from command arguments.

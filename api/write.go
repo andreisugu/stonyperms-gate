@@ -346,13 +346,28 @@ func applyParentOp(
 	now time.Time,
 ) (string, error) {
 	if op.mode == "set" {
-		*parents = []model.Inheritance{{
-			Group:    op.group,
-			Expiry:   op.expiry,
-			Contexts: copyContexts(op.contexts),
-		}}
-		if primaryGroup != nil {
-			*primaryGroup = op.group
+		if len(op.contexts) == 0 {
+			*parents = []model.Inheritance{{
+				Group:  op.group,
+				Expiry: op.expiry,
+			}}
+			if primaryGroup != nil {
+				*primaryGroup = op.group
+			}
+		} else {
+			kept := make([]model.Inheritance, 0, len(*parents)+1)
+			for _, p := range *parents {
+				if model.SameContexts(p.Contexts, op.contexts) {
+					continue
+				}
+				kept = append(kept, p)
+			}
+			kept = append(kept, model.Inheritance{
+				Group:    op.group,
+				Expiry:   op.expiry,
+				Contexts: copyContexts(op.contexts),
+			})
+			*parents = kept
 		}
 		return fmt.Sprintf("Set parent group to '%s'", op.group), nil
 	}

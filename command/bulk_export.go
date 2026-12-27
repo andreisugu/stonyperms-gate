@@ -266,7 +266,7 @@ func HandleBulkUpdate(mgr *manager.Manager, src command.Source, args []string) e
 }
 
 func sendBulkUsage(src command.Source) error {
-	return src.SendMessage(Msg(Prefix + "&cUsage: /sp bulkupdate <all|users|groups> <update <field> <value>|delete> [\"<field> <==|!=|~~|!~> <pattern>\"...] [--confirm] | confirm <code>&r"))
+	return src.SendMessage(Msg(Prefix + "&cUsage: /sp bulkupdate <all|users|groups> <update <field> <value>|delete> [where] [\"<field> <==|!=|~~|!~> <pattern>\"...] [--confirm] | confirm <code>&r"))
 }
 
 func sendBulkSummary(src command.Source, s manager.BulkUpdateSummary) error {
@@ -274,9 +274,18 @@ func sendBulkSummary(src command.Source, s manager.BulkUpdateSummary) error {
 }
 
 func parseBulkConstraints(tokens []string) ([]manager.BulkConstraint, error) {
+	if len(tokens) > 0 && strings.EqualFold(tokens[0], "where") {
+		tokens = tokens[1:]
+		if len(tokens) == 0 {
+			return nil, fmt.Errorf("expected constraint after 'where' (expected '<field> <==|!=|~~|!~> <pattern>')")
+		}
+	}
 	var out []manager.BulkConstraint
 	for i := 0; i < len(tokens); {
 		parts := strings.Fields(tokens[i])
+		if i == 0 && len(parts) == 4 && strings.EqualFold(parts[0], "where") {
+			parts = parts[1:]
+		}
 		if len(parts) == 3 {
 			out = append(out, manager.BulkConstraint{
 				Field:    parts[0],

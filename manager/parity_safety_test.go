@@ -100,6 +100,83 @@ func TestImportReplaceProtectsConfiguredDefaultGroup(t *testing.T) {
 	if mgr.GetGroup("member") == nil {
 		t.Fatal("configured default group was deleted by import --replace")
 	}
+	if mgr.GetGroup("default") != nil {
+		t.Fatal("hardcoded 'default' group was kept/recreated when configured defaultGroup is 'member'")
+	}
+}
+
+func TestImportSanitizesEntitiesAndRespectsDefaultGroup(t *testing.T) {
+	mgr := newWebTestManager(t)
+	if _, _, err := mgr.CreateGroupWithActor("member", 5, "", "test"); err != nil {
+		t.Fatal(err)
+	}
+	mgr.SetDefaultGroup("member")
+
+	exportDir := t.TempDir()
+	mgr.SetExportDir(exportDir)
+
+	writeBundle := func(name string, b ExportBundle) {
+		t.Helper()
+		data, err := json.Marshal(b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(exportDir, name), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Invalid group name must be rejected without modifying live state.
+	writeBundle("bad-group-name.json", ExportBundle{
+		SchemaVersion: exportSchemaVersion,
+		Groups:        []*model.Group{model.NewGroup("bad name!", 1)},
+	})
+	if _, err := mgr.ImportFromFile("bad-group-name.json", false, "test"); err == nil {
+		t.Fatal("expected invalid group name import to fail")
+	}
+
+	// Oversized displayName (> maxEditorTextLen) must be rejected.
+	longGrp := model.NewGroup("vip", 10)
+	longGrp.DisplayName = string(bytes.Repeat([]byte("x"), maxEditorTextLen+1))
+	writeBundle("bad-display.json", ExportBundle{
+		SchemaVersion: exportSchemaVersion,
+		Groups:        []*model.Group{longGrp},
+	})
+	if _, err := mgr.ImportFromFile("bad-display.json", false, "test"); err == nil {
+		t.Fatal("expected oversized displayName import to fail")
+	}
+	if mgr.GetGroup("vip") != nil {
+		t.Fatal("failed import mutated live groups")
+	}
+
+	// Track referencing unknown group must be rejected.
+	badTrack := model.NewTrack("ranks")
+	badTrack.Groups = []string{"nonexistent"}
+	writeBundle("bad-track.json", ExportBundle{
+		SchemaVersion: exportSchemaVersion,
+		Groups:        []*model.Group{model.NewGroup("vip", 10)},
+		Tracks:        []*model.Track{badTrack},
+	})
+	if _, err := mgr.ImportFromFile("bad-track.json", false, "test"); err == nil {
+		t.Fatal("expected track referencing unknown group to fail")
+	}
+
+	// Valid user with empty primaryGroup inherits configured defaultGroup.
+	uid := uuid.New()
+	u := model.NewUser(uid, "ImportedNoPrimary")
+	u.PrimaryGroup = ""
+	writeBundle("valid-user.json", ExportBundle{
+		SchemaVersion: exportSchemaVersion,
+		Groups:        []*model.Group{model.NewGroup("vip", 10)},
+		Users:         []*model.User{u},
+	})
+	if _, err := mgr.ImportFromFile("valid-user.json", false, "test"); err != nil {
+		t.Fatalf("valid import failed: %v", err)
+	}
+	got := mgr.GetUser(uid)
+	if got == nil || got.PrimaryGroup != "member" {
+		t.Fatalf("expected imported user primaryGroup=member, got %+v", got)
+	}
 }
 
 func TestImportGzipBombRejected(t *testing.T) {

@@ -138,6 +138,34 @@ func TestSQLiteStorageFullRoundTripAndPrefixValidation(t *testing.T) {
 	}
 }
 
+func TestSQLiteRejectsNewerSchemaVersion(t *testing.T) {
+	dbFile := filepath.Join(t.TempDir(), "future.db")
+	rawStore, err := Open("sqlite", "", SQLConfig{
+		File:        dbFile,
+		TablePrefix: "sp_ver_",
+	})
+	if err != nil {
+		t.Fatalf("Open sqlite: %v", err)
+	}
+	store := rawStore.(*SQLStorage)
+	if _, err := store.db.Exec(`INSERT INTO sp_ver_schema_meta (version, applied_at) VALUES (2, 1700000000)`); err != nil {
+		t.Fatalf("insert future schema_meta: %v", err)
+	}
+	_ = store.Close()
+
+	_, err = NewSQLStorage(SQLConfig{
+		Type:        "sqlite",
+		File:        dbFile,
+		TablePrefix: "sp_ver_",
+	})
+	if err == nil {
+		t.Fatal("expected NewSQLStorage to reject schema version > 1")
+	}
+	if !strings.Contains(err.Error(), "unsupported schema version 2") {
+		t.Fatalf("unexpected schema version error: %v", err)
+	}
+}
+
 func TestDialectHelpersPasswordAndRebind(t *testing.T) {
 	if mode, err := mapPostgresSSLMode("require"); err != nil || mode != "verify-full" {
 		t.Fatalf("postgres require mode = %q (err=%v), want verify-full verified TLS", mode, err)

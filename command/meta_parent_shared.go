@@ -395,9 +395,13 @@ func handleSubjectPermission(mgr *manager.Manager, src command.Source, subj perm
 		now := time.Now()
 		var expiry int64
 		if len(ctxArgs) > 0 && !strings.Contains(ctxArgs[0], "=") {
-			if dur, durErr := ParseDuration(ctxArgs[0]); durErr == nil && dur > 0 {
-				expiry = now.Add(dur).Unix()
+			if dur, durErr := ParseDuration(ctxArgs[0]); durErr == nil && dur >= 0 {
+				if dur > 0 {
+					expiry = now.Add(dur).Unix()
+				}
 				ctxArgs = ctxArgs[1:]
+			} else if durErr != nil && strings.Contains(durErr.Error(), "exceeds maximum") {
+				return src.SendMessage(Msg(Prefix+"&c%v&r", durErr))
 			}
 		}
 		contexts, ok := parseContextsOrError(src, ctxArgs)
@@ -457,7 +461,11 @@ func handleSubjectPermission(mgr *manager.Manager, src command.Source, subj perm
 
 		now := time.Now()
 		node := model.NewTempNode(nodeKey, value, dur)
-		node.Expiry = now.Add(dur).Unix()
+		if dur > 0 {
+			node.Expiry = now.Add(dur).Unix()
+		} else {
+			node.Expiry = 0
+		}
 		node.Contexts = contexts
 		savedNode, err := subj.AddNodeWithModifier(node, mod, now)
 		if err != nil {
@@ -466,9 +474,12 @@ func handleSubjectPermission(mgr *manager.Manager, src command.Source, subj perm
 		if err := subj.Save(); err != nil {
 			return src.SendMessage(Msg(Prefix+"&cFailed to save: %v&r", err))
 		}
-		actualDur := time.Until(time.Unix(savedNode.Expiry, 0))
-		mgr.LogAction(getActorName(src), subj.Kind(), subj.Name(), fmt.Sprintf("Set temp permission '%s' to %v (%s, modifier=%s)", nodeKey, value, FormatDuration(actualDur), mod))
-		return src.SendMessage(Msg(Prefix+"&aSet temporary permission &e%s&a to %s &afor %s &e%s&a (duration: &e%s&a, modifier: &b%s&a) %s&r", nodeKey, FormatBool(value), subj.Kind(), subj.Name(), FormatDuration(actualDur), mod, FormatContexts(contexts)))
+		durLabel := "permanent"
+		if savedNode.Expiry > 0 {
+			durLabel = FormatDuration(time.Until(time.Unix(savedNode.Expiry, 0)))
+		}
+		mgr.LogAction(getActorName(src), subj.Kind(), subj.Name(), fmt.Sprintf("Set temp permission '%s' to %v (%s, modifier=%s)", nodeKey, value, durLabel, mod))
+		return src.SendMessage(Msg(Prefix+"&aSet temporary permission &e%s&a to %s &afor %s &e%s&a (duration: &e%s&a, modifier: &b%s&a) %s&r", nodeKey, FormatBool(value), subj.Kind(), subj.Name(), durLabel, mod, FormatContexts(contexts)))
 
 	case "unsettemp":
 		if len(rest) < 1 {
@@ -656,7 +667,9 @@ func handleSubjectParent(mgr *manager.Manager, src command.Source, subj permSubj
 			}
 		}
 		if !hasGlobalParent {
-			_, _ = subj.AddParentWithModifier(model.NewInheritance(groupName), model.TempModifierReplace, now)
+			if _, err := subj.AddParentWithModifier(model.NewInheritance(groupName), model.TempModifierReplace, now); err != nil {
+				return src.SendMessage(Msg(Prefix+"&cCannot switch primary group to '&e%s&c': %v&r", groupName, err))
+			}
 		}
 		subj.SetPrimaryGroup(groupName)
 		if err := subj.Save(); err != nil {
@@ -687,7 +700,11 @@ func handleSubjectParent(mgr *manager.Manager, src command.Source, subj permSubj
 
 		now := time.Now()
 		inh := model.NewTempInheritance(groupName, dur)
-		inh.Expiry = now.Add(dur).Unix()
+		if dur > 0 {
+			inh.Expiry = now.Add(dur).Unix()
+		} else {
+			inh.Expiry = 0
+		}
 		inh.Contexts = contexts
 		savedInh, err := subj.AddParentWithModifier(inh, mod, now)
 		if err != nil {
@@ -696,9 +713,12 @@ func handleSubjectParent(mgr *manager.Manager, src command.Source, subj permSubj
 		if err := subj.Save(); err != nil {
 			return src.SendMessage(Msg(Prefix+"&cFailed to save: %v&r", err))
 		}
-		actualDur := time.Until(time.Unix(savedInh.Expiry, 0))
-		mgr.LogAction(getActorName(src), subj.Kind(), subj.Name(), fmt.Sprintf("Added temp parent '%s' for %s (modifier=%s)", groupName, FormatDuration(actualDur), mod))
-		return src.SendMessage(Msg(Prefix+"&aAdded temporary parent &e%s&a to %s &e%s&a (duration: &e%s&a, modifier: &b%s&a)!&r", groupName, subj.Kind(), subj.Name(), FormatDuration(actualDur), mod))
+		durLabel := "permanent"
+		if savedInh.Expiry > 0 {
+			durLabel = FormatDuration(time.Until(time.Unix(savedInh.Expiry, 0)))
+		}
+		mgr.LogAction(getActorName(src), subj.Kind(), subj.Name(), fmt.Sprintf("Added temp parent '%s' for %s (modifier=%s)", groupName, durLabel, mod))
+		return src.SendMessage(Msg(Prefix+"&aAdded temporary parent &e%s&a to %s &e%s&a (duration: &e%s&a, modifier: &b%s&a)!&r", groupName, subj.Kind(), subj.Name(), durLabel, mod))
 
 	case "removetemp":
 		if len(rest) < 1 {
@@ -899,10 +919,14 @@ func handleSubjectMeta(mgr *manager.Manager, src command.Source, subj permSubjec
 		}
 		val := strings.Join(core[:len(core)-1], " ")
 		now := time.Now()
+		var expiry int64
+		if dur > 0 {
+			expiry = now.Add(dur).Unix()
+		}
 		resEntry, err := subj.SetMetaEntry(model.MetaEntry{
 			Key:      key,
 			Value:    val,
-			Expiry:   now.Add(dur).Unix(),
+			Expiry:   expiry,
 			Contexts: contexts,
 		}, mod, now)
 		if err != nil {
@@ -911,9 +935,12 @@ func handleSubjectMeta(mgr *manager.Manager, src command.Source, subj permSubjec
 		if err := subj.Save(); err != nil {
 			return src.SendMessage(Msg(Prefix+"&cFailed to save: %v&r", err))
 		}
-		actualDur := time.Until(time.Unix(resEntry.Expiry, 0))
-		mgr.LogAction(getActorName(src), subj.Kind(), subj.Name(), fmt.Sprintf("Set temp meta '%s' = '%s' (%s, modifier=%s)", key, val, FormatDuration(actualDur), mod))
-		return src.SendMessage(Msg(Prefix+"&aSet temp meta &e%s&a to '&f%s&a' for %s &e%s&a (duration: &e%s&a, modifier: &b%s&a) %s&r", key, val, subj.Kind(), subj.Name(), FormatDuration(actualDur), mod, FormatContexts(contexts)))
+		durLabel := "permanent"
+		if resEntry.Expiry > 0 {
+			durLabel = FormatDuration(time.Until(time.Unix(resEntry.Expiry, 0)))
+		}
+		mgr.LogAction(getActorName(src), subj.Kind(), subj.Name(), fmt.Sprintf("Set temp meta '%s' = '%s' (%s, modifier=%s)", key, val, durLabel, mod))
+		return src.SendMessage(Msg(Prefix+"&aSet temp meta &e%s&a to '&f%s&a' for %s &e%s&a (duration: &e%s&a, modifier: &b%s&a) %s&r", key, val, subj.Kind(), subj.Name(), durLabel, mod, FormatContexts(contexts)))
 
 	case "unset":
 		if len(rest) < 1 {
@@ -1044,7 +1071,7 @@ func handleSubjectAffixSet(mgr *manager.Manager, src command.Source, subj permSu
 		Value:    value,
 		Contexts: contexts,
 	}
-	if temporary {
+	if temporary && dur > 0 {
 		pm.Expiry = now.Add(dur).Unix()
 	}
 
@@ -1080,9 +1107,12 @@ func handleSubjectAffixSet(mgr *manager.Manager, src command.Source, subj permSu
 	}
 
 	if temporary {
-		actualDur := time.Until(time.Unix(pm.Expiry, 0))
-		mgr.LogAction(getActorName(src), subj.Kind(), subj.Name(), fmt.Sprintf("Set temp %s '%s' (priority %d, duration %s, mod %s)", affixName, value, priority, FormatDuration(actualDur), mod))
-		return src.SendMessage(Msg(Prefix+"&aSet temp %s to '&f%s&a' (priority: &e%d&a, duration: &e%s&a) for %s &e%s&a %s&r", affixName, value, priority, FormatDuration(actualDur), subj.Kind(), subj.Name(), FormatContexts(contexts)))
+		durLabel := "permanent"
+		if pm.Expiry > 0 {
+			durLabel = FormatDuration(time.Until(time.Unix(pm.Expiry, 0)))
+		}
+		mgr.LogAction(getActorName(src), subj.Kind(), subj.Name(), fmt.Sprintf("Set temp %s '%s' (priority %d, duration %s, mod %s)", affixName, value, priority, durLabel, mod))
+		return src.SendMessage(Msg(Prefix+"&aSet temp %s to '&f%s&a' (priority: &e%d&a, duration: &e%s&a) for %s &e%s&a %s&r", affixName, value, priority, durLabel, subj.Kind(), subj.Name(), FormatContexts(contexts)))
 	}
 	mgr.LogAction(getActorName(src), subj.Kind(), subj.Name(), fmt.Sprintf("Set %s '%s' (priority %d)", affixName, value, priority))
 	return src.SendMessage(Msg(Prefix+"&aSet %s to '&f%s&a' (priority: &e%d&a) for %s &e%s&a %s&r", affixName, value, priority, subj.Kind(), subj.Name(), FormatContexts(contexts)))

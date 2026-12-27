@@ -16,7 +16,10 @@ func HandleTrackDispatch(mgr *manager.Manager, src command.Source, args []string
 		return src.SendMessage(Msg(Prefix + "&cUsage: /sp track <track> <info|append|insert|remove|clear|rename|clone|editor>&r"))
 	}
 
-	trackName := strings.ToLower(args[0])
+	trackName := strings.ToLower(strings.TrimSpace(args[0]))
+	if !entityNamePattern.MatchString(trackName) {
+		return src.SendMessage(Msg(Prefix + "&cTrack name must match ^[a-z0-9_+-]{1,64}$.&r"))
+	}
 	subArgs := args[1:]
 
 	// Command handlers mutate a copy, never the published record.

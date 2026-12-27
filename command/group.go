@@ -18,7 +18,10 @@ func HandleGroupDispatch(mgr *manager.Manager, src command.Source, args []string
 		return src.SendMessage(Msg(Prefix + "&cUsage: /sp group <group> <info|permission|parent|meta|setweight|setdisplayname|rename|clone|listmembers|clear>&r"))
 	}
 
-	groupName := strings.ToLower(args[0])
+	groupName := strings.ToLower(strings.TrimSpace(args[0]))
+	if !entityNamePattern.MatchString(groupName) {
+		return src.SendMessage(Msg(Prefix + "&cGroup name must match ^[a-z0-9_+-]{1,64}$.&r"))
+	}
 	subArgs := args[1:]
 
 	// Command handlers mutate a copy, never the published record.

@@ -1,7 +1,6 @@
 package api
 
 import (
-	"encoding/json"
 	"net/http"
 	"strings"
 )
@@ -22,10 +21,9 @@ type backendCatalogResponse struct {
 // handleBackendCatalog accepts a non-authoritative permission/context vocabulary
 // push from a Paper/Fabric bridge. It only feeds autocomplete and the tree viewer.
 func (s *Server) handleBackendCatalog(w http.ResponseWriter, r *http.Request) {
-	r.Body = http.MaxBytesReader(w, r.Body, 2<<20)
 	var req backendCatalogRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_json", "invalid catalog payload")
+	if err := decodeStrictSizedJSON(w, r, 2<<20, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_json", err.Error())
 		return
 	}
 	server := strings.TrimSpace(req.Server)

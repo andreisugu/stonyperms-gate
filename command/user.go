@@ -98,8 +98,12 @@ func HandleUserDispatch(mgr *manager.Manager, src command.Source, args []string)
 		if err := mgr.SaveUser(cloned); err != nil {
 			return src.SendMessage(Msg(Prefix+"&cFailed to clone user: %v&r", err))
 		}
-		mgr.LogAction(getActorName(src), "user", targetUser.Username, fmt.Sprintf("Cloned data from %s", user.Username))
-		return src.SendMessage(Msg(Prefix+"&aSuccessfully cloned data from &e%s&a to &e%s&a!&r", user.Username, targetUser.Username))
+		targetLabel := targetUser.Username
+		if targetLabel == "" {
+			targetLabel = targetUser.UUID.String()
+		}
+		mgr.LogAction(getActorName(src), "user", targetLabel, fmt.Sprintf("Cloned data from %s", user.Username))
+		return src.SendMessage(Msg(Prefix+"&aSuccessfully cloned data from &e%s&a to &e%s&a!&r", user.Username, targetLabel))
 	default:
 		return src.SendMessage(Msg(Prefix+"&cUnknown user subcommand '&e%s&c'. Available: info, permission, parent, meta, promote, demote, editor, clear, clone.&r", subCmd))
 	}

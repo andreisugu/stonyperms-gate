@@ -25,6 +25,7 @@ jobs:
       - run: (cd spec && sha256sum -c SHA256SUMS)
       - run: ./scripts/generate-storefronts.sh --check
       - run: node --check web/app.js web/wiki-data.js web/demo-data.js
+      - run: node scripts/test-web-unit.mjs
       - run: shellcheck scripts/*.sh
       - run: python3 -m unittest discover -s scripts -p 'test_check_upstream.py' -v
       - run: go vet ./...

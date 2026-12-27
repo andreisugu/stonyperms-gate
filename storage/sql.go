@@ -623,6 +623,15 @@ func (s *SQLStorage) initSchemaAndSeed() error {
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	// Fail loudly if the database was migrated to a newer schema than this build supports.
+	var storedVersion sql.NullInt64
+	if err := tx.QueryRow(fmt.Sprintf(`SELECT MAX(version) FROM %s`, s.tbl("schema_meta"))).Scan(&storedVersion); err != nil {
+		return fmt.Errorf("read schema_meta version: %w", err)
+	}
+	if storedVersion.Valid && storedVersion.Int64 > int64(SchemaVersion) {
+		return fmt.Errorf("unsupported schema version %d (maximum supported is %d)", storedVersion.Int64, SchemaVersion)
+	}
+
 	now := time.Now().Unix()
 	switch s.dialect {
 	case DialectMySQL, DialectMariaDB:

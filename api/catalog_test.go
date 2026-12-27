@@ -24,4 +24,16 @@ func TestBackendCatalogEndpoint(t *testing.T) {
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("unauthenticated catalog status = %d", rec.Code)
 	}
+
+	unknownField := []byte(`{"server":"survival","permissions":[],"unexpected":true}`)
+	rec = doRequest(t, srv.Handler(), http.MethodPost, "/v1/backends/catalog", testToken, unknownField)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("unknown field catalog status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+
+	trailingJSON := []byte(`{"server":"survival","permissions":[]}{"extra":1}`)
+	rec = doRequest(t, srv.Handler(), http.MethodPost, "/v1/backends/catalog", testToken, trailingJSON)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("trailing JSON catalog status = %d, body = %s", rec.Code, rec.Body.String())
+	}
 }

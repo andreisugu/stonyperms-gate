@@ -702,14 +702,40 @@ func (m *Manager) importFromFileWithFormat(filename, forcedFormat string, replac
 	}
 	changes := storage.StorageChanges{}
 
-	if replace {
-		keepGroups := make(map[string]struct{}, len(bundle.Groups))
-		for _, g := range bundle.Groups {
-			if g != nil && strings.TrimSpace(g.Name) != "" {
-				keepGroups[strings.ToLower(strings.TrimSpace(g.Name))] = struct{}{}
-			}
+	sanitizedGroups := make([]*model.Group, 0, len(bundle.Groups))
+	for _, g := range bundle.Groups {
+		if g == nil || strings.TrimSpace(g.Name) == "" {
+			continue
 		}
-		keepGroups["default"] = struct{}{}
+		cp, err := sanitizeEditorGroup(g)
+		if err != nil {
+			m.mu.Unlock()
+			return ImportSummary{}, fmt.Errorf("invalid imported group: %w", err)
+		}
+		sanitizedGroups = append(sanitizedGroups, cp)
+	}
+
+	sanitizedUsers := make([]*model.User, 0, len(bundle.Users))
+	for _, u := range bundle.Users {
+		if u == nil || u.UUID == uuid.Nil {
+			continue
+		}
+		cp, err := sanitizeEditorUser(u)
+		if err != nil {
+			m.mu.Unlock()
+			return ImportSummary{}, fmt.Errorf("invalid imported user: %w", err)
+		}
+		if strings.TrimSpace(u.PrimaryGroup) == "" {
+			cp.PrimaryGroup = defGroup
+		}
+		sanitizedUsers = append(sanitizedUsers, cp)
+	}
+
+	if replace {
+		keepGroups := make(map[string]struct{}, len(sanitizedGroups)+1)
+		for _, g := range sanitizedGroups {
+			keepGroups[g.Name] = struct{}{}
+		}
 		keepGroups[defGroup] = struct{}{}
 		for name := range nextGroups {
 			if _, keep := keepGroups[name]; !keep {
@@ -731,11 +757,9 @@ func (m *Manager) importFromFileWithFormat(filename, forcedFormat string, replac
 			}
 		}
 
-		keepUsers := make(map[uuid.UUID]struct{}, len(bundle.Users))
-		for _, u := range bundle.Users {
-			if u != nil && u.UUID != uuid.Nil {
-				keepUsers[u.UUID] = struct{}{}
-			}
+		keepUsers := make(map[uuid.UUID]struct{}, len(sanitizedUsers))
+		for _, u := range sanitizedUsers {
+			keepUsers[u.UUID] = struct{}{}
 		}
 		for id := range nextUsers {
 			if _, keep := keepUsers[id]; !keep {
@@ -745,21 +769,10 @@ func (m *Manager) importFromFileWithFormat(filename, forcedFormat string, replac
 		}
 	}
 
-	importedGroups := 0
-	for _, g := range bundle.Groups {
-		if g == nil || strings.TrimSpace(g.Name) == "" {
-			continue
-		}
-		cp := copyGroup(g)
-		cp.Name = strings.ToLower(strings.TrimSpace(cp.Name))
+	importedGroups := len(sanitizedGroups)
+	for _, cp := range sanitizedGroups {
 		changes.SaveGroups = append(changes.SaveGroups, cp)
 		nextGroups[cp.Name] = cp
-		importedGroups++
-	}
-	if nextGroups["default"] == nil {
-		def := model.NewGroup("default", 0)
-		changes.SaveGroups = append(changes.SaveGroups, def)
-		nextGroups["default"] = def
 	}
 	if nextGroups[defGroup] == nil {
 		def := model.NewGroup(defGroup, 0)
@@ -767,27 +780,30 @@ func (m *Manager) importFromFileWithFormat(filename, forcedFormat string, replac
 		nextGroups[defGroup] = def
 	}
 
+	finalGroupSet := make(map[string]struct{}, len(nextGroups))
+	for name := range nextGroups {
+		finalGroupSet[name] = struct{}{}
+	}
+
 	importedTracks := 0
 	for _, t := range bundle.Tracks {
 		if t == nil || strings.TrimSpace(t.Name) == "" {
 			continue
 		}
-		cp := copyTrack(t)
-		cp.Name = strings.ToLower(strings.TrimSpace(cp.Name))
+		cp, err := sanitizeEditorTrack(t, finalGroupSet)
+		if err != nil {
+			m.mu.Unlock()
+			return ImportSummary{}, fmt.Errorf("invalid imported track: %w", err)
+		}
 		changes.SaveTracks = append(changes.SaveTracks, cp)
 		nextTracks[cp.Name] = cp
 		importedTracks++
 	}
 
-	importedUsers := 0
-	for _, u := range bundle.Users {
-		if u == nil || u.UUID == uuid.Nil {
-			continue
-		}
-		cp := copyUser(u)
+	importedUsers := len(sanitizedUsers)
+	for _, cp := range sanitizedUsers {
 		changes.SaveUsers = append(changes.SaveUsers, cp)
 		nextUsers[cp.UUID] = cp
-		importedUsers++
 	}
 
 	nextNameToUUID := make(map[string]uuid.UUID, len(nextUsers))

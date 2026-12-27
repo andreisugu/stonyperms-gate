@@ -336,8 +336,8 @@ func (m *Manager) MutateGroup(
 // CreateGroupWithActor creates and persists a group before publishing it in memory.
 func (m *Manager) CreateGroupWithActor(name string, weight int, displayName string, actor string) (*model.Group, uint64, error) {
 	name = strings.ToLower(strings.TrimSpace(name))
-	if name == "" {
-		return nil, m.revision.Load(), errors.New("group name cannot be empty")
+	if !entityNamePattern.MatchString(name) {
+		return nil, m.revision.Load(), errors.New("group name must match ^[a-z0-9_+-]{1,64}$")
 	}
 
 	m.mu.Lock()
@@ -664,8 +664,8 @@ func (m *Manager) MutateTrack(
 // CreateTrackWithActor creates a track with validated groups and persists before publishing.
 func (m *Manager) CreateTrackWithActor(name string, groups []string, actor string) (*model.Track, uint64, error) {
 	name = strings.ToLower(strings.TrimSpace(name))
-	if name == "" {
-		return nil, m.revision.Load(), errors.New("track name cannot be empty")
+	if !entityNamePattern.MatchString(name) {
+		return nil, m.revision.Load(), errors.New("track name must match ^[a-z0-9_+-]{1,64}$")
 	}
 
 	m.mu.Lock()

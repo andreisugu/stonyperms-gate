@@ -1,6 +1,8 @@
 package command
 
 import (
+	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -9,6 +11,7 @@ import (
 
 	"github.com/andreisugu/stonyperms-gate/manager"
 	"github.com/andreisugu/stonyperms-gate/model"
+	"github.com/andreisugu/stonyperms-gate/storage"
 )
 
 func TestParseContextsRejectsInvalidTokens(t *testing.T) {
@@ -186,5 +189,212 @@ func TestReloadConfigHookInvoked(t *testing.T) {
 	}
 	if !called {
 		t.Fatal("reloadconfig did not invoke registered config reload hook")
+	}
+}
+
+func TestUserCloneUUIDTargetAndLabel(t *testing.T) {
+	mgr, cleanup := setupTestManager(t)
+	defer cleanup()
+	src := &dummySource{}
+
+	origID := uuid.New()
+	_ = mgr.GetOrCreateUser(origID, "SourceUser")
+	u := mgr.GetUserCopy(origID)
+	u.AddNode(model.NewNode("custom.clone.perm", true))
+	if err := mgr.SaveUser(u); err != nil {
+		t.Fatal(err)
+	}
+
+	targetID := uuid.MustParse("11111111-2222-3333-4444-555555555555")
+	if err := Dispatch(mgr, src, []string{"user", "SourceUser", "clone", targetID.String()}); err != nil {
+		t.Fatalf("clone to uuid: %v", err)
+	}
+	if mgr.GetUser(targetID) == nil {
+		t.Fatalf("expected cloned user stored under literal UUID %s", targetID)
+	}
+	if wrong := mgr.GetUser(model.OfflinePlayerUUID(targetID.String())); wrong != nil {
+		t.Fatalf("clone erroneously hashed UUID string as offline username")
+	}
+	joined := strings.Join(src.messages, "\n")
+	if !strings.Contains(joined, targetID.String()) {
+		t.Fatalf("expected clone confirmation to mention target UUID %s, got %q", targetID, joined)
+	}
+}
+
+func TestBulkUpdateOptionalWhereKeyword(t *testing.T) {
+	got, err := parseBulkConstraints([]string{"where", "permission", "==", "foo.bar"})
+	if err != nil {
+		t.Fatalf("parseBulkConstraints with where: %v", err)
+	}
+	if len(got) != 1 || got[0].Field != "permission" || got[0].Operator != "==" || got[0].Pattern != "foo.bar" {
+		t.Fatalf("unexpected constraint with where: %+v", got)
+	}
+
+	gotNoWhere, err := parseBulkConstraints([]string{"permission", "==", "foo.bar"})
+	if err != nil {
+		t.Fatalf("parseBulkConstraints without where: %v", err)
+	}
+	if len(gotNoWhere) != 1 || gotNoWhere[0] != got[0] {
+		t.Fatalf("constraint mismatch without where: %+v vs %+v", gotNoWhere, got)
+	}
+
+	gotQuoted, err := parseBulkConstraints([]string{"where permission == foo.bar"})
+	if err != nil || len(gotQuoted) != 1 || gotQuoted[0] != got[0] {
+		t.Fatalf("parseBulkConstraints quoted where failed: %+v err=%v", gotQuoted, err)
+	}
+
+	if _, err := parseBulkConstraints([]string{"where"}); err == nil {
+		t.Fatal("expected error for dangling where keyword")
+	}
+
+	mgr, cleanup := setupTestManager(t)
+	defer cleanup()
+	src := &dummySource{}
+	if _, err := mgr.CreateGroup("bulkg", 10, ""); err != nil {
+		t.Fatal(err)
+	}
+	g := mgr.GetGroupCopy("bulkg")
+	g.AddNode(model.NewNode("foo.bar", true))
+	if err := mgr.SaveGroup(g); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := Dispatch(mgr, src, []string{"bulkupdate", "groups", "delete", "where", "permission", "==", "foo.bar", "--confirm"}); err != nil {
+		t.Fatalf("bulkupdate with where failed: %v", err)
+	}
+	after := mgr.GetGroup("bulkg")
+	if len(after.Nodes) != 0 {
+		t.Fatalf("expected foo.bar deleted via bulkupdate where, got %+v", after.Nodes)
+	}
+}
+
+func TestParseDurationCompoundPermanentAndCap(t *testing.T) {
+	cases := []struct {
+		in   string
+		want time.Duration
+	}{
+		{"permanent", 0},
+		{"perm", 0},
+		{"PERM", 0},
+		{"30d12h", 30*24*time.Hour + 12*time.Hour},
+		{"1h30m", 90 * time.Minute},
+		{"1w2d3h4m5s", (7+2)*24*time.Hour + 3*time.Hour + 4*time.Minute + 5*time.Second},
+		{"2mo", 60 * 24 * time.Hour},
+		{"1.5h", 90 * time.Minute},
+		{"10y", time.Duration(maxDurationSeconds) * time.Second},
+	}
+	for _, tc := range cases {
+		got, err := ParseDuration(tc.in)
+		if err != nil {
+			t.Fatalf("ParseDuration(%q) unexpected error: %v", tc.in, err)
+		}
+		if got != tc.want {
+			t.Fatalf("ParseDuration(%q) = %v, want %v", tc.in, got, tc.want)
+		}
+	}
+
+	badCases := []string{
+		"",
+		"-5m",
+		"-2d",
+		"10y1s",
+		"11y",
+		"9999999999y",
+		"30dfoo",
+		"abc",
+	}
+	for _, in := range badCases {
+		if got, err := ParseDuration(in); err == nil {
+			t.Fatalf("ParseDuration(%q) = %v, want error", in, got)
+		}
+	}
+
+	// Verify permission set permanent and settemp > 10y cap via Dispatch.
+	mgr, cleanup := setupTestManager(t)
+	defer cleanup()
+	src := &dummySource{}
+	id := uuid.New()
+	_ = mgr.GetOrCreateUser(id, "DurUser")
+	if err := Dispatch(mgr, src, []string{"user", "DurUser", "permission", "set", "perm.forever", "permanent"}); err != nil {
+		t.Fatal(err)
+	}
+	u := mgr.GetUser(id)
+	found := false
+	for _, n := range u.Nodes {
+		if n.Key == "perm.forever" {
+			found = true
+			if n.Expiry != 0 {
+				t.Fatalf("expected permanent expiry 0, got %d", n.Expiry)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("expected perm.forever node saved, got %+v", u.Nodes)
+	}
+
+	src.messages = nil
+	_ = Dispatch(mgr, src, []string{"user", "DurUser", "permission", "settemp", "too.long", "11y"})
+	if len(src.messages) == 0 || !strings.Contains(strings.ToLower(src.messages[0]), "maximum") {
+		t.Fatalf("expected max duration cap error, got %v", src.messages)
+	}
+}
+
+type failingSaveStorage struct {
+	storage.StorageProvider
+	err error
+}
+
+func (f failingSaveStorage) SaveGroup(*model.Group) error { return f.err }
+func (f failingSaveStorage) SaveTrack(*model.Track) error { return f.err }
+
+func TestGroupAndTrackNameValidationAndSaveErrors(t *testing.T) {
+	base, err := storage.NewJSONStorage(filepath.Join(t.TempDir(), "sp"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	okMgr, err := manager.New(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer okMgr.Close()
+
+	if _, _, err := okMgr.CreateGroupWithActor("bad!name", 1, "", "test"); err == nil {
+		t.Fatal("expected CreateGroupWithActor to reject invalid name")
+	}
+	if _, _, err := okMgr.CreateTrackWithActor("bad!track", nil, "test"); err == nil {
+		t.Fatal("expected CreateTrackWithActor to reject invalid name")
+	}
+
+	src := &dummySource{}
+	_ = Dispatch(okMgr, src, []string{"group", "bad!name", "info"})
+	if len(src.messages) == 0 || !strings.Contains(src.messages[0], "^[a-z0-9_+-]{1,64}$") {
+		t.Fatalf("expected entityNamePattern error for group, got %v", src.messages)
+	}
+	src.messages = nil
+	_ = Dispatch(okMgr, src, []string{"track", "bad!track", "info"})
+	if len(src.messages) == 0 || !strings.Contains(src.messages[0], "^[a-z0-9_+-]{1,64}$") {
+		t.Fatalf("expected entityNamePattern error for track, got %v", src.messages)
+	}
+
+	// Failing storage save errors must be reported loudly by group and track commands.
+	seedBase, err := storage.NewJSONStorage(filepath.Join(t.TempDir(), "sp-fail"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	failMgr, err := manager.New(failingSaveStorage{StorageProvider: seedBase, err: errors.New("disk full")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer failMgr.Close()
+
+	src.messages = nil
+	_ = Dispatch(failMgr, src, []string{"group", "default", "setweight", "42"})
+	if len(src.messages) == 0 || !strings.Contains(strings.ToLower(src.messages[0]), "failed to save group") {
+		t.Fatalf("expected SaveGroup error message, got %v", src.messages)
+	}
+	src.messages = nil
+	_ = Dispatch(failMgr, src, []string{"track", "ranks", "clear"})
+	if len(src.messages) == 0 || !strings.Contains(strings.ToLower(src.messages[0]), "failed to save track") {
+		t.Fatalf("expected SaveTrack error message, got %v", src.messages)
 	}
 }
