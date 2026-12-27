@@ -24,7 +24,7 @@ import (
 
 const (
 	// DefaultPublicPasteURL is the default zero-knowledge E2E-encrypted ephemeral paste relay origin.
-	DefaultPublicPasteURL = "https://paste.stonyperms.192015145.xyz"
+	DefaultPublicPasteURL = "https://stonyperms-paste.192015145.xyz"
 
 	// PasteApplyPrefix identifies E2E-encrypted apply codes fetched from standalone.web_paste_url.
 	PasteApplyPrefix = "p1_"

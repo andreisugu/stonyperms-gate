@@ -589,7 +589,7 @@
   // Hosts that only serve this file tree: there is no API behind them, so the editor stays
   // on portable sp1_/sp2_ codes. Gate serving web/ from its own port is not one of these.
   const STATIC_APP_HOSTS = ['github.io', 'stonyperms.192015145.xyz'];
-  const DEFAULT_PASTE_RELAY = 'https://paste.stonyperms.192015145.xyz';
+  const DEFAULT_PASTE_RELAY = 'https://stonyperms-paste.192015145.xyz';
   const SP1E_MIN_BYTES = 35;
   const SP1E_MAX_BYTES = 1024 * 1024;
   const SP1E_MAX_SESSION_JSON_BYTES = 4 * 1024 * 1024;

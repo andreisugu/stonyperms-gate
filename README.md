@@ -236,7 +236,7 @@ storage_dir = "config/stonyperms"
 default_group = "default"
 primary_group_calculation = "stored" # "stored" | "parents-by-weight" | "all-parents-by-weight"
 audit_log = true
-web_paste_url = "https://paste.stonyperms.192015145.xyz" # Set "" / "disabled" to use inline #data=sp1_ URLs only
+web_paste_url = "https://stonyperms-paste.192015145.xyz" # Set "" / "disabled" to use inline #data=sp1_ URLs only
 
 [standalone.database]
 file = ""                            # Optional override for sqlite; defaults to <storage_dir>/stonyperms.db

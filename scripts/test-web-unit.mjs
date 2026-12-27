@@ -371,7 +371,7 @@ test("SP1E WebCrypto helpers pass all spec/conformance/paste_e2e.json positive a
       assert.ok(parsed, `parsePasteFragment failed for ${vec.name}`);
       assert.equal(parsed.id, vec.pasteId);
       assert.equal(parsed.keyBase64Url, vec.keyBase64Url);
-      assert.equal(parsed.relay, "https://paste.stonyperms.192015145.xyz");
+      assert.equal(parsed.relay, "https://stonyperms-paste.192015145.xyz");
     }
   }
 

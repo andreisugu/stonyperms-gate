@@ -556,7 +556,7 @@ storage_dir = "config/stonyperms"
 default_group = "default"
 primary_group_calculation = "stored" # stored | parents-by-weight | all-parents-by-weight
 audit_log = true
-web_paste_url = "https://paste.stonyperms.192015145.xyz" # "" / "disabled" for offline #data=sp1_ URLs
+web_paste_url = "https://stonyperms-paste.192015145.xyz" # "" / "disabled" for offline #data=sp1_ URLs
 
 [standalone.stack]
 prefix_enabled = false

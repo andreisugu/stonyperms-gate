@@ -58,7 +58,7 @@ audit_log = true
 # Encryption keys stay strictly inside the URL #fragment / command code (never sent to the relay).
 # Set to "" / "disabled" / "none" / "off" to disable external paste requests completely
 # and always use inline #data=sp1_... URLs. Must be https:// (or loopback http:// for testing).
-web_paste_url = "https://paste.stonyperms.192015145.xyz"
+web_paste_url = "https://stonyperms-paste.192015145.xyz"
 
 # Relational SQL database settings (used when storage_type is sqlite/mysql/mariadb/postgresql).
 # Passwords may also be provided via STONYPERMS_DB_PASSWORD or standalone.database.password_file.
