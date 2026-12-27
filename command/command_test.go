@@ -405,3 +405,25 @@ func TestGroupDispatchMutatesACopy(t *testing.T) {
 		t.Fatalf("saved copy not published, got %+v", got)
 	}
 }
+
+func TestGateCommandAliasesDoNotShadowBackendStonyperms(t *testing.T) {
+	aliases := GateCommandAliases()
+	want := map[string]bool{
+		"sp":             true,
+		"spg":            true,
+		"stonypermsgate": true,
+		"perm":           true,
+		"perms":          true,
+	}
+	if len(aliases) != len(want) {
+		t.Fatalf("expected %d aliases, got %v", len(want), aliases)
+	}
+	for _, alias := range aliases {
+		if !want[alias] {
+			t.Fatalf("unexpected Gate command alias %q in %v", alias, aliases)
+		}
+		if alias == "stonyperms" || alias == "spb" || alias == "spv" {
+			t.Fatalf("Gate must not shadow %q", alias)
+		}
+	}
+}

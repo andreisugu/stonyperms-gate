@@ -104,6 +104,8 @@ sse_enabled = true
 
 ## Common Commands
 
+Aliases on Gate: `/sp`, `/spg`, `/stonypermsgate`, `/perm`, `/perms` (`/stonyperms` is left free to pass through to backend game servers).
+
 | Command | Action |
 | :--- | :--- |
 | `/sp editor` | Open the Web Permissions Editor (Live Save or portable apply code) |

@@ -21,11 +21,16 @@ func (f SuggestionFunc) Suggestions(ctx *brigodier.CommandContext, builder *brig
 	return f(ctx, builder)
 }
 
-// RegisterCommands registers /sp, /stonyperms, /spb, /spv, /perm, and /perms into Gate's command registry.
-func RegisterCommands(p *proxy.Proxy, mgr *manager.Manager) {
-	aliases := []string{"sp", "stonyperms", "spb", "spv", "perm", "perms"}
+// GateCommandAliases returns the command names registered on Minekube Gate.
+// /stonyperms is intentionally NOT claimed on the proxy so it always passes
+// through to backend servers (Paper, Fabric, NeoForge, Pumpkin).
+func GateCommandAliases() []string {
+	return []string{"sp", "spg", "stonypermsgate", "perm", "perms"}
+}
 
-	for _, alias := range aliases {
+// RegisterCommands registers /sp, /spg, /stonypermsgate, /perm, and /perms into Gate's command registry.
+func RegisterCommands(p *proxy.Proxy, mgr *manager.Manager) {
+	for _, alias := range GateCommandAliases() {
 		p.Command().Register(buildCommandTree(alias, p, mgr))
 	}
 }

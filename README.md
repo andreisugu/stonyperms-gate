@@ -287,7 +287,7 @@ sse_max_clients = 32
 
 ## ⌨️ Commands
 
-**Aliases:** `/sp`, `/stonyperms`, `/spb`, `/spv`, `/perm`, `/perms`
+**Aliases:** `/sp`, `/spg`, `/stonypermsgate`, `/perm`, `/perms` *(Gate intentionally does not claim `/stonyperms` so it always passes through to backend Paper, Fabric, NeoForge, and Pumpkin servers)*
 
 ### General Commands
 

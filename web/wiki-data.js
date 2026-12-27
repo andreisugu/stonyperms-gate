@@ -841,12 +841,12 @@ allowed_permissions = ["http.outbound", "fs.read.data", "fs.write.data"]</code><
     title: "General Commands",
     heading: "General & Utility Commands",
     lead: "Diagnostics, reload/sync, search, bulk updates, exports, and StonyPermsWeb session launchers.",
-    badges: ["Aliases: /sp, /stonyperms", "Brigadier Tab-Complete"],
-    keywords: "commands sp stonyperms info status sync networksync check search bulkupdate export import editor verbose tree",
+    badges: ["Proxy: /sp, /spg, /spv", "Backend: /stonyperms", "Brigadier Tab-Complete"],
+    keywords: "commands sp spg spv stonypermsgate stonypermsvelocity stonyperms info status sync networksync check search bulkupdate export import editor verbose tree",
     html: `
       <div class="wiki-callout note">
-        <div class="wiki-callout-title">Command Aliases</div>
-        <p>Gate supports <code>/sp</code>, <code>/stonyperms</code>, <code>/perm</code>, and <code>/perms</code>. Standalone Java and Pumpkin register <code>/sp</code> and <code>/stonyperms</code>. Bridge-mode backends use <code>/stonyperms</code> (leaving <code>/sp</code> to your proxy hub).</p>
+        <div class="wiki-callout-title">Command Aliases (Proxy vs Backend)</div>
+        <p><strong>Gate proxy:</strong> <code>/sp</code>, <code>/spg</code>, <code>/stonypermsgate</code>, <code>/perm</code>, <code>/perms</code>. <strong>Velocity proxy:</strong> <code>/sp</code>, <code>/spv</code>, <code>/stonypermsvelocity</code>, <code>/perm</code>, <code>/perms</code>. Neither proxy claims <code>/stonyperms</code>, so <code>/stonyperms</code> always passes through to the backend game server you are standing on (for backend <code>status</code>, <code>reload</code>, local <code>check</code>/<code>verbose</code>, or standalone servers). Standalone Paper, Fabric, NeoForge, and Pumpkin servers also claim <code>/sp</code>.</p>
       </div>
 
       <h2>Command Reference</h2>
