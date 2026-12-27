@@ -90,10 +90,10 @@ Keep your proxy as the single source of truth across your entire Minecraft netwo
 Export from LuckPerms (\`/lp export lp-migration\`), copy \`lp-migration.json.gz\` into StonyPerms' \`exports/\` folder, and run:
 
 \`\`\`text
-/sp import luckperms lp-migration.json.gz --replace
+/spg import luckperms lp-migration.json.gz --replace
 \`\`\`
 
-Groups, weights, prefixes/suffixes, inheritance, regex \`r=\` rules, contexts, temporary expiries, tracks, and users migrate natively — and \`/sp\` provides full LuckPerms-style CLI command parity.
+Groups, weights, prefixes/suffixes, inheritance, regex \`r=\` rules, contexts, temporary expiries, tracks, and users migrate natively — and \`/spg\` (\`/stonypermsgate\`) provides full LuckPerms-style CLI command parity while leaving \`/sp\` and \`/stonyperms\` free for backend game servers.
 
 > **Supported Versions Policy:** StonyPerms targets the modern unobfuscated Minecraft era — **Minecraft 26.4.1+ / Java 25+** on Paper/Folia, Fabric/Quilt, and NeoForge, while **Minekube Gate**, **Velocity 4.4+**, and **PumpkinMC 0.3.1+** follow their own host versions. Legacy Minecraft \`1.8\`–\`1.21\` backports are not supported today and are not a committed roadmap item; a low-priority Paper/Folia compatibility investigation is tracked internally. If you need older versions today, LuckPerms remains the right choice for that line.
 
@@ -101,7 +101,7 @@ Groups, weights, prefixes/suffixes, inheritance, regex \`r=\` rules, contexts, t
 
 ## Key Features
 
-- **Complete \`/sp\` Admin CLI:** Full \`user\`, \`group\`, \`track\`, \`check\`, \`search\`, \`bulkupdate\`, \`export\`/\`import\`, \`networksync\`, \`verbose\`, and \`log\` command trees with Brigadier tab-completion.
+- **Complete \`/spg\` Admin CLI:** Full \`user\`, \`group\`, \`track\`, \`check\`, \`search\`, \`bulkupdate\`, \`export\`/\`import\`, \`networksync\`, \`verbose\`, and \`log\` command trees with Brigadier tab-completion (\`/spg\` and \`/stonypermsgate\`, leaving \`/sp\` and \`/stonyperms\` free for backend servers).
 - **Powerful Permission Evaluation:** Exact nodes, sub-wildcards (\`gate.command.*\`, \`*\`), explicit \`false\` denials, shorthand expansion (\`{a,b}\`, \`(a|b)\`, \`{1-5}\`), RE2 regular expressions (\`r=...\`), deterministic context-specificity tie-breaking, and cycle-safe group inheritance.
 - **Contexts, Temporary Modifiers & Tracks:** Per-server contexts (\`server=lobby\`), expiring nodes/parents/meta/prefixes/suffixes with \`accumulate\`, \`replace\`, and \`deny\` collision modifiers, configurable primary-group calculation, prefix/suffix stacking, and ordered promotion tracks.
 - **Pure-Go Storage Backends (\`CGO_ENABLED=0\`):**
@@ -109,7 +109,7 @@ Groups, weights, prefixes/suffixes, inheritance, regex \`r=\` rules, contexts, t
   - **SQLite** (\`modernc.org/sqlite ${SQLITE_VER}\`) — embedded single-file WAL database.
   - **MariaDB / MySQL** (\`go-sql-driver/mysql ${MYSQL_VER}\`) — InnoDB with case-preserving \`utf8mb4_bin\` meta keys.
   - **PostgreSQL** (\`jackc/pgx/v5 ${PGX_VER}\`) — transactional upserts and standard TLS modes.
-- **Embedded StonyPermsWeb Suite:** Built-in Web Permissions Editor (\`/sp editor\`), Verbose Viewer (\`/sp verbose record\` + \`paste\`), and Permission Tree (\`/sp tree\`) with one-click **Live Save**, **SP1E zero-knowledge E2E-encrypted ephemeral pastes**, or portable \`sp1_\`/\`sp2_\` \`/sp applyedits\` codes. Try the [interactive live demo](https://stonyperms.192015145.xyz/).
+- **Embedded StonyPermsWeb Suite:** Built-in Web Permissions Editor (\`/spg editor\`), Verbose Viewer (\`/spg verbose record\` + \`paste\`), and Permission Tree (\`/spg tree\`) with one-click **Live Save**, **SP1E zero-knowledge E2E-encrypted ephemeral pastes**, or portable \`sp1_\`/\`sp2_\` \`/spg applyedits\` codes. Try the [interactive live demo](https://stonyperms.192015145.xyz/).
 - **Scoped HTTP API & Live SSE (\`GET /v1/events\`):** Dual-tier read/write bearer auth with zero-downtime token rotation, per-IP rate limiting, \`ETag\` snapshot caching, idempotent audited writes (\`Idempotency-Key\`), and sub-second backend cache invalidation.
 
 ---
@@ -174,17 +174,17 @@ sse_enabled = true
 
 ## Common Commands
 
-Aliases on Gate: \`/sp\`, \`/spg\`, \`/stonypermsgate\`, \`/perm\`, \`/perms\` (\`/stonyperms\` is left free to pass through to backend game servers).
+Aliases on Gate: \`/spg\`, \`/stonypermsgate\` (\`/sp\` and \`/stonyperms\` are intentionally left free so they always pass through to backend game servers — matching LuckPerms' proxy alias separation).
 
 | Command | Action |
 | :--- | :--- |
-| \`/sp editor\` | Open the Web Permissions Editor (Live Save or portable apply code) |
-| \`/sp user <player> parent add <group>\` | Add a player to a group |
-| \`/sp user <player> parent addtemp <group> 7d\` | Grant a temporary rank |
-| \`/sp group <group> permission set <node> true server=lobby\` | Set a server-scoped permission |
-| \`/sp group <group> meta setprefix 50 "&9[Mod] "\` | Set a weighted chat prefix |
-| \`/sp verbose record\` / \`/sp verbose paste\` | Record checks and inspect them in StonyPermsWeb |
-| \`/sp networksync\` | Reload storage and push live SSE updates to connected backends |
+| \`/spg editor\` | Open the Web Permissions Editor (Live Save or portable apply code) |
+| \`/spg user <player> parent add <group>\` | Add a player to a group |
+| \`/spg user <player> parent addtemp <group> 7d\` | Grant a temporary rank |
+| \`/spg group <group> permission set <node> true server=lobby\` | Set a server-scoped permission |
+| \`/spg group <group> meta setprefix 50 "&9[Mod] "\` | Set a weighted chat prefix |
+| \`/spg verbose record\` / \`/spg verbose paste\` | Record checks and inspect them in StonyPermsWeb |
+| \`/spg networksync\` | Reload storage and push live SSE updates to connected backends |
 
 ---
 

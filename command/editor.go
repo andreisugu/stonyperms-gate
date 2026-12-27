@@ -16,7 +16,7 @@ func HandleEditor(mgr *manager.Manager, src command.Source, args []string) error
 	filter := strings.TrimSpace(strings.Join(args, " "))
 	return openEditorSession(mgr, src, manager.WebSessionCreateOptions{
 		Actor:        getActorName(src),
-		CommandAlias: "sp",
+		CommandAlias: "spg",
 		TargetType:   "all",
 		Filter:       filter,
 	})
@@ -37,9 +37,9 @@ func openEditorSession(mgr *manager.Manager, src command.Source, opts manager.We
 		ClickableURLForAudience(isPlayerSource(src), "Open Web Editor", created.URL, "Open the StonyPerms Web Editor in your browser"),
 	)
 	if !created.LiveSave {
-		lines = append(lines, MsgPlain("&7HTTP API is disabled — after clicking &eSave&7, run &b/sp applyedits <code>&7 in chat.&r"))
+		lines = append(lines, MsgPlain("&7HTTP API is disabled — after clicking &eSave&7, run &b/spg applyedits <code>&7 in chat.&r"))
 	} else {
-		lines = append(lines, MsgPlain("&7Click &aSave&7 in the editor to apply changes live, or copy &b/sp applyedits <code>&7.&r"))
+		lines = append(lines, MsgPlain("&7Click &aSave&7 in the editor to apply changes live, or copy &b/spg applyedits <code>&7.&r"))
 	}
 	for _, line := range lines {
 		if sendErr := src.SendMessage(line); sendErr != nil {
@@ -55,11 +55,11 @@ func HandleApplyEdits(mgr *manager.Manager, src command.Source, args []string) e
 		return nil
 	}
 	if len(args) < 1 {
-		return src.SendMessage(Msg(Prefix + "&cUsage: /sp applyedits <code|file <name>>&r"))
+		return src.SendMessage(Msg(Prefix + "&cUsage: /spg applyedits <code|file <name>>&r"))
 	}
 	if strings.EqualFold(strings.TrimSpace(args[0]), "file") {
 		if len(args) < 2 {
-			return src.SendMessage(Msg(Prefix + "&cUsage: /sp applyedits file <name>&r"))
+			return src.SendMessage(Msg(Prefix + "&cUsage: /spg applyedits file <name>&r"))
 		}
 		summary, err := mgr.ApplyEditFile(getActorName(src), strings.TrimSpace(args[1]))
 		if err != nil {
@@ -100,7 +100,7 @@ func sendApplySummary(src command.Source, summary manager.EditorApplySummary) er
 }
 
 // HandleTree generates a web permission tree session across registered proxy & storage permissions,
-// optionally color-coded for a target player: /sp tree [scope] [player].
+// optionally color-coded for a target player: /spg tree [scope] [player].
 func HandleTree(mgr *manager.Manager, src command.Source, args []string) error {
 	if !checkPerm(src, "stonyperms.tree") {
 		return nil
@@ -113,7 +113,7 @@ func HandleTree(mgr *manager.Manager, src command.Source, args []string) error {
 	if len(args) > 1 && strings.TrimSpace(args[1]) != "" {
 		targetPlayer = strings.TrimSpace(args[1])
 	}
-	created, err := mgr.CreateTreeSessionForPlayer(root, getActorName(src), "sp", nil, targetPlayer, nil)
+	created, err := mgr.CreateTreeSessionForPlayer(root, getActorName(src), "spg", nil, targetPlayer, nil)
 	if err != nil {
 		return src.SendMessage(Msg(Prefix+"&cFailed to create permission tree session: %v&r", err))
 	}
@@ -133,7 +133,7 @@ func openUserEditor(mgr *manager.Manager, src command.Source, u *model.User) err
 	}
 	return openEditorSession(mgr, src, manager.WebSessionCreateOptions{
 		Actor:        getActorName(src),
-		CommandAlias: "sp",
+		CommandAlias: "spg",
 		TargetType:   "user",
 		Target:       u.UUID.String(),
 	})
@@ -145,7 +145,7 @@ func openGroupEditor(mgr *manager.Manager, src command.Source, g *model.Group) e
 	}
 	return openEditorSession(mgr, src, manager.WebSessionCreateOptions{
 		Actor:        getActorName(src),
-		CommandAlias: "sp",
+		CommandAlias: "spg",
 		TargetType:   "group",
 		Target:       g.Name,
 	})

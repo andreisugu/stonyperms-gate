@@ -43,25 +43,25 @@ func HandleHelp(mgr *manager.Manager, src command.Source, args []string) error {
 			MsgPlain(Header("StonyPerms Commands (Page 1/4 - General)")),
 			MsgPlain(fmt.Sprintf("&7Proxy:&r &bMinekube Gate&r  &7•&r  &7Loaded:&r &e%d users&7, &e%d groups&7, &e%d tracks&r", uCount, gCount, tCount)),
 			MsgPlain(Separator()),
-			ClickableRunCmd("&b/sp info&r", "/sp info", "Display system diagnostic statistics & storage health"),
-			ClickableRunCmd("&b/sp sync&r", "/sp sync", "Hot-reload all permissions data from disk"),
-			ClickableRunCmd("&b/sp networksync&r", "/sp networksync", "Sync permissions across Gate and connected backends"),
-			ClickableCmd("&b/sp search <query> [page]&r", "/sp search ", "Search users and groups by permission or parent"),
-			ClickableCmd("&b/sp bulkupdate <scope> <update|delete> ...&r", "/sp bulkupdate ", "Mass update or delete matching nodes"),
-			ClickableCmd("&b/sp export <file>&r", "/sp export ", "Export full permissions snapshot to JSON/.json.gz"),
-			ClickableCmd("&b/sp import <file> [--replace]&r", "/sp import ", "Import permissions snapshot from file"),
-			ClickableCmd("&b/sp check <user> <perm> [context...]&r", "/sp check ", "Evaluate permission with trace"),
-			ClickableRunCmd("&b/sp editor [filter]&r", "/sp editor", "Open the interactive StonyPermsWeb editor"),
-			ClickableCmd("&b/sp applyedits <code|file <name>>&r", "/sp applyedits ", "Apply saved edits from the web editor or a .spedit file"),
-			ClickableCmd("&b/sp log notify <on|off>&r", "/sp log notify ", "Toggle LuckPerms-style editor diff broadcasts"),
-			ClickableRunCmd("&b/sp tree [root]&r", "/sp tree", "Open the interactive Permission Tree viewer"),
-			ClickableCmd("&b/sp verbose <on|off|record|paste> [filter]&r", "/sp verbose ", "Stream or record permission checks for web viewer"),
-			ClickableCmd("&b/sp creategroup <group> [weight] [displayName]&r", "/sp creategroup ", "Create a new permission group"),
-			ClickableCmd("&b/sp deletegroup <group>&r", "/sp deletegroup ", "Delete an existing group"),
-			ClickableRunCmd("&b/sp listgroups&r", "/sp listgroups", "List all configured groups ordered by weight"),
-			ClickableCmd("&b/sp createtrack <track>&r", "/sp createtrack ", "Create a new promotion track"),
-			ClickableCmd("&b/sp deletetrack <track>&r", "/sp deletetrack ", "Delete a promotion track"),
-			ClickableRunCmd("&b/sp listtracks&r", "/sp listtracks", "List all configured promotion tracks"),
+			ClickableRunCmd("&b/spg info&r", "/spg info", "Display system diagnostic statistics & storage health"),
+			ClickableRunCmd("&b/spg sync&r", "/spg sync", "Hot-reload all permissions data from disk"),
+			ClickableRunCmd("&b/spg networksync&r", "/spg networksync", "Sync permissions across Gate and connected backends"),
+			ClickableCmd("&b/spg search <query> [page]&r", "/spg search ", "Search users and groups by permission or parent"),
+			ClickableCmd("&b/spg bulkupdate <scope> <update|delete> ...&r", "/spg bulkupdate ", "Mass update or delete matching nodes"),
+			ClickableCmd("&b/spg export <file>&r", "/spg export ", "Export full permissions snapshot to JSON/.json.gz"),
+			ClickableCmd("&b/spg import <file> [--replace]&r", "/spg import ", "Import permissions snapshot from file"),
+			ClickableCmd("&b/spg check <user> <perm> [context...]&r", "/spg check ", "Evaluate permission with trace"),
+			ClickableRunCmd("&b/spg editor [filter]&r", "/spg editor", "Open the interactive StonyPermsWeb editor"),
+			ClickableCmd("&b/spg applyedits <code|file <name>>&r", "/spg applyedits ", "Apply saved edits from the web editor or a .spedit file"),
+			ClickableCmd("&b/spg log notify <on|off>&r", "/spg log notify ", "Toggle LuckPerms-style editor diff broadcasts"),
+			ClickableRunCmd("&b/spg tree [root]&r", "/spg tree", "Open the interactive Permission Tree viewer"),
+			ClickableCmd("&b/spg verbose <on|off|record|paste> [filter]&r", "/spg verbose ", "Stream or record permission checks for web viewer"),
+			ClickableCmd("&b/spg creategroup <group> [weight] [displayName]&r", "/spg creategroup ", "Create a new permission group"),
+			ClickableCmd("&b/spg deletegroup <group>&r", "/spg deletegroup ", "Delete an existing group"),
+			ClickableRunCmd("&b/spg listgroups&r", "/spg listgroups", "List all configured groups ordered by weight"),
+			ClickableCmd("&b/spg createtrack <track>&r", "/spg createtrack ", "Create a new promotion track"),
+			ClickableCmd("&b/spg deletetrack <track>&r", "/spg deletetrack ", "Delete a promotion track"),
+			ClickableRunCmd("&b/spg listtracks&r", "/spg listtracks", "List all configured promotion tracks"),
 			MsgPlain(Separator()),
 			makeHelpNavFooter(1, 4),
 		)
@@ -69,27 +69,27 @@ func HandleHelp(mgr *manager.Manager, src command.Source, args []string) error {
 	case 2:
 		components = append(components,
 			MsgPlain(Header("StonyPerms Commands (Page 2/4 - Users)")),
-			MsgPlain("&eBase Syntax:&r &b/sp user <user> <subcommand>&r  &7(Click to insert)&r"),
+			MsgPlain("&eBase Syntax:&r &b/spg user <user> <subcommand>&r  &7(Click to insert)&r"),
 			MsgPlain(Separator()),
-			ClickableCmd("&b/sp user <user> info&r", "/sp user ", "Display user UUID, primary group, parents, and nodes"),
-			ClickableCmd("&b/sp user <user> permission set <node> [true/false] [context...]&r", "/sp user ", "Set permission node"),
-			ClickableCmd("&b/sp user <user> permission unset <node> [context...]&r", "/sp user ", "Remove direct node"),
-			ClickableCmd("&b/sp user <user> permission info [page]&r", "/sp user ", "List direct permission nodes"),
-			ClickableCmd("&b/sp user <user> permission settemp <node> [val] <dur> [accumulate|replace|deny] [ctx]&r", "/sp user ", "Set temporary permission"),
-			ClickableCmd("&b/sp user <user> permission unsettemp <node> [context...]&r", "/sp user ", "Remove temporary permission"),
-			ClickableCmd("&b/sp user <user> parent add <group> [context...]&r", "/sp user ", "Add inherited parent group"),
-			ClickableCmd("&b/sp user <user> parent set <group> [context...]&r", "/sp user ", "Set sole parent & primary group"),
-			ClickableCmd("&b/sp user <user> parent remove <group> [context...]&r", "/sp user ", "Remove inherited parent group"),
-			ClickableCmd("&b/sp user <user> parent switchprimarygroup <group>&r", "/sp user ", "Switch primary group"),
-			ClickableCmd("&b/sp user <user> parent addtemp <group> <dur> [mod] [ctx]&r", "/sp user ", "Add temporary parent"),
-			ClickableCmd("&b/sp user <user> parent removetemp <group> [ctx]&r", "/sp user ", "Remove temporary parent"),
-			ClickableCmd("&b/sp user <user> parent settrack <track> <group> [ctx]&r", "/sp user ", "Set sole parent on track"),
-			ClickableCmd("&b/sp user <user> meta <set|settemp|addprefix|setprefix> ...&r", "/sp user ", "Manage meta keys & stacked affixes"),
-			ClickableCmd("&b/sp user <user> promote <track>&r", "/sp user ", "Progress player up a track"),
-			ClickableCmd("&b/sp user <user> demote <track>&r", "/sp user ", "Demote player down a track"),
-			ClickableCmd("&b/sp user <user> showtracks&r", "/sp user ", "Show user position in all tracks"),
-			ClickableCmd("&b/sp user <user> clone <target>&r", "/sp user ", "Clone user data to another user"),
-			ClickableCmd("&b/sp user <user> clear&r", "/sp user ", "Clear all permissions, parents, and metadata"),
+			ClickableCmd("&b/spg user <user> info&r", "/spg user ", "Display user UUID, primary group, parents, and nodes"),
+			ClickableCmd("&b/spg user <user> permission set <node> [true/false] [context...]&r", "/spg user ", "Set permission node"),
+			ClickableCmd("&b/spg user <user> permission unset <node> [context...]&r", "/spg user ", "Remove direct node"),
+			ClickableCmd("&b/spg user <user> permission info [page]&r", "/spg user ", "List direct permission nodes"),
+			ClickableCmd("&b/spg user <user> permission settemp <node> [val] <dur> [accumulate|replace|deny] [ctx]&r", "/spg user ", "Set temporary permission"),
+			ClickableCmd("&b/spg user <user> permission unsettemp <node> [context...]&r", "/spg user ", "Remove temporary permission"),
+			ClickableCmd("&b/spg user <user> parent add <group> [context...]&r", "/spg user ", "Add inherited parent group"),
+			ClickableCmd("&b/spg user <user> parent set <group> [context...]&r", "/spg user ", "Set sole parent & primary group"),
+			ClickableCmd("&b/spg user <user> parent remove <group> [context...]&r", "/spg user ", "Remove inherited parent group"),
+			ClickableCmd("&b/spg user <user> parent switchprimarygroup <group>&r", "/spg user ", "Switch primary group"),
+			ClickableCmd("&b/spg user <user> parent addtemp <group> <dur> [mod] [ctx]&r", "/spg user ", "Add temporary parent"),
+			ClickableCmd("&b/spg user <user> parent removetemp <group> [ctx]&r", "/spg user ", "Remove temporary parent"),
+			ClickableCmd("&b/spg user <user> parent settrack <track> <group> [ctx]&r", "/spg user ", "Set sole parent on track"),
+			ClickableCmd("&b/spg user <user> meta <set|settemp|addprefix|setprefix> ...&r", "/spg user ", "Manage meta keys & stacked affixes"),
+			ClickableCmd("&b/spg user <user> promote <track>&r", "/spg user ", "Progress player up a track"),
+			ClickableCmd("&b/spg user <user> demote <track>&r", "/spg user ", "Demote player down a track"),
+			ClickableCmd("&b/spg user <user> showtracks&r", "/spg user ", "Show user position in all tracks"),
+			ClickableCmd("&b/spg user <user> clone <target>&r", "/spg user ", "Clone user data to another user"),
+			ClickableCmd("&b/spg user <user> clear&r", "/spg user ", "Clear all permissions, parents, and metadata"),
 			MsgPlain(Separator()),
 			makeHelpNavFooter(2, 4),
 		)
@@ -97,23 +97,23 @@ func HandleHelp(mgr *manager.Manager, src command.Source, args []string) error {
 	case 3:
 		components = append(components,
 			MsgPlain(Header("StonyPerms Commands (Page 3/4 - Groups)")),
-			MsgPlain("&eBase Syntax:&r &b/sp group <group> <subcommand>&r  &7(Click to insert)&r"),
+			MsgPlain("&eBase Syntax:&r &b/spg group <group> <subcommand>&r  &7(Click to insert)&r"),
 			MsgPlain(Separator()),
-			ClickableCmd("&b/sp group <group> info&r", "/sp group ", "Display group details, display name, weight, and nodes"),
-			ClickableCmd("&b/sp group <group> setweight <weight>&r", "/sp group ", "Set group weight priority"),
-			ClickableCmd("&b/sp group <group> setdisplayname <name>&r", "/sp group ", "Set colored display name"),
-			ClickableCmd("&b/sp group <group> permission set <node> [true/false] [context...]&r", "/sp group ", "Set group permission"),
-			ClickableCmd("&b/sp group <group> permission unset <node> [context...]&r", "/sp group ", "Remove group permission"),
-			ClickableCmd("&b/sp group <group> permission settemp <node> <val> <duration> [context...]&r", "/sp group ", "Set temporary group permission"),
-			ClickableCmd("&b/sp group <group> parent add <parentGroup> [context...]&r", "/sp group ", "Inherit from parent group"),
-			ClickableCmd("&b/sp group <group> parent remove <parentGroup> [context...]&r", "/sp group ", "Remove parent group"),
-			ClickableCmd("&b/sp group <group> meta setprefix [priority] <prefix>&r", "/sp group ", "Set group prefix"),
-			ClickableCmd("&b/sp group <group> meta setsuffix [priority] <suffix>&r", "/sp group ", "Set group suffix"),
-			ClickableCmd("&b/sp group <group> rename <newName>&r", "/sp group ", "Rename group"),
-			ClickableCmd("&b/sp group <group> clone <newName>&r", "/sp group ", "Clone group to a new group"),
-			ClickableCmd("&b/sp group <group> listmembers&r", "/sp group ", "List all users in this group"),
-			ClickableCmd("&b/sp group <group> showtracks&r", "/sp group ", "Show tracks containing this group"),
-			ClickableCmd("&b/sp group <group> clear&r", "/sp group ", "Clear all nodes and parents on this group"),
+			ClickableCmd("&b/spg group <group> info&r", "/spg group ", "Display group details, display name, weight, and nodes"),
+			ClickableCmd("&b/spg group <group> setweight <weight>&r", "/spg group ", "Set group weight priority"),
+			ClickableCmd("&b/spg group <group> setdisplayname <name>&r", "/spg group ", "Set colored display name"),
+			ClickableCmd("&b/spg group <group> permission set <node> [true/false] [context...]&r", "/spg group ", "Set group permission"),
+			ClickableCmd("&b/spg group <group> permission unset <node> [context...]&r", "/spg group ", "Remove group permission"),
+			ClickableCmd("&b/spg group <group> permission settemp <node> <val> <duration> [context...]&r", "/spg group ", "Set temporary group permission"),
+			ClickableCmd("&b/spg group <group> parent add <parentGroup> [context...]&r", "/spg group ", "Inherit from parent group"),
+			ClickableCmd("&b/spg group <group> parent remove <parentGroup> [context...]&r", "/spg group ", "Remove parent group"),
+			ClickableCmd("&b/spg group <group> meta setprefix [priority] <prefix>&r", "/spg group ", "Set group prefix"),
+			ClickableCmd("&b/spg group <group> meta setsuffix [priority] <suffix>&r", "/spg group ", "Set group suffix"),
+			ClickableCmd("&b/spg group <group> rename <newName>&r", "/spg group ", "Rename group"),
+			ClickableCmd("&b/spg group <group> clone <newName>&r", "/spg group ", "Clone group to a new group"),
+			ClickableCmd("&b/spg group <group> listmembers&r", "/spg group ", "List all users in this group"),
+			ClickableCmd("&b/spg group <group> showtracks&r", "/spg group ", "Show tracks containing this group"),
+			ClickableCmd("&b/spg group <group> clear&r", "/spg group ", "Clear all nodes and parents on this group"),
 			MsgPlain(Separator()),
 			makeHelpNavFooter(3, 4),
 		)
@@ -121,22 +121,22 @@ func HandleHelp(mgr *manager.Manager, src command.Source, args []string) error {
 	case 4:
 		components = append(components,
 			MsgPlain(Header("StonyPerms Commands (Page 4/4 - Tracks/Logs)")),
-			MsgPlain("&eTrack Commands:&r &b/sp track <track> <subcommand>&r"),
-			ClickableCmd("&b/sp track <track> info&r", "/sp track ", "View progression sequence of groups in track"),
-			ClickableCmd("&b/sp track <track> append <group>&r", "/sp track ", "Append a group to end of track"),
-			ClickableCmd("&b/sp track <track> insert <group> <pos>&r", "/sp track ", "Insert a group at position (1-based)"),
-			ClickableCmd("&b/sp track <track> remove <group>&r", "/sp track ", "Remove a group from track"),
-			ClickableCmd("&b/sp track <track> rename <newName>&r", "/sp track ", "Rename the track"),
-			ClickableCmd("&b/sp track <track> clone <newName>&r", "/sp track ", "Clone track to a new track"),
-			ClickableCmd("&b/sp track <track> editor&r", "/sp track ", "Open track in the web editor"),
-			ClickableCmd("&b/sp track <track> clear&r", "/sp track ", "Clear all groups from track"),
+			MsgPlain("&eTrack Commands:&r &b/spg track <track> <subcommand>&r"),
+			ClickableCmd("&b/spg track <track> info&r", "/spg track ", "View progression sequence of groups in track"),
+			ClickableCmd("&b/spg track <track> append <group>&r", "/spg track ", "Append a group to end of track"),
+			ClickableCmd("&b/spg track <track> insert <group> <pos>&r", "/spg track ", "Insert a group at position (1-based)"),
+			ClickableCmd("&b/spg track <track> remove <group>&r", "/spg track ", "Remove a group from track"),
+			ClickableCmd("&b/spg track <track> rename <newName>&r", "/spg track ", "Rename the track"),
+			ClickableCmd("&b/spg track <track> clone <newName>&r", "/spg track ", "Clone track to a new track"),
+			ClickableCmd("&b/spg track <track> editor&r", "/spg track ", "Open track in the web editor"),
+			ClickableCmd("&b/spg track <track> clear&r", "/spg track ", "Clear all groups from track"),
 			MsgPlain(Separator()),
-			MsgPlain("&eAudit Log Commands:&r &b/sp log <subcommand>&r"),
-			ClickableRunCmd("&b/sp log recent [page]&r", "/sp log recent", "View recent administrative actions"),
-			ClickableCmd("&b/sp log search <query> [page]&r", "/sp log search ", "Search audit action logs"),
-			ClickableCmd("&b/sp log userhistory <user> [page]&r", "/sp log userhistory ", "View changes for specific user"),
-			ClickableCmd("&b/sp log grouphistory <group> [page]&r", "/sp log grouphistory ", "View changes for specific group"),
-			ClickableCmd("&b/sp log trackhistory <track> [page]&r", "/sp log trackhistory ", "View changes for specific track"),
+			MsgPlain("&eAudit Log Commands:&r &b/spg log <subcommand>&r"),
+			ClickableRunCmd("&b/spg log recent [page]&r", "/spg log recent", "View recent administrative actions"),
+			ClickableCmd("&b/spg log search <query> [page]&r", "/spg log search ", "Search audit action logs"),
+			ClickableCmd("&b/spg log userhistory <user> [page]&r", "/spg log userhistory ", "View changes for specific user"),
+			ClickableCmd("&b/spg log grouphistory <group> [page]&r", "/spg log grouphistory ", "View changes for specific group"),
+			ClickableCmd("&b/spg log trackhistory <track> [page]&r", "/spg log trackhistory ", "View changes for specific track"),
 			MsgPlain(Separator()),
 			makeHelpNavFooter(4, 4),
 		)
@@ -153,7 +153,7 @@ func makeHelpNavFooter(currentPage, totalPages int) c.Component {
 
 	// Prev button
 	if currentPage > 1 {
-		prevBtn := PageButton("&8[&b◀ Prev&8]&r", fmt.Sprintf("/sp help %d", currentPage-1), fmt.Sprintf("&eClick to go to Page %d", currentPage-1))
+		prevBtn := PageButton("&8[&b◀ Prev&8]&r", fmt.Sprintf("/spg help %d", currentPage-1), fmt.Sprintf("&eClick to go to Page %d", currentPage-1))
 		extra = append(extra, prevBtn, Msg("  "))
 	} else {
 		extra = append(extra, Msg("&8[◀ Prev]&r  "))
@@ -164,14 +164,14 @@ func makeHelpNavFooter(currentPage, totalPages int) c.Component {
 		if p == currentPage {
 			extra = append(extra, Msg(fmt.Sprintf("&e&l[%d]&r ", p)))
 		} else {
-			btn := PageButton(fmt.Sprintf("&b[%d]&r ", p), fmt.Sprintf("/sp help %d", p), fmt.Sprintf("&eClick to open Page %d", p))
+			btn := PageButton(fmt.Sprintf("&b[%d]&r ", p), fmt.Sprintf("/spg help %d", p), fmt.Sprintf("&eClick to open Page %d", p))
 			extra = append(extra, btn)
 		}
 	}
 
 	// Next button
 	if currentPage < totalPages {
-		nextBtn := PageButton("&8[&bNext ▶&8]&r", fmt.Sprintf("/sp help %d", currentPage+1), fmt.Sprintf("&eClick to go to Page %d", currentPage+1))
+		nextBtn := PageButton("&8[&bNext ▶&8]&r", fmt.Sprintf("/spg help %d", currentPage+1), fmt.Sprintf("&eClick to go to Page %d", currentPage+1))
 		extra = append(extra, Msg(" "), nextBtn)
 	} else {
 		extra = append(extra, Msg(" &8[Next ▶]&r"))
@@ -237,7 +237,7 @@ var (
 	configReloadHook   func() (string, error)
 )
 
-// SetConfigReloadHook registers the runtime callback used by /sp reloadconfig
+// SetConfigReloadHook registers the runtime callback used by /spg reloadconfig
 // to re-read config/stonyperms.toml and apply it to the live manager.
 func SetConfigReloadHook(fn func() error) {
 	if fn == nil {
@@ -290,7 +290,7 @@ func HandleReloadConfig(mgr *manager.Manager, src command.Source) error {
 // HandleCheck evaluates a permission for a user and displays the decision trace.
 func HandleCheck(mgr *manager.Manager, src command.Source, args []string) error {
 	if len(args) < 2 {
-		return src.SendMessage(Msg(Prefix + "&cUsage: /sp check <user> <permission> [context...]&r"))
+		return src.SendMessage(Msg(Prefix + "&cUsage: /spg check <user> <permission> [context...]&r"))
 	}
 
 	userName := args[0]
@@ -382,7 +382,7 @@ func HandleVerbose(mgr *manager.Manager, src command.Source, args []string) erro
 		} else if mgr.Engine().IsVerboseRecording() {
 			status = "&aRECORDING&r"
 		}
-		return src.SendMessage(Msg(Prefix+"&bVerbose mode is currently %s&b. Use &e/sp verbose <on|off|record|paste> [filter]&b.&r", status))
+		return src.SendMessage(Msg(Prefix+"&bVerbose mode is currently %s&b. Use &e/spg verbose <on|off|record|paste> [filter]&b.&r", status))
 	}
 
 	parseVerboseFilter := func(rest []string) engine.VerboseFilter {
@@ -420,11 +420,11 @@ func HandleVerbose(mgr *manager.Manager, src command.Source, args []string) erro
 
 	case "record":
 		mgr.Engine().StartVerboseRecording(getActorName(src), parseVerboseFilter(args[1:]))
-		return src.SendMessage(Msg(Prefix + "&aVerbose recording started! Run &e/sp verbose paste&a to upload to the web viewer.&r"))
+		return src.SendMessage(Msg(Prefix + "&aVerbose recording started! Run &e/spg verbose paste&a to upload to the web viewer.&r"))
 
 	case "paste", "upload":
 		rec := mgr.Engine().StopVerboseRecording()
-		created, err := mgr.CreateVerboseSession(rec, getActorName(src), "sp")
+		created, err := mgr.CreateVerboseSession(rec, getActorName(src), "spg")
 		if err != nil {
 			return src.SendMessage(Msg(Prefix+"&cFailed to upload verbose log: %v&r", err))
 		}
@@ -439,14 +439,14 @@ func HandleVerbose(mgr *manager.Manager, src command.Source, args []string) erro
 		return src.SendMessage(Msg(Prefix + "&cVerbose logging and recording disabled.&r"))
 
 	default:
-		return src.SendMessage(Msg(Prefix + "&cUsage: /sp verbose <on|off|record|paste> [filter]&r"))
+		return src.SendMessage(Msg(Prefix + "&cUsage: /spg verbose <on|off|record|paste> [filter]&r"))
 	}
 }
 
 // HandleCreateGroup creates a new group.
 func HandleCreateGroup(mgr *manager.Manager, src command.Source, args []string) error {
 	if len(args) < 1 {
-		return src.SendMessage(Msg(Prefix + "&cUsage: /sp creategroup <name> [weight] [displayName]&r"))
+		return src.SendMessage(Msg(Prefix + "&cUsage: /spg creategroup <name> [weight] [displayName]&r"))
 	}
 
 	name := strings.ToLower(strings.TrimSpace(args[0]))
@@ -479,7 +479,7 @@ func HandleCreateGroup(mgr *manager.Manager, src command.Source, args []string) 
 // HandleDeleteGroup deletes an existing group.
 func HandleDeleteGroup(mgr *manager.Manager, src command.Source, args []string) error {
 	if len(args) < 1 {
-		return src.SendMessage(Msg(Prefix + "&cUsage: /sp deletegroup <name>&r"))
+		return src.SendMessage(Msg(Prefix + "&cUsage: /spg deletegroup <name>&r"))
 	}
 
 	name := strings.ToLower(args[0])
@@ -529,7 +529,7 @@ func HandleListGroups(mgr *manager.Manager, src command.Source) error {
 // HandleCreateTrack creates a new promotion track.
 func HandleCreateTrack(mgr *manager.Manager, src command.Source, args []string) error {
 	if len(args) < 1 {
-		return src.SendMessage(Msg(Prefix + "&cUsage: /sp createtrack <name>&r"))
+		return src.SendMessage(Msg(Prefix + "&cUsage: /spg createtrack <name>&r"))
 	}
 
 	name := strings.ToLower(strings.TrimSpace(args[0]))
@@ -548,7 +548,7 @@ func HandleCreateTrack(mgr *manager.Manager, src command.Source, args []string) 
 // HandleDeleteTrack deletes a promotion track.
 func HandleDeleteTrack(mgr *manager.Manager, src command.Source, args []string) error {
 	if len(args) < 1 {
-		return src.SendMessage(Msg(Prefix + "&cUsage: /sp deletetrack <name>&r"))
+		return src.SendMessage(Msg(Prefix + "&cUsage: /spg deletetrack <name>&r"))
 	}
 
 	name := strings.ToLower(args[0])

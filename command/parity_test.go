@@ -187,7 +187,7 @@ func TestSearchBulkUpdateConfirmAndExportImportCommands(t *testing.T) {
 	_ = Dispatch(mgr, src, []string{"user", "Bob", "permission", "set", "essentials.fly", "true"})
 	_ = Dispatch(mgr, src, []string{"user", "Bob", "parent", "add", "vip"})
 
-	// /sp search
+	// /spg search
 	src.messages = nil
 	if err := Dispatch(mgr, src, []string{"search", "essentials.fly"}); err != nil {
 		t.Fatalf("search: %v", err)
@@ -197,17 +197,17 @@ func TestSearchBulkUpdateConfirmAndExportImportCommands(t *testing.T) {
 		t.Fatalf("expected search results to mention vip & Bob, got:\n%s", out)
 	}
 
-	// /sp bulkupdate preview + confirm <code>
+	// /spg bulkupdate preview + confirm <code>
 	src.messages = nil
 	if err := Dispatch(mgr, src, []string{"bulkupdate", "all", "update", "permission", "essentials.fly.v2", "permission == essentials.fly"}); err != nil {
 		t.Fatalf("bulkupdate preview: %v", err)
 	}
 	joined := strings.Join(src.messages, "\n")
-	idx := strings.Index(joined, "/sp bulkupdate confirm ")
+	idx := strings.Index(joined, "/spg bulkupdate confirm ")
 	if idx < 0 {
 		t.Fatalf("expected confirm code prompt, got:\n%s", joined)
 	}
-	codePart := strings.Fields(joined[idx+len("/sp bulkupdate confirm "):])[0]
+	codePart := strings.Fields(joined[idx+len("/spg bulkupdate confirm "):])[0]
 	code := strings.TrimRight(codePart, "]")
 
 	// Bad code fails gracefully
@@ -226,7 +226,7 @@ func TestSearchBulkUpdateConfirmAndExportImportCommands(t *testing.T) {
 		t.Fatal("expected Bob to now have essentials.fly.v2")
 	}
 
-	// /sp export -> wipe -> /sp import --replace -> /sp networksync
+	// /spg export -> wipe -> /spg import --replace -> /spg networksync
 	if err := Dispatch(mgr, src, []string{"export", "snapshot.json.gz"}); err != nil {
 		t.Fatalf("export: %v", err)
 	}
@@ -310,7 +310,7 @@ func TestDeterministicFormatContextsInfoAndCascadingRename(t *testing.T) {
 	infoOut := strings.Join(src.messages, "\n")
 	for _, expected := range []string{"Default Group:", "Primary Group Calc:", "Prefix/Suffix Stacking:", "Audit Logging:", "Revision:"} {
 		if !strings.Contains(infoOut, expected) {
-			t.Fatalf("expected %q in /sp info output, got:\n%s", expected, infoOut)
+			t.Fatalf("expected %q in /spg info output, got:\n%s", expected, infoOut)
 		}
 	}
 }

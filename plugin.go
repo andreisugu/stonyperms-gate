@@ -331,7 +331,7 @@ var Plugin = proxy.Plugin{
 			serverContexts.Delete(e.Player().ID())
 		})
 
-		// 3. Register Command aliases (/sp, /stonyperms, /spb, /spv, /perm, /perms)
+		// 3. Register Command aliases (/spg, /stonypermsgate) — leaving /sp and /stonyperms free for backends
 		command.RegisterCommands(p, mgr)
 
 		// 4. Check Gate configuration and log warning if builtin command permissions are disabled

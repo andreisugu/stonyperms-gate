@@ -406,14 +406,11 @@ func TestGroupDispatchMutatesACopy(t *testing.T) {
 	}
 }
 
-func TestGateCommandAliasesDoNotShadowBackendStonyperms(t *testing.T) {
+func TestGateCommandAliasesDoNotShadowBackendCommands(t *testing.T) {
 	aliases := GateCommandAliases()
 	want := map[string]bool{
-		"sp":             true,
 		"spg":            true,
 		"stonypermsgate": true,
-		"perm":           true,
-		"perms":          true,
 	}
 	if len(aliases) != len(want) {
 		t.Fatalf("expected %d aliases, got %v", len(want), aliases)
@@ -422,7 +419,8 @@ func TestGateCommandAliasesDoNotShadowBackendStonyperms(t *testing.T) {
 		if !want[alias] {
 			t.Fatalf("unexpected Gate command alias %q in %v", alias, aliases)
 		}
-		if alias == "stonyperms" || alias == "spb" || alias == "spv" {
+		switch alias {
+		case "sp", "stonyperms", "perm", "perms", "spb", "spv", "stonypermsvelocity":
 			t.Fatalf("Gate must not shadow %q", alias)
 		}
 	}

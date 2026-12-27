@@ -267,7 +267,7 @@ window.STONYPERMS_WIKI = [
             </li>
             <li>
               <span class="wiki-step-title">Start Velocity</span>
-              Creates <code>plugins/stonyperms/config.toml</code> in <code>standalone</code> mode with JSON storage. Run <code>/sp info</code> or <code>/sp editor</code> right away.
+              Creates <code>plugins/stonyperms/config.toml</code> in <code>standalone</code> mode with JSON storage. Run <code>/spv info</code> or <code>/spv editor</code> right away.
             </li>
             <li>
               <span class="wiki-step-title">Optional · Enable the HTTP/SSE Hub for backend servers</span>
@@ -293,7 +293,7 @@ chmod 600 plugins/stonyperms/api.token</code></pre>
             </li>
             <li>
               <span class="wiki-step-title">Start Gate &amp; edit permissions</span>
-              Creates <code>config/stonyperms.toml</code> (local JSON storage). Run <code>/sp info</code>, <code>/sp user &lt;name&gt; parent add admin</code>, or <code>/sp editor</code>.
+              Creates <code>config/stonyperms.toml</code> (local JSON storage). Run <code>/spg info</code>, <code>/spg user &lt;name&gt; parent add admin</code>, or <code>/spg editor</code>.
             </li>
             <li>
               <span class="wiki-step-title">Optional · Enable HTTP/SSE API for backends</span>
@@ -327,7 +327,7 @@ allowed_permissions = ["http.outbound", "fs.read.data", "fs.write.data"]</code><
       </div>
 
       <h2>Your First Ranks</h2>
-      <p>StonyPerms creates a <code>default</code> group automatically. Create your first rank and assign yourself admin in 4 commands (use <code>/stonyperms</code> instead of <code>/sp</code> on Pumpkin or bridge-mode backends):</p>
+      <p>StonyPerms creates a <code>default</code> group automatically. Create your first rank and assign yourself admin in 4 commands (use <code>/spg</code> on Gate, <code>/spv</code> on Velocity, or <code>/sp</code> / <code>/stonyperms</code> on Paper, Fabric, NeoForge, and Pumpkin):</p>
       <pre data-lang="commands" data-title="Create VIP and Admin groups"><code>/sp creategroup vip 30 "&amp;6[VIP]"
 /sp group vip parent add default
 /sp group vip meta setprefix 30 "&amp;6[VIP] "
@@ -354,7 +354,7 @@ allowed_permissions = ["http.outbound", "fs.read.data", "fs.write.data"]</code><
           <tr><td><strong>Source of truth</strong></td><td>Local <code>json</code>, <code>sqlite</code>, <code>mariadb</code>/<code>mysql</code>, or <code>postgresql</code></td><td>Gate or Velocity HTTP/SSE hub (<code>/v1/*</code>)</td></tr>
           <tr><td><strong>Network dependency</strong></td><td>None — zero HTTP server or tokens required</td><td>Bearer-authenticated HTTP + live <code>GET /v1/events</code> SSE</td></tr>
           <tr><td><strong>Evaluation engine</strong></td><td>In-process engine verified against shared <code>spec/</code> fixtures</td><td>Proxy evaluates; backend caches &amp; applies snapshots</td></tr>
-          <tr><td><strong>Commands registered</strong></td><td><code>/stonyperms</code> and <code>/sp</code> across all platforms</td><td><code>/stonyperms</code> only (leaves <code>/sp</code> to the proxy)</td></tr>
+          <tr><td><strong>Commands registered</strong></td><td>Game servers: <code>/sp</code>, <code>/stonyperms</code> · Gate: <code>/spg</code>, <code>/stonypermsgate</code> · Velocity: <code>/spv</code>, <code>/stonypermsvelocity</code></td><td>Game servers keep <code>/sp</code> &amp; <code>/stonyperms</code> (proxies never claim <code>/sp</code>)</td></tr>
           <tr><td><strong>Writes by default</strong></td><td>Enabled (set <code>write.enabled: false</code> for read-only)</td><td>Disabled / fail-closed (enable explicitly with a distinct write token)</td></tr>
         </tbody>
       </table>
@@ -819,8 +819,8 @@ allowed_permissions = ["http.outbound", "fs.read.data", "fs.write.data"]</code><
         <li><strong>Overlapping tokens error:</strong> Read and write tokens must never be identical.</li>
       </ul>
 
-      <h2>Why doesn't <code>/sp</code> exist on my backend?</h2>
-      <p>In <code>bridge</code> mode, backends intentionally register only <code>/stonyperms</code> so they don't collide with Gate or Velocity's <code>/sp</code> proxy command. In <code>standalone</code> mode, Paper, Fabric, NeoForge, Velocity, and Pumpkin all register both <code>/sp</code> and <code>/stonyperms</code>.</p>
+      <h2>Which command targets my proxy vs. my game server?</h2>
+      <p>StonyPerms follows LuckPerms' exact platform alias separation so proxy commands never shadow backend commands: use <code>/spg</code> (or <code>/stonypermsgate</code>) for <strong>Minekube Gate</strong>, <code>/spv</code> (or <code>/stonypermsvelocity</code>) for <strong>Velocity</strong>, and <code>/sp</code> (or <code>/stonyperms</code>) for <strong>Paper / Folia, Fabric / Quilt, NeoForge, and Pumpkin</strong> in both <code>standalone</code> and <code>bridge</code> modes.</p>
 
       <h2>Operators still have (or lost) vanilla op permissions</h2>
       <p>By default, <code>apply-to-ops: true</code> lets StonyPerms manage operators too. Set <code>apply-to-ops: false</code> if you want vanilla ops to bypass StonyPerms evaluation.</p>
@@ -841,12 +841,22 @@ allowed_permissions = ["http.outbound", "fs.read.data", "fs.write.data"]</code><
     title: "General Commands",
     heading: "General & Utility Commands",
     lead: "Diagnostics, reload/sync, search, bulk updates, exports, and StonyPermsWeb session launchers.",
-    badges: ["Proxy: /sp, /spg, /spv", "Backend: /stonyperms", "Brigadier Tab-Complete"],
+    badges: ["Game Servers: /sp, /stonyperms", "Gate: /spg", "Velocity: /spv", "Brigadier Tab-Complete"],
     keywords: "commands sp spg spv stonypermsgate stonypermsvelocity stonyperms info status sync networksync check search bulkupdate export import editor verbose tree",
     html: `
       <div class="wiki-callout note">
-        <div class="wiki-callout-title">Command Aliases (Proxy vs Backend)</div>
-        <p><strong>Gate proxy:</strong> <code>/sp</code>, <code>/spg</code>, <code>/stonypermsgate</code>, <code>/perm</code>, <code>/perms</code>. <strong>Velocity proxy:</strong> <code>/sp</code>, <code>/spv</code>, <code>/stonypermsvelocity</code>, <code>/perm</code>, <code>/perms</code>. Neither proxy claims <code>/stonyperms</code>, so <code>/stonyperms</code> always passes through to the backend game server you are standing on (for backend <code>status</code>, <code>reload</code>, local <code>check</code>/<code>verbose</code>, or standalone servers). Standalone Paper, Fabric, NeoForge, and Pumpkin servers also claim <code>/sp</code>.</p>
+        <div class="wiki-callout-title">Command Aliases (Exact LuckPerms-Style Platform Separation)</div>
+        <p>Proxy and backend commands are strictly separated so you can always control either layer without collisions:</p>
+        <table>
+          <thead>
+            <tr><th>Paper / Folia / Fabric / Quilt / NeoForge / Pumpkin</th><th>Minekube Gate Proxy</th><th>Velocity Proxy</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>/sp</code></td><td><code>/spg</code></td><td><code>/spv</code></td></tr>
+            <tr><td><code>/stonyperms</code></td><td><code>/stonypermsgate</code></td><td><code>/stonypermsvelocity</code></td></tr>
+          </tbody>
+        </table>
+        <p>Neither proxy claims <code>/sp</code> or <code>/stonyperms</code>, so those always pass through cleanly to the backend game server you are standing on (in both <code>standalone</code> and <code>bridge</code> modes). All command examples below use <code>/sp</code> — swap in <code>/spg</code> on Gate or <code>/spv</code> on Velocity.</p>
       </div>
 
       <h2>Command Reference</h2>
@@ -1444,7 +1454,7 @@ allowed_permissions = ["http.outbound", "fs.read.data", "fs.write.data"]</code><
       </table>
 
       <h2>Commands &amp; Admin Access</h2>
-      <p>Pumpkin registers <strong><code>/stonyperms</code> and <code>/sp</code></strong> in <code>standalone</code> mode, and <code>/stonyperms</code> only in <code>bridge</code> mode (leaving <code>/sp</code> to your proxy hub). Operators at permission level 3–4 pass admin and write gates automatically; non-operators use <code>stonyperms-pumpkin:admin</code> and <code>stonyperms-pumpkin:write</code>.</p>
+      <p>Pumpkin registers <strong><code>/stonyperms</code> and <code>/sp</code></strong> in both <code>standalone</code> and <code>bridge</code> modes (proxies use <code>/spg</code> on Gate and <code>/spv</code> on Velocity, so <code>/sp</code> always reaches Pumpkin cleanly). Operators at permission level 3–4 pass admin and write gates automatically; non-operators use <code>stonyperms-pumpkin:admin</code> and <code>stonyperms-pumpkin:write</code>.</p>
       <pre data-lang="commands" data-title="Pumpkin console commands"><code>/stonyperms status
 /stonyperms health                    # Live hub /v1/health check (bridge mode)
 /stonyperms check &lt;player&gt; &lt;node&gt;

@@ -328,7 +328,7 @@ func parseTempDurationAndMod(tokens []string, idx int) (time.Duration, model.Tem
 
 func handleSubjectPermission(mgr *manager.Manager, src command.Source, subj permSubject, args []string) error {
 	if len(args) < 1 {
-		return src.SendMessage(Msg(Prefix+"&cUsage: /sp %s <%s> permission <info|set|unset|settemp|unsettemp|check|clear> [args...]&r", subj.Kind(), subj.Kind()))
+		return src.SendMessage(Msg(Prefix+"&cUsage: /spg %s <%s> permission <info|set|unset|settemp|unsettemp|check|clear> [args...]&r", subj.Kind(), subj.Kind()))
 	}
 
 	action := strings.ToLower(args[0])
@@ -383,7 +383,7 @@ func handleSubjectPermission(mgr *manager.Manager, src command.Source, subj perm
 
 	case "set":
 		if len(rest) < 1 {
-			return src.SendMessage(Msg(Prefix+"&cUsage: /sp %s <%s> permission set <node> [true/false] [duration] [context...]&r", subj.Kind(), subj.Kind()))
+			return src.SendMessage(Msg(Prefix+"&cUsage: /spg %s <%s> permission set <node> [true/false] [duration] [context...]&r", subj.Kind(), subj.Kind()))
 		}
 		nodeKey := rest[0]
 		value := true
@@ -423,7 +423,7 @@ func handleSubjectPermission(mgr *manager.Manager, src command.Source, subj perm
 
 	case "unset":
 		if len(rest) < 1 {
-			return src.SendMessage(Msg(Prefix+"&cUsage: /sp %s <%s> permission unset <node> [context...]&r", subj.Kind(), subj.Kind()))
+			return src.SendMessage(Msg(Prefix+"&cUsage: /spg %s <%s> permission unset <node> [context...]&r", subj.Kind(), subj.Kind()))
 		}
 		nodeKey := rest[0]
 		contexts, ok := parseContextsOrError(src, rest[1:])
@@ -441,7 +441,7 @@ func handleSubjectPermission(mgr *manager.Manager, src command.Source, subj perm
 
 	case "settemp":
 		if len(rest) < 2 {
-			return src.SendMessage(Msg(Prefix+"&cUsage: /sp %s <%s> permission settemp <node> [true/false] <duration> [accumulate|replace|deny] [context...]&r", subj.Kind(), subj.Kind()))
+			return src.SendMessage(Msg(Prefix+"&cUsage: /spg %s <%s> permission settemp <node> [true/false] <duration> [accumulate|replace|deny] [context...]&r", subj.Kind(), subj.Kind()))
 		}
 		nodeKey := rest[0]
 		valIdx := 1
@@ -483,7 +483,7 @@ func handleSubjectPermission(mgr *manager.Manager, src command.Source, subj perm
 
 	case "unsettemp":
 		if len(rest) < 1 {
-			return src.SendMessage(Msg(Prefix+"&cUsage: /sp %s <%s> permission unsettemp <node> [context...]&r", subj.Kind(), subj.Kind()))
+			return src.SendMessage(Msg(Prefix+"&cUsage: /spg %s <%s> permission unsettemp <node> [context...]&r", subj.Kind(), subj.Kind()))
 		}
 		nodeKey := rest[0]
 		contexts, ok := parseContextsOrError(src, rest[1:])
@@ -501,7 +501,7 @@ func handleSubjectPermission(mgr *manager.Manager, src command.Source, subj perm
 
 	case "check":
 		if len(rest) < 1 {
-			return src.SendMessage(Msg(Prefix+"&cUsage: /sp %s <%s> permission check <node> [context...]&r", subj.Kind(), subj.Kind()))
+			return src.SendMessage(Msg(Prefix+"&cUsage: /spg %s <%s> permission check <node> [context...]&r", subj.Kind(), subj.Kind()))
 		}
 		return subj.CheckPermission(mgr, src, rest[0], rest[1:])
 
@@ -534,7 +534,7 @@ func handleSubjectPermission(mgr *manager.Manager, src command.Source, subj perm
 
 func handleSubjectParent(mgr *manager.Manager, src command.Source, subj permSubject, args []string) error {
 	if len(args) < 1 {
-		return src.SendMessage(Msg(Prefix+"&cUsage: /sp %s <%s> parent <info|add|set|remove|addtemp|removetemp|settrack|cleartrack|clear> [args...]&r", subj.Kind(), subj.Kind()))
+		return src.SendMessage(Msg(Prefix+"&cUsage: /spg %s <%s> parent <info|add|set|remove|addtemp|removetemp|settrack|cleartrack|clear> [args...]&r", subj.Kind(), subj.Kind()))
 	}
 
 	action := strings.ToLower(args[0])
@@ -562,7 +562,7 @@ func handleSubjectParent(mgr *manager.Manager, src command.Source, subj permSubj
 
 	case "add":
 		if len(rest) < 1 {
-			return src.SendMessage(Msg(Prefix+"&cUsage: /sp %s <%s> parent add <group> [context...]&r", subj.Kind(), subj.Kind()))
+			return src.SendMessage(Msg(Prefix+"&cUsage: /spg %s <%s> parent add <group> [context...]&r", subj.Kind(), subj.Kind()))
 		}
 		groupName := strings.ToLower(rest[0])
 		if mgr.GetGroup(groupName) == nil {
@@ -588,7 +588,7 @@ func handleSubjectParent(mgr *manager.Manager, src command.Source, subj permSubj
 
 	case "set":
 		if len(rest) < 1 {
-			return src.SendMessage(Msg(Prefix+"&cUsage: /sp %s <%s> parent set <group> [context...]&r", subj.Kind(), subj.Kind()))
+			return src.SendMessage(Msg(Prefix+"&cUsage: /spg %s <%s> parent set <group> [context...]&r", subj.Kind(), subj.Kind()))
 		}
 		groupName := strings.ToLower(rest[0])
 		if mgr.GetGroup(groupName) == nil {
@@ -628,7 +628,7 @@ func handleSubjectParent(mgr *manager.Manager, src command.Source, subj permSubj
 
 	case "remove":
 		if len(rest) < 1 {
-			return src.SendMessage(Msg(Prefix+"&cUsage: /sp %s <%s> parent remove <group> [context...]&r", subj.Kind(), subj.Kind()))
+			return src.SendMessage(Msg(Prefix+"&cUsage: /spg %s <%s> parent remove <group> [context...]&r", subj.Kind(), subj.Kind()))
 		}
 		groupName := rest[0]
 		contexts, ok := parseContextsOrError(src, rest[1:])
@@ -652,7 +652,7 @@ func handleSubjectParent(mgr *manager.Manager, src command.Source, subj permSubj
 			return src.SendMessage(Msg(Prefix + "&cGroups do not have a primary group.&r"))
 		}
 		if len(rest) < 1 {
-			return src.SendMessage(Msg(Prefix + "&cUsage: /sp user <user> parent switchprimarygroup <group>&r"))
+			return src.SendMessage(Msg(Prefix + "&cUsage: /spg user <user> parent switchprimarygroup <group>&r"))
 		}
 		groupName := strings.ToLower(rest[0])
 		if mgr.GetGroup(groupName) == nil {
@@ -680,7 +680,7 @@ func handleSubjectParent(mgr *manager.Manager, src command.Source, subj permSubj
 
 	case "addtemp":
 		if len(rest) < 2 {
-			return src.SendMessage(Msg(Prefix+"&cUsage: /sp %s <%s> parent addtemp <group> <duration> [accumulate|replace|deny] [context...]&r", subj.Kind(), subj.Kind()))
+			return src.SendMessage(Msg(Prefix+"&cUsage: /spg %s <%s> parent addtemp <group> <duration> [accumulate|replace|deny] [context...]&r", subj.Kind(), subj.Kind()))
 		}
 		groupName := strings.ToLower(rest[0])
 		if mgr.GetGroup(groupName) == nil {
@@ -722,7 +722,7 @@ func handleSubjectParent(mgr *manager.Manager, src command.Source, subj permSubj
 
 	case "removetemp":
 		if len(rest) < 1 {
-			return src.SendMessage(Msg(Prefix+"&cUsage: /sp %s <%s> parent removetemp <group> [context...]&r", subj.Kind(), subj.Kind()))
+			return src.SendMessage(Msg(Prefix+"&cUsage: /spg %s <%s> parent removetemp <group> [context...]&r", subj.Kind(), subj.Kind()))
 		}
 		groupName := rest[0]
 		contexts, ok := parseContextsOrError(src, rest[1:])
@@ -740,7 +740,7 @@ func handleSubjectParent(mgr *manager.Manager, src command.Source, subj permSubj
 
 	case "settrack":
 		if len(rest) < 2 {
-			return src.SendMessage(Msg(Prefix+"&cUsage: /sp %s <%s> parent settrack <track> <group> [context...]&r", subj.Kind(), subj.Kind()))
+			return src.SendMessage(Msg(Prefix+"&cUsage: /spg %s <%s> parent settrack <track> <group> [context...]&r", subj.Kind(), subj.Kind()))
 		}
 		trackName := rest[0]
 		targetGroup := rest[1]
@@ -755,7 +755,7 @@ func handleSubjectParent(mgr *manager.Manager, src command.Source, subj permSubj
 
 	case "cleartrack":
 		if len(rest) < 1 {
-			return src.SendMessage(Msg(Prefix+"&cUsage: /sp %s <%s> parent cleartrack <track> [context...]&r", subj.Kind(), subj.Kind()))
+			return src.SendMessage(Msg(Prefix+"&cUsage: /spg %s <%s> parent cleartrack <track> [context...]&r", subj.Kind(), subj.Kind()))
 		}
 		trackName := rest[0]
 		contexts, ok := parseContextsOrError(src, rest[1:])
@@ -801,7 +801,7 @@ func handleSubjectParent(mgr *manager.Manager, src command.Source, subj permSubj
 
 func handleSubjectMeta(mgr *manager.Manager, src command.Source, subj permSubject, args []string) error {
 	if len(args) < 1 {
-		return src.SendMessage(Msg(Prefix+"&cUsage: /sp %s <%s> meta <info|set|unset|settemp|unsettemp|addprefix|setprefix|addtempprefix|settempprefix|removeprefix|removetempprefix|addsuffix|setsuffix|addtempsuffix|settempsuffix|removesuffix|removetempsuffix|clear> [args...]&r", subj.Kind(), subj.Kind()))
+		return src.SendMessage(Msg(Prefix+"&cUsage: /spg %s <%s> meta <info|set|unset|settemp|unsettemp|addprefix|setprefix|addtempprefix|settempprefix|removeprefix|removetempprefix|addsuffix|setsuffix|addtempsuffix|settempsuffix|removesuffix|removetempsuffix|clear> [args...]&r", subj.Kind(), subj.Kind()))
 	}
 
 	action := strings.ToLower(args[0])
@@ -875,7 +875,7 @@ func handleSubjectMeta(mgr *manager.Manager, src command.Source, subj permSubjec
 
 	case "set":
 		if len(rest) < 2 {
-			return src.SendMessage(Msg(Prefix+"&cUsage: /sp %s <%s> meta set <key> <value> [context...]&r", subj.Kind(), subj.Kind()))
+			return src.SendMessage(Msg(Prefix+"&cUsage: /spg %s <%s> meta set <key> <value> [context...]&r", subj.Kind(), subj.Kind()))
 		}
 		key := rest[0]
 		contexts, core, err := splitTrailingContexts(rest[1:])
@@ -883,7 +883,7 @@ func handleSubjectMeta(mgr *manager.Manager, src command.Source, subj permSubjec
 			return src.SendMessage(Msg(Prefix+"&c%v&r", err))
 		}
 		if len(core) == 0 {
-			return src.SendMessage(Msg(Prefix+"&cUsage: /sp %s <%s> meta set <key> <value> [context...]&r", subj.Kind(), subj.Kind()))
+			return src.SendMessage(Msg(Prefix+"&cUsage: /spg %s <%s> meta set <key> <value> [context...]&r", subj.Kind(), subj.Kind()))
 		}
 		val := strings.Join(core, " ")
 		_, _ = subj.SetMetaEntry(model.MetaEntry{Key: key, Value: val, Contexts: contexts}, model.TempModifierReplace, time.Now())
@@ -895,7 +895,7 @@ func handleSubjectMeta(mgr *manager.Manager, src command.Source, subj permSubjec
 
 	case "settemp":
 		if len(rest) < 3 {
-			return src.SendMessage(Msg(Prefix+"&cUsage: /sp %s <%s> meta settemp <key> <value> <duration> [accumulate|replace|deny] [context...]&r", subj.Kind(), subj.Kind()))
+			return src.SendMessage(Msg(Prefix+"&cUsage: /spg %s <%s> meta settemp <key> <value> <duration> [accumulate|replace|deny] [context...]&r", subj.Kind(), subj.Kind()))
 		}
 		key := rest[0]
 		contexts, core, splitErr := splitTrailingContexts(rest[1:])
@@ -910,7 +910,7 @@ func handleSubjectMeta(mgr *manager.Manager, src command.Source, subj permSubjec
 			}
 		}
 		if len(core) < 2 {
-			return src.SendMessage(Msg(Prefix+"&cUsage: /sp %s <%s> meta settemp <key> <value> <duration> [accumulate|replace|deny] [context...]&r", subj.Kind(), subj.Kind()))
+			return src.SendMessage(Msg(Prefix+"&cUsage: /spg %s <%s> meta settemp <key> <value> <duration> [accumulate|replace|deny] [context...]&r", subj.Kind(), subj.Kind()))
 		}
 		durStr := core[len(core)-1]
 		dur, err := ParseDuration(durStr)
@@ -944,7 +944,7 @@ func handleSubjectMeta(mgr *manager.Manager, src command.Source, subj permSubjec
 
 	case "unset":
 		if len(rest) < 1 {
-			return src.SendMessage(Msg(Prefix+"&cUsage: /sp %s <%s> meta unset <key> [context...]&r", subj.Kind(), subj.Kind()))
+			return src.SendMessage(Msg(Prefix+"&cUsage: /spg %s <%s> meta unset <key> [context...]&r", subj.Kind(), subj.Kind()))
 		}
 		contexts, ok := parseContextsOrError(src, rest[1:])
 		if !ok {
@@ -961,7 +961,7 @@ func handleSubjectMeta(mgr *manager.Manager, src command.Source, subj permSubjec
 
 	case "unsettemp":
 		if len(rest) < 1 {
-			return src.SendMessage(Msg(Prefix+"&cUsage: /sp %s <%s> meta unsettemp <key> [context...]&r", subj.Kind(), subj.Kind()))
+			return src.SendMessage(Msg(Prefix+"&cUsage: /spg %s <%s> meta unsettemp <key> [context...]&r", subj.Kind(), subj.Kind()))
 		}
 		contexts, ok := parseContextsOrError(src, rest[1:])
 		if !ok {
@@ -1025,7 +1025,7 @@ func handleSubjectAffixSet(mgr *manager.Manager, src command.Source, subj permSu
 		affixName = "suffix"
 	}
 	if len(rest) < 1 {
-		return src.SendMessage(Msg(Prefix+"&cUsage: /sp %s <%s> meta %s [priority] <%s> ...&r", subj.Kind(), subj.Kind(), affixName, affixName))
+		return src.SendMessage(Msg(Prefix+"&cUsage: /spg %s <%s> meta %s [priority] <%s> ...&r", subj.Kind(), subj.Kind(), affixName, affixName))
 	}
 
 	contexts, core, err := splitTrailingContexts(rest)
@@ -1134,7 +1134,7 @@ func handleSubjectAffixRemove(mgr *manager.Manager, src command.Source, subj per
 		affixName = "suffix"
 	}
 	if len(rest) < 1 {
-		return src.SendMessage(Msg(Prefix+"&cUsage: /sp %s <%s> meta remove%s <priority> [value] [context...]&r", subj.Kind(), subj.Kind(), affixName))
+		return src.SendMessage(Msg(Prefix+"&cUsage: /spg %s <%s> meta remove%s <priority> [value] [context...]&r", subj.Kind(), subj.Kind(), affixName))
 	}
 	contexts, core, err := splitTrailingContexts(rest)
 	if err != nil {

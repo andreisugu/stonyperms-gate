@@ -12,10 +12,10 @@ import (
 	"github.com/andreisugu/stonyperms-gate/model"
 )
 
-// HandleUserDispatch routes /sp user <user> <subcommand> calls.
+// HandleUserDispatch routes /spg user <user> <subcommand> calls.
 func HandleUserDispatch(mgr *manager.Manager, src command.Source, args []string) error {
 	if len(args) < 1 {
-		return src.SendMessage(Msg(Prefix + "&cUsage: /sp user <username|uuid> <info|permission|parent|meta|promote|demote|clear|clone>&r"))
+		return src.SendMessage(Msg(Prefix + "&cUsage: /spg user <username|uuid> <info|permission|parent|meta|promote|demote|clear|clone>&r"))
 	}
 
 	userQuery := strings.TrimSpace(args[0])
@@ -34,7 +34,7 @@ func HandleUserDispatch(mgr *manager.Manager, src command.Source, args []string)
 		if subCmd == "editor" || subCmd == "ed" {
 			return openEditorSession(mgr, src, manager.WebSessionCreateOptions{
 				Actor:        getActorName(src),
-				CommandAlias: "sp",
+				CommandAlias: "spg",
 				TargetType:   "user",
 				Target:       userQuery,
 			})
@@ -79,7 +79,7 @@ func HandleUserDispatch(mgr *manager.Manager, src command.Source, args []string)
 		return src.SendMessage(Msg(Prefix+"&aCleared all permissions, parents, and metadata for user &e%s&a.&r", user.Username))
 	case "clone":
 		if len(rest) < 1 {
-			return src.SendMessage(Msg(Prefix + "&cUsage: /sp user <user> clone <target>&r"))
+			return src.SendMessage(Msg(Prefix + "&cUsage: /spg user <user> clone <target>&r"))
 		}
 		targetName := strings.TrimSpace(rest[0])
 		targetUser := mgr.GetUserByNameCopy(targetName)
@@ -202,7 +202,7 @@ func handleUserMeta(mgr *manager.Manager, src command.Source, u *model.User, arg
 
 func handleUserPromote(mgr *manager.Manager, src command.Source, u *model.User, args []string) error {
 	if len(args) < 1 {
-		return src.SendMessage(Msg(Prefix + "&cUsage: /sp user <user> promote <track>&r"))
+		return src.SendMessage(Msg(Prefix + "&cUsage: /spg user <user> promote <track>&r"))
 	}
 	trackName := args[0]
 	fromGroup, toGroup, err := mgr.PromoteUser(u, trackName, getActorName(src))
@@ -214,7 +214,7 @@ func handleUserPromote(mgr *manager.Manager, src command.Source, u *model.User, 
 
 func handleUserDemote(mgr *manager.Manager, src command.Source, u *model.User, args []string) error {
 	if len(args) < 1 {
-		return src.SendMessage(Msg(Prefix + "&cUsage: /sp user <user> demote <track>&r"))
+		return src.SendMessage(Msg(Prefix + "&cUsage: /spg user <user> demote <track>&r"))
 	}
 	trackName := args[0]
 	fromGroup, toGroup, err := mgr.DemoteUser(u, trackName, getActorName(src))

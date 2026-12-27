@@ -10,10 +10,10 @@ import (
 	"github.com/andreisugu/stonyperms-gate/manager"
 )
 
-// HandleTrackDispatch routes /sp track <track> <subcommand> calls.
+// HandleTrackDispatch routes /spg track <track> <subcommand> calls.
 func HandleTrackDispatch(mgr *manager.Manager, src command.Source, args []string) error {
 	if len(args) < 1 {
-		return src.SendMessage(Msg(Prefix + "&cUsage: /sp track <track> <info|append|insert|remove|clear|rename|clone|editor>&r"))
+		return src.SendMessage(Msg(Prefix + "&cUsage: /spg track <track> <info|append|insert|remove|clear|rename|clone|editor>&r"))
 	}
 
 	trackName := strings.ToLower(strings.TrimSpace(args[0]))
@@ -25,7 +25,7 @@ func HandleTrackDispatch(mgr *manager.Manager, src command.Source, args []string
 	// Command handlers mutate a copy, never the published record.
 	track := mgr.GetTrackCopy(trackName)
 	if track == nil {
-		return src.SendMessage(Msg(Prefix+"&cTrack '&e%s&c' does not exist. Use &b/sp createtrack %s&c to create it.&r", trackName, trackName))
+		return src.SendMessage(Msg(Prefix+"&cTrack '&e%s&c' does not exist. Use &b/spg createtrack %s&c to create it.&r", trackName, trackName))
 	}
 
 	if len(subArgs) == 0 || strings.EqualFold(subArgs[0], "info") {
@@ -50,7 +50,7 @@ func HandleTrackDispatch(mgr *manager.Manager, src command.Source, args []string
 	switch subCmd {
 	case "append", "add":
 		if len(rest) < 1 {
-			return src.SendMessage(Msg(Prefix + "&cUsage: /sp track <track> append <group>&r"))
+			return src.SendMessage(Msg(Prefix + "&cUsage: /spg track <track> append <group>&r"))
 		}
 		groupName := strings.ToLower(rest[0])
 		if mgr.GetGroup(groupName) == nil {
@@ -67,7 +67,7 @@ func HandleTrackDispatch(mgr *manager.Manager, src command.Source, args []string
 
 	case "insert":
 		if len(rest) < 2 {
-			return src.SendMessage(Msg(Prefix + "&cUsage: /sp track <track> insert <group> <position>&r"))
+			return src.SendMessage(Msg(Prefix + "&cUsage: /spg track <track> insert <group> <position>&r"))
 		}
 		groupName := strings.ToLower(rest[0])
 		pos, err := strconv.Atoi(rest[1])
@@ -91,7 +91,7 @@ func HandleTrackDispatch(mgr *manager.Manager, src command.Source, args []string
 
 	case "remove":
 		if len(rest) < 1 {
-			return src.SendMessage(Msg(Prefix + "&cUsage: /sp track <track> remove <group>&r"))
+			return src.SendMessage(Msg(Prefix + "&cUsage: /spg track <track> remove <group>&r"))
 		}
 		groupName := strings.ToLower(rest[0])
 		if !track.Remove(groupName) {
@@ -113,7 +113,7 @@ func HandleTrackDispatch(mgr *manager.Manager, src command.Source, args []string
 
 	case "rename":
 		if len(rest) < 1 {
-			return src.SendMessage(Msg(Prefix + "&cUsage: /sp track <track> rename <newName>&r"))
+			return src.SendMessage(Msg(Prefix + "&cUsage: /spg track <track> rename <newName>&r"))
 		}
 		newName := strings.ToLower(strings.TrimSpace(rest[0]))
 		renamed, _, err := mgr.RenameTrack(track.Name, newName, getActorName(src))
@@ -124,7 +124,7 @@ func HandleTrackDispatch(mgr *manager.Manager, src command.Source, args []string
 
 	case "clone":
 		if len(rest) < 1 {
-			return src.SendMessage(Msg(Prefix + "&cUsage: /sp track <track> clone <newName>&r"))
+			return src.SendMessage(Msg(Prefix + "&cUsage: /spg track <track> clone <newName>&r"))
 		}
 		newName := strings.ToLower(strings.TrimSpace(rest[0]))
 		if !entityNamePattern.MatchString(newName) {
@@ -142,7 +142,7 @@ func HandleTrackDispatch(mgr *manager.Manager, src command.Source, args []string
 	case "editor", "ed":
 		return openEditorSession(mgr, src, manager.WebSessionCreateOptions{
 			Actor:        getActorName(src),
-			CommandAlias: "sp",
+			CommandAlias: "spg",
 			TargetType:   "track",
 			Target:       track.Name,
 		})

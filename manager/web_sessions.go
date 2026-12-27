@@ -381,7 +381,7 @@ func (m *Manager) CreateEditorSession(opts WebSessionCreateOptions) (*EditorSess
 	}
 	commandAlias := strings.TrimSpace(opts.CommandAlias)
 	if commandAlias == "" {
-		commandAlias = "sp"
+		commandAlias = "spg"
 	}
 	actor := strings.TrimSpace(opts.Actor)
 	if actor == "" {
@@ -1140,7 +1140,7 @@ func (m *Manager) CreateVerboseSession(rec engine.VerboseRecording, actor, comma
 		actor = "Console"
 	}
 	if strings.TrimSpace(commandAlias) == "" {
-		commandAlias = "sp"
+		commandAlias = "spg"
 	}
 
 	filterDesc := "any"
@@ -1284,7 +1284,7 @@ func (m *Manager) CreateTreeSessionForPlayer(
 		actor = "Console"
 	}
 	if strings.TrimSpace(commandAlias) == "" {
-		commandAlias = "sp"
+		commandAlias = "spg"
 	}
 
 	normalizedRoot := strings.TrimSpace(root)

@@ -53,8 +53,8 @@ primary_group_calculation = "stored"
 # Enable automatic audit logging for all administrative commands.
 audit_log = true
 
-# Zero-knowledge E2E-encrypted ephemeral paste relay for /sp editor, /sp tree,
-# /sp verbose paste, and short /sp applyedits p1_ codes when http_api is disabled.
+# Zero-knowledge E2E-encrypted ephemeral paste relay for /spg editor, /spg tree,
+# /spg verbose paste, and short /spg applyedits p1_ codes when http_api is disabled.
 # Encryption keys stay strictly inside the URL #fragment / command code (never sent to the relay).
 # Set to "" / "disabled" / "none" / "off" to disable external paste requests completely
 # and always use inline #data=sp1_... URLs. Must be https:// (or loopback http:// for testing).
@@ -130,7 +130,7 @@ write_rate_limit_burst = 30
 sse_enabled = true
 sse_max_clients = 32
 
-# Public origin used in /sp editor, /sp verbose paste, and /sp tree links.
+# Public origin used in /spg editor, /spg verbose paste, and /spg tree links.
 # Leave empty to derive it from listen. Set this behind a reverse proxy or HTTPS termination.
 # Example: editor_public_url = "https://perms.example.com"
 editor_public_url = ""

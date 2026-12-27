@@ -804,6 +804,40 @@
     return `<span class="mode-pill e2e e2e-inline" title="Zero-knowledge AES-256-GCM encrypted via ${esc(STATE.pasteRelay)} — key never leaves your browser">E2E Encrypted · ${esc(relayHostLabel(STATE.pasteRelay))}</span>`;
   }
 
+  function resolveApplyCommandSpec(rawAlias) {
+    const normalized = String(rawAlias || 'sp').trim().replace(/^\/+/, '').toLowerCase();
+    if (normalized === 'spg' || normalized === 'stonypermsgate') {
+      const primaryAlias = normalized === 'stonypermsgate' ? 'stonypermsgate' : 'spg';
+      const secondaryAlias = primaryAlias === 'spg' ? 'stonypermsgate' : 'spg';
+      return {
+        primaryAlias,
+        secondaryAlias,
+        primaryLabel: `Gate Proxy Command (/${primaryAlias} applyedits)`,
+        secondaryLabel: `Alternate Gate Alias (/${secondaryAlias} applyedits)`,
+      };
+    }
+    if (normalized === 'spv' || normalized === 'stonypermsvelocity') {
+      const primaryAlias = normalized === 'stonypermsvelocity' ? 'stonypermsvelocity' : 'spv';
+      const secondaryAlias = primaryAlias === 'spv' ? 'stonypermsvelocity' : 'spv';
+      return {
+        primaryAlias,
+        secondaryAlias,
+        primaryLabel: `Velocity Proxy Command (/${primaryAlias} applyedits)`,
+        secondaryLabel: `Alternate Velocity Alias (/${secondaryAlias} applyedits)`,
+      };
+    }
+    const primaryAlias = normalized === 'stonyperms' ? 'stonyperms' : 'sp';
+    const secondaryAlias = primaryAlias === 'stonyperms' ? 'sp' : 'stonyperms';
+    return {
+      primaryAlias,
+      secondaryAlias,
+      primaryLabel: `Game Server Command (/${primaryAlias} applyedits)`,
+      secondaryLabel: primaryAlias === 'stonyperms'
+        ? 'Short Alias Command (/sp applyedits)'
+        : 'Full Alias Command (/stonyperms applyedits)',
+    };
+  }
+
   function recoveryCommandForRoute(route) {
     if (route === '/verbose') return '/sp verbose paste';
     if (route === '/tree') return '/sp tree';
@@ -3137,16 +3171,11 @@
       }
     }
     const preferredCode = applyCode || pasteApplyCode || portableCode;
-    const rawAlias = String((STATE.editor && STATE.editor.metadata && STATE.editor.metadata.commandAlias) || 'sp').trim().replace(/^\/+/, '').toLowerCase();
-    const primaryIsLong = rawAlias === 'stonyperms';
-    const primaryAlias = primaryIsLong ? 'stonyperms' : 'sp';
-    const secondaryAlias = primaryIsLong ? 'sp' : 'stonyperms';
-    const primaryLabel = primaryIsLong
-      ? 'Backend / Standalone Command (/stonyperms applyedits)'
-      : 'Gate / Proxy Command (/sp applyedits)';
-    const secondaryLabel = primaryIsLong
-      ? 'Short Alias Command (/sp applyedits)'
-      : 'Backend Server Command (/stonyperms applyedits)';
+    const cmdSpec = resolveApplyCommandSpec(STATE.editor && STATE.editor.metadata && STATE.editor.metadata.commandAlias);
+    const primaryAlias = cmdSpec.primaryAlias;
+    const secondaryAlias = cmdSpec.secondaryAlias;
+    const primaryLabel = cmdSpec.primaryLabel;
+    const secondaryLabel = cmdSpec.secondaryLabel;
     const primaryCmd = preferredCode ? `/${primaryAlias} applyedits ${preferredCode}` : '';
     const portableCodeOnly = preferredCode.startsWith('sp1_') || preferredCode.startsWith('sp2_') || preferredCode.startsWith('p1_');
     const secondaryCmd = portableCodeOnly ? `/${secondaryAlias} applyedits ${preferredCode}` : '';
@@ -3238,7 +3267,7 @@
 
     const longWarning = (!liveResult && tooLong) ? `
       <div class="val-pill val-false" style="padding:10px 12px;width:100%;justify-content:flex-start;white-space:normal">
-        This code is ${preferredCode.length} characters — Minecraft chat allows 256. Download the <code>.spedit</code> file, place it in the server's <code>imports/</code> folder (Gate: <code>config/stonyperms/imports/</code>; Java: <code>data/imports/</code>), then run <code>/sp applyedits file &lt;name&gt;</code> or <code>/stonyperms applyedits file &lt;name&gt;</code>.
+        This code is ${preferredCode.length} characters — Minecraft chat allows 256. Download the <code>.spedit</code> file, place it in the server's <code>imports/</code> folder (Gate: <code>config/stonyperms/imports/</code>; Java: <code>data/imports/</code>), then run <code>/${esc(primaryAlias)} applyedits file &lt;name&gt;</code>.
       </div>
     ` : '';
 

@@ -56,7 +56,7 @@ Get StonyPerms running on **Minekube Gate** in 3 steps:
 2. **Extra step — enable Gate's built-in command checks**
    In Gate's `config.yml`, set `requireBuiltinCommandPermissions: true`. Without this, Gate's built-in commands (`/server`, `/send`, `/glist`) skip permission checks.
 3. **Start Gate & manage permissions**
-   First boot creates `config/stonyperms.toml` using local JSON storage — ready to use right away. Run `/sp info` to verify, `/sp user <name> parent add admin` to grant a group, or `/sp editor` to open the browser editor.
+   First boot creates `config/stonyperms.toml` using local JSON storage — ready to use right away. Run `/spg info` to verify, `/spg user <name> parent add admin` to grant a group, or `/spg editor` to open the browser editor.
 
 ### Connecting backend servers? (Paper, Folia, Fabric, Quilt, NeoForge, Pumpkin)
 
@@ -82,10 +82,10 @@ Already running LuckPerms? Migrate your entire setup in two commands — groups,
 /lp export lp-migration
 
 # 2. Copy lp-migration.json.gz into StonyPerms' exports/ folder and run:
-/sp import luckperms lp-migration.json.gz --replace
+/spg import luckperms lp-migration.json.gz --replace
 ```
 
-Staff muscle memory carries over directly: `/sp` implements full LuckPerms-style command parity (`creategroup`, `deletegroup`, `listgroups`, `createtrack`, `listtracks`, `user`/`group`/`track`/`log`, `settemp`, `addtemp`, `promote`/`demote`, `clone`, `clear`, `bulkupdate`, `verbose`, `tree`).
+Staff muscle memory carries over directly: `/spg` (`/stonypermsgate`) implements full LuckPerms-style command parity (leaving `/sp` and `/stonyperms` free for backend game servers) (`creategroup`, `deletegroup`, `listgroups`, `createtrack`, `listtracks`, `user`/`group`/`track`/`log`, `settemp`, `addtemp`, `promote`/`demote`, `clone`, `clear`, `bulkupdate`, `verbose`, `tree`).
 
 > **Supported Versions Policy:** StonyPerms targets the modern unobfuscated Minecraft era: **Minecraft 26.4.1+ / Java 25+** on Paper/Folia, Fabric/Quilt, and NeoForge, with **Minekube Gate**, **Velocity 4.4+**, and **PumpkinMC 0.3.1+** following their own host versions (their Minecraft range comes from the proxy or server). Legacy Minecraft `1.8`–`1.21` backports are not supported today and are not a committed roadmap item; a low-priority Paper/Folia compatibility investigation is tracked internally. If you need older versions today, LuckPerms remains the right choice for that line.
 
@@ -109,14 +109,14 @@ StonyPerms is one unified permissions suite across proxies and Minecraft server 
 
 ## ✨ Key Features
 
-- **Full Admin CLI (`/sp`):** Complete `user`, `group`, `track`, `check`, `search`, `bulkupdate`, `export`/`import`, `networksync`, `verbose`, and `log` trees with Brigadier auto-completion.
+- **Full Admin CLI (`/spg`):** Complete `user`, `group`, `track`, `check`, `search`, `bulkupdate`, `export`/`import`, `networksync`, `verbose`, and `log` trees with Brigadier auto-completion.
 - **Exact, Wildcard, Shorthand & Regex Evaluation:** Resolves exact nodes (`gate.command.server`), sub-wildcards (`gate.command.*`, `*`), explicit `false` denials, shorthand expansion (`{a,b}`, `(a|b)`, `{1-5}`), RE2 regular expressions (`r=...`), deterministic context-specificity tie-breaking, and circular inheritance protection.
-- **Primary Group Calculation & Tracks:** Supports `stored`, `parents-by-weight`, and `all-parents-by-weight` primary group resolution alongside ordered promotion tracks (`promote`, `demote`, `settrack`, `cleartrack`), cascading group rename (`/sp group <group> rename <new>`), and atomic track rename (`/sp track <track> rename <new>`).
+- **Primary Group Calculation & Tracks:** Supports `stored`, `parents-by-weight`, and `all-parents-by-weight` primary group resolution alongside ordered promotion tracks (`promote`, `demote`, `settrack`, `cleartrack`), cascading group rename (`/spg group <group> rename <new>`), and atomic track rename (`/spg track <track> rename <new>`).
 - **Dynamic Contexts, Temp Modifiers & Affix Stacking:** Per-server contexts (`server=lobby`) and expiring nodes/parents/meta/prefixes/suffixes with `accumulate`, `replace`, and `deny` collision modifiers, plus optional priority-ordered prefix/suffix stacking with custom spacers and deduplication.
 - **Multi-Backend Storage (`json`, `sqlite`, `mariadb`/`mysql`, `postgresql`):** Crash-safe atomic flat-file JSON by default or pure-Go (`CGO_ENABLED=0`) SQL databases implementing the canonical schema v1 defined in [`spec/SPEC.md`](spec/SPEC.md) — interoperable with [`stonyperms-java`](https://github.com/andreisugu/stonyperms-java) standalone mode.
 - **v0.2 Scoped HTTP API & Live SSE Stream:** Opt-in cross-server synchronization (`GET /v1/events` SSE invalidation, `ETag` snapshots, batch queries, idempotent audited writes, and multi-token rotation) for Paper / Folia, Fabric / Quilt, web stores, and stats pipelines.
 - **Full Backend Family Support:** Backends connect via [`stonyperms-java`](https://github.com/andreisugu/stonyperms-java) — Paper / Folia (same jar with `api-version: '26.1'`, `folia-supported: true`, and region-safe `EntityScheduler` / `GlobalRegionScheduler` / `AsyncScheduler` execution), Fabric / Quilt (standard Fabric mod jar loaded natively by Quilt Loader with Fabric API + `fabric-permissions-api`), NeoForge (`PermissionAPI`), and Velocity — plus [`stonyperms-pumpkin`](https://github.com/andreisugu/stonyperms-pumpkin) for PumpkinMC.
-- **Built-In StonyPermsWeb Suite ([`stonyperms.192015145.xyz`](https://stonyperms.192015145.xyz/)):** Embedded (`//go:embed`) & GitHub-Pages-hosted Web Permissions Editor (`/sp editor`), Verbose Viewer (`/sp verbose record` + `paste`), Permission Tree Viewer (`/sp tree`), built-in Wiki, and `Ctrl+K` quick search with one-click **Live Save**, **SP1E zero-knowledge E2E-encrypted ephemeral pastes** (`#p=<id>.<key>`, `p1_` apply codes), and portable `sp1_`/`sp2_` offline fallback.
+- **Built-In StonyPermsWeb Suite ([`stonyperms.192015145.xyz`](https://stonyperms.192015145.xyz/)):** Embedded (`//go:embed`) & GitHub-Pages-hosted Web Permissions Editor (`/spg editor`), Verbose Viewer (`/spg verbose record` + `paste`), Permission Tree Viewer (`/spg tree`), built-in Wiki, and `Ctrl+K` quick search with one-click **Live Save**, **SP1E zero-knowledge E2E-encrypted ephemeral pastes** (`#p=<id>.<key>`, `p1_` apply codes), and portable `sp1_`/`sp2_` offline fallback.
 - **Cross-Language Conformance Spec (`spec/`):** Shared evaluation fixtures, mutation vectors, SQL schema v1, and SHA-256 manifest verified in CI alongside [`stonyperms-java`](https://github.com/andreisugu/stonyperms-java) and [`stonyperms-pumpkin`](https://github.com/andreisugu/stonyperms-pumpkin).
 
 ---
@@ -172,9 +172,9 @@ Database passwords are resolved in priority order without committing secrets to 
 3. `database.password_file` file path (trailing CR/LF trimmed)
 
 ### Migrating Between Backends
-1. Export your current dataset (works from JSON or SQL): `/sp export backup.json` *(or `.json.gz`)*.
+1. Export your current dataset (works from JSON or SQL): `/spg export backup.json` *(or `.json.gz`)*.
 2. Update `storage_type` and `[standalone.database]` in `config/stonyperms.toml` and restart Gate.
-3. Restore cleanly into the new backend: `/sp import backup.json confirm`.
+3. Restore cleanly into the new backend: `/spg import backup.json confirm`.
 
 ---
 
@@ -182,12 +182,12 @@ Database passwords are resolved in priority order without committing secrets to 
 
 | Tool | Command | What It Does |
 | :--- | :--- | :--- |
-| **Web Permissions Editor** | `/sp editor [filter]`<br>`/sp user <user> editor`<br>`/sp group <group> editor`<br>`/sp track <track> editor` | Edit groups, tracks, users, weights, prefixes/suffixes, meta keys, expiry & contexts with autocomplete and **Live Save** (`POST /v1/editor/sessions/{token}/save`) or portable `/sp applyedits <code>`. |
-| **Verbose Viewer** | `/sp verbose record [filter]`<br>`/sp verbose paste` | Silently capture evaluated checks in Gate (`2000` bounded ring) and inspect `true` / `false` / `undefined` results & resolution sources in the browser. |
-| **Permission Tree** | `/sp tree [root]` | Browse registered Gate + stored + Paper / Folia, Fabric / Quilt, and NeoForge plugin permissions as an expandable tree. |
+| **Web Permissions Editor** | `/spg editor [filter]`<br>`/spg user <user> editor`<br>`/spg group <group> editor`<br>`/spg track <track> editor` | Edit groups, tracks, users, weights, prefixes/suffixes, meta keys, expiry & contexts with autocomplete and **Live Save** (`POST /v1/editor/sessions/{token}/save`) or portable `/spg applyedits <code>`. |
+| **Verbose Viewer** | `/spg verbose record [filter]`<br>`/spg verbose paste` | Silently capture evaluated checks in Gate (`2000` bounded ring) and inspect `true` / `false` / `undefined` results & resolution sources in the browser. |
+| **Permission Tree** | `/spg tree [root]` | Browse registered Gate + stored + Paper / Folia, Fabric / Quilt, and NeoForge plugin permissions as an expandable tree. |
 | **Built-In Wiki & Demo** | [Live StonyPermsWeb](https://stonyperms.192015145.xyz/) | Hosted on GitHub Pages with interactive **View Demo**, full command wiki, and `Ctrl+K` global search; embedded directly on Gate's HTTP server when `[http_api] enabled = true`. |
 
-Set `[http_api].editor_public_url` in `config/stonyperms.toml` if Gate sits behind an HTTPS reverse proxy. When `[http_api].enabled = false`, `/sp editor`, `/sp tree`, and `/sp verbose paste` use **SP1E zero-knowledge E2E-encrypted ephemeral pastes** (AES-256-GCM with the 256-bit key strictly inside the URL `#fragment`, 1-hour TTL, deleted on apply, and short `/sp applyedits p1_<id>.<key>` codes). In-game players get compact `[Open Web Editor] [Copy URL]` chat buttons. If the relay is unreachable or disabled (`web_paste_url = ""`), StonyPerms automatically falls back to inline `#data=sp1_...` links and offline `sp1_`/`sp2_` codes. See [`relay/README.md`](relay/README.md) to self-host the Cloudflare Worker or Go `stonyperms-relay` binary.
+Set `[http_api].editor_public_url` in `config/stonyperms.toml` if Gate sits behind an HTTPS reverse proxy. When `[http_api].enabled = false`, `/spg editor`, `/spg tree`, and `/spg verbose paste` use **SP1E zero-knowledge E2E-encrypted ephemeral pastes** (AES-256-GCM with the 256-bit key strictly inside the URL `#fragment`, 1-hour TTL, deleted on apply, and short `/spg applyedits p1_<id>.<key>` codes). In-game players get compact `[Open Web Editor] [Copy URL]` chat buttons. If the relay is unreachable or disabled (`web_paste_url = ""`), StonyPerms automatically falls back to inline `#data=sp1_...` links and offline `sp1_`/`sp2_` codes. See [`relay/README.md`](relay/README.md) to self-host the Cloudflare Worker or Go `stonyperms-relay` binary.
 
 ---
 
@@ -207,7 +207,7 @@ enabled = true
 listen = "127.0.0.1:8737"
 token_file = "config/stonyperms-api.token"
 sse_enabled = true
-# Public link origin for /sp editor when players use a hostname/reverse proxy
+# Public link origin for /spg editor when players use a hostname/reverse proxy
 # editor_public_url = "https://perms.example.com"
 
 # Opt-in write tier (keep false unless trusted store/bridge writers need remote mutations)
@@ -287,109 +287,109 @@ sse_max_clients = 32
 
 ## ⌨️ Commands
 
-**Aliases:** `/sp`, `/spg`, `/stonypermsgate`, `/perm`, `/perms` *(Gate intentionally does not claim `/stonyperms` so it always passes through to backend Paper, Fabric, NeoForge, and Pumpkin servers)*
+**Aliases:** `/spg`, `/stonypermsgate` *(Gate intentionally does not claim `/sp` or `/stonyperms` so both always pass through to backend Paper, Fabric, NeoForge, and Pumpkin servers — matching LuckPerms' proxy alias separation)*
 
 ### General Commands
 
 | Command | Description |
 | :--- | :--- |
-| `/sp info` | Show loaded counts, storage engine/target, and verbose state |
-| `/sp sync` / `/sp reload` | Hot-reload permissions data from the active storage backend |
-| `/sp networksync` | Reload storage & broadcast live SSE update across connected backends |
-| `/sp search <permission\|group.<name>> [page]` | Search users and groups matching a node or parent |
-| `/sp bulkupdate <all\|users\|groups> <update\|delete> ...` | Preview (60s `confirm <code>`) or `--confirm` bulk changes |
-| `/sp export <file>` | Export groups, tracks & users to JSON or `.json.gz` |
-| `/sp import <file> [--replace]` | Restore or merge permissions from an export snapshot |
-| `/sp check <user> <permission> [context...]` | Trace an evaluated permission check |
-| `/sp verbose <on \| off \| record> [filter]` | Stream live permission checks to chat/console |
-| `/sp creategroup <group> [weight] [displayName]` | Create a new permission group |
-| `/sp deletegroup <group>` | Delete an existing group |
-| `/sp listgroups` | List all groups ordered by weight |
-| `/sp createtrack <track>` | Create a new promotion track |
-| `/sp deletetrack <track>` | Delete a promotion track |
-| `/sp listtracks` | List all configured promotion tracks |
+| `/spg info` | Show loaded counts, storage engine/target, and verbose state |
+| `/spg sync` / `/spg reload` | Hot-reload permissions data from the active storage backend |
+| `/spg networksync` | Reload storage & broadcast live SSE update across connected backends |
+| `/spg search <permission\|group.<name>> [page]` | Search users and groups matching a node or parent |
+| `/spg bulkupdate <all\|users\|groups> <update\|delete> ...` | Preview (60s `confirm <code>`) or `--confirm` bulk changes |
+| `/spg export <file>` | Export groups, tracks & users to JSON or `.json.gz` |
+| `/spg import <file> [--replace]` | Restore or merge permissions from an export snapshot |
+| `/spg check <user> <permission> [context...]` | Trace an evaluated permission check |
+| `/spg verbose <on \| off \| record> [filter]` | Stream live permission checks to chat/console |
+| `/spg creategroup <group> [weight] [displayName]` | Create a new permission group |
+| `/spg deletegroup <group>` | Delete an existing group |
+| `/spg listgroups` | List all groups ordered by weight |
+| `/spg createtrack <track>` | Create a new promotion track |
+| `/spg deletetrack <track>` | Delete a promotion track |
+| `/spg listtracks` | List all configured promotion tracks |
 
 ### Quick Examples
 
 ```text
-/sp user Steve parent add admin
-/sp user Alex parent addtemp vip 7d
-/sp group default permission set gate.command.server true server=lobby
-/sp group moderator meta setprefix 50 "&9[Mod] "
-/sp user Steve promote ranks
+/spg user Steve parent add admin
+/spg user Alex parent addtemp vip 7d
+/spg group default permission set gate.command.server true server=lobby
+/spg group moderator meta setprefix 50 "&9[Mod] "
+/spg user Steve promote ranks
 ```
 
 <details>
 <summary><strong>Full User, Group, Track & Audit Log CLI Reference</strong></summary>
 
-#### User (`/sp user <user> ...`)
+#### User (`/spg user <user> ...`)
 ```text
-/sp user <user> info
-/sp user <user> permission info [page]
-/sp user <user> permission set <node> [true/false] [context...]
-/sp user <user> permission unset <node> [context...]
-/sp user <user> permission settemp <node> [true/false] <duration> [accumulate|replace|deny] [context...]
-/sp user <user> permission unsettemp <node> [context...]
-/sp user <user> permission check <node> [context...]
-/sp user <user> permission clear [context...]
+/spg user <user> info
+/spg user <user> permission info [page]
+/spg user <user> permission set <node> [true/false] [context...]
+/spg user <user> permission unset <node> [context...]
+/spg user <user> permission settemp <node> [true/false] <duration> [accumulate|replace|deny] [context...]
+/spg user <user> permission unsettemp <node> [context...]
+/spg user <user> permission check <node> [context...]
+/spg user <user> permission clear [context...]
 
-/sp user <user> parent info
-/sp user <user> parent set <group> [context...]
-/sp user <user> parent add <group> [context...]
-/sp user <user> parent remove <group> [context...]
-/sp user <user> parent switchprimarygroup <group>
-/sp user <user> parent addtemp <group> <duration> [accumulate|replace|deny] [context...]
-/sp user <user> parent removetemp <group> [context...]
-/sp user <user> parent settrack <track> <group> [context...]
-/sp user <user> parent cleartrack <track> [context...]
-/sp user <user> parent clear [context...]
+/spg user <user> parent info
+/spg user <user> parent set <group> [context...]
+/spg user <user> parent add <group> [context...]
+/spg user <user> parent remove <group> [context...]
+/spg user <user> parent switchprimarygroup <group>
+/spg user <user> parent addtemp <group> <duration> [accumulate|replace|deny] [context...]
+/spg user <user> parent removetemp <group> [context...]
+/spg user <user> parent settrack <track> <group> [context...]
+/spg user <user> parent cleartrack <track> [context...]
+/spg user <user> parent clear [context...]
 
-/sp user <user> meta info
-/sp user <user> meta set <key> <value> [context...]
-/sp user <user> meta unset <key> [context...]
-/sp user <user> meta settemp <key> <value> <duration> [accumulate|replace|deny] [context...]
-/sp user <user> meta unsettemp <key> [context...]
-/sp user <user> meta addprefix <priority> <prefix> [context...]
-/sp user <user> meta setprefix [priority] <prefix> [context...]
-/sp user <user> meta addtempprefix <priority> <prefix> <duration> [accumulate|replace|deny] [context...]
-/sp user <user> meta settempprefix [priority] <prefix> <duration> [accumulate|replace|deny] [context...]
-/sp user <user> meta removeprefix <priority> [prefix] [context...]
-/sp user <user> meta removetempprefix <priority> [prefix] [context...]
-/sp user <user> meta addsuffix <priority> <suffix> [context...]
-/sp user <user> meta setsuffix [priority] <suffix> [context...]
-/sp user <user> meta addtempsuffix <priority> <suffix> <duration> [accumulate|replace|deny] [context...]
-/sp user <user> meta settempsuffix [priority] <suffix> <duration> [accumulate|replace|deny] [context...]
-/sp user <user> meta removesuffix <priority> [suffix] [context...]
-/sp user <user> meta removetempsuffix <priority> [suffix] [context...]
-/sp user <user> meta clear [all|prefix|suffix|meta]
+/spg user <user> meta info
+/spg user <user> meta set <key> <value> [context...]
+/spg user <user> meta unset <key> [context...]
+/spg user <user> meta settemp <key> <value> <duration> [accumulate|replace|deny] [context...]
+/spg user <user> meta unsettemp <key> [context...]
+/spg user <user> meta addprefix <priority> <prefix> [context...]
+/spg user <user> meta setprefix [priority] <prefix> [context...]
+/spg user <user> meta addtempprefix <priority> <prefix> <duration> [accumulate|replace|deny] [context...]
+/spg user <user> meta settempprefix [priority] <prefix> <duration> [accumulate|replace|deny] [context...]
+/spg user <user> meta removeprefix <priority> [prefix] [context...]
+/spg user <user> meta removetempprefix <priority> [prefix] [context...]
+/spg user <user> meta addsuffix <priority> <suffix> [context...]
+/spg user <user> meta setsuffix [priority] <suffix> [context...]
+/spg user <user> meta addtempsuffix <priority> <suffix> <duration> [accumulate|replace|deny] [context...]
+/spg user <user> meta settempsuffix [priority] <suffix> <duration> [accumulate|replace|deny] [context...]
+/spg user <user> meta removesuffix <priority> [suffix] [context...]
+/spg user <user> meta removetempsuffix <priority> [suffix] [context...]
+/spg user <user> meta clear [all|prefix|suffix|meta]
 
-/sp user <user> promote <track>
-/sp user <user> demote <track>
-/sp user <user> showtracks
-/sp user <user> clone <target_user>
-/sp user <user> clear
+/spg user <user> promote <track>
+/spg user <user> demote <track>
+/spg user <user> showtracks
+/spg user <user> clone <target_user>
+/spg user <user> clear
 ```
 
-#### Group (`/sp group <group> ...`)
+#### Group (`/spg group <group> ...`)
 ```text
-/sp group <group> info
-/sp group <group> setweight <weight>
-/sp group <group> setdisplayname <displayName>
-/sp group <group> rename <newName>   # cascades across users, child groups & tracks
-/sp group <group> clone <newName>
-/sp group <group> listmembers
-/sp group <group> showtracks
-/sp group <group> clear
+/spg group <group> info
+/spg group <group> setweight <weight>
+/spg group <group> setdisplayname <displayName>
+/spg group <group> rename <newName>   # cascades across users, child groups & tracks
+/spg group <group> clone <newName>
+/spg group <group> listmembers
+/spg group <group> showtracks
+/spg group <group> clear
 
-/sp group <group> permission <info|set|unset|settemp|unsettemp|check|clear> ...
-/sp group <group> parent <info|add|set|remove|addtemp|removetemp|settrack|cleartrack|clear> ...
-/sp group <group> meta <info|set|unset|settemp|unsettemp|addprefix|setprefix|addtempprefix|settempprefix|removeprefix|removetempprefix|addsuffix|setsuffix|addtempsuffix|settempsuffix|removesuffix|removetempsuffix|clear> ...
+/spg group <group> permission <info|set|unset|settemp|unsettemp|check|clear> ...
+/spg group <group> parent <info|add|set|remove|addtemp|removetemp|settrack|cleartrack|clear> ...
+/spg group <group> meta <info|set|unset|settemp|unsettemp|addprefix|setprefix|addtempprefix|settempprefix|removeprefix|removetempprefix|addsuffix|setsuffix|addtempsuffix|settempsuffix|removesuffix|removetempsuffix|clear> ...
 ```
 
 #### Tracks & Audit Log
 ```text
-/sp track <track> <info|append|insert|remove|rename|clone|editor|clear> ...
-/sp log <recent|search|userhistory|grouphistory|trackhistory> ...
+/spg track <track> <info|append|insert|remove|rename|clone|editor|clear> ...
+/spg log <recent|search|userhistory|grouphistory|trackhistory> ...
 ```
 
 </details>

@@ -12,10 +12,10 @@ import (
 	"github.com/andreisugu/stonyperms-gate/model"
 )
 
-// HandleGroupDispatch routes /sp group <group> <subcommand> calls.
+// HandleGroupDispatch routes /spg group <group> <subcommand> calls.
 func HandleGroupDispatch(mgr *manager.Manager, src command.Source, args []string) error {
 	if len(args) < 1 {
-		return src.SendMessage(Msg(Prefix + "&cUsage: /sp group <group> <info|permission|parent|meta|setweight|setdisplayname|rename|clone|listmembers|clear>&r"))
+		return src.SendMessage(Msg(Prefix + "&cUsage: /spg group <group> <info|permission|parent|meta|setweight|setdisplayname|rename|clone|listmembers|clear>&r"))
 	}
 
 	groupName := strings.ToLower(strings.TrimSpace(args[0]))
@@ -27,7 +27,7 @@ func HandleGroupDispatch(mgr *manager.Manager, src command.Source, args []string
 	// Command handlers mutate a copy, never the published record.
 	group := mgr.GetGroupCopy(groupName)
 	if group == nil {
-		return src.SendMessage(Msg(Prefix+"&cGroup '&e%s&c' does not exist. Use &b/sp creategroup %s&c to create it.&r", groupName, groupName))
+		return src.SendMessage(Msg(Prefix+"&cGroup '&e%s&c' does not exist. Use &b/spg creategroup %s&c to create it.&r", groupName, groupName))
 	}
 
 	if len(subArgs) == 0 || strings.EqualFold(subArgs[0], "info") {
@@ -48,7 +48,7 @@ func HandleGroupDispatch(mgr *manager.Manager, src command.Source, args []string
 		return handleGroupMeta(mgr, src, group, rest)
 	case "setweight", "weight":
 		if len(rest) < 1 {
-			return src.SendMessage(Msg(Prefix + "&cUsage: /sp group <group> setweight <weight>&r"))
+			return src.SendMessage(Msg(Prefix + "&cUsage: /spg group <group> setweight <weight>&r"))
 		}
 		weight, err := strconv.Atoi(rest[0])
 		if err != nil {
@@ -63,7 +63,7 @@ func HandleGroupDispatch(mgr *manager.Manager, src command.Source, args []string
 
 	case "setdisplayname", "displayname":
 		if len(rest) < 1 {
-			return src.SendMessage(Msg(Prefix + "&cUsage: /sp group <group> setdisplayname <name>&r"))
+			return src.SendMessage(Msg(Prefix + "&cUsage: /spg group <group> setdisplayname <name>&r"))
 		}
 		displayName := strings.Join(rest, " ")
 		group.DisplayName = displayName
@@ -75,7 +75,7 @@ func HandleGroupDispatch(mgr *manager.Manager, src command.Source, args []string
 
 	case "rename":
 		if len(rest) < 1 {
-			return src.SendMessage(Msg(Prefix + "&cUsage: /sp group <group> rename <newName>&r"))
+			return src.SendMessage(Msg(Prefix + "&cUsage: /spg group <group> rename <newName>&r"))
 		}
 		newName := strings.ToLower(strings.TrimSpace(rest[0]))
 		renamed, _, err := mgr.RenameGroup(group.Name, newName, getActorName(src))
@@ -86,7 +86,7 @@ func HandleGroupDispatch(mgr *manager.Manager, src command.Source, args []string
 
 	case "clone":
 		if len(rest) < 1 {
-			return src.SendMessage(Msg(Prefix + "&cUsage: /sp group <group> clone <newName>&r"))
+			return src.SendMessage(Msg(Prefix + "&cUsage: /spg group <group> clone <newName>&r"))
 		}
 		newName := strings.ToLower(strings.TrimSpace(rest[0]))
 		if !entityNamePattern.MatchString(newName) {

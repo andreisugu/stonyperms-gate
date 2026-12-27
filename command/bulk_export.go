@@ -102,10 +102,10 @@ func takePendingBulk(code string, actor string) (pendingBulkEntry, bool) {
 	return entry, true
 }
 
-// HandleSearch executes /sp search <permission|group.<group>> [page].
+// HandleSearch executes /spg search <permission|group.<group>> [page].
 func HandleSearch(mgr *manager.Manager, src command.Source, args []string) error {
 	if len(args) < 1 {
-		return src.SendMessage(Msg(Prefix + "&cUsage: /sp search <permission|group.<group>> [page]&r"))
+		return src.SendMessage(Msg(Prefix + "&cUsage: /spg search <permission|group.<group>> [page]&r"))
 	}
 
 	page := 1
@@ -170,17 +170,17 @@ func HandleSearch(mgr *manager.Manager, src command.Source, args []string) error
 
 	if totalPages > 1 {
 		if page > 1 {
-			_ = src.SendMessage(PageButton("&8[&b◀ Prev Search Page&8]&r", fmt.Sprintf("/sp search %s %d", res.Query, page-1), "&eView previous search page"))
+			_ = src.SendMessage(PageButton("&8[&b◀ Prev Search Page&8]&r", fmt.Sprintf("/spg search %s %d", res.Query, page-1), "&eView previous search page"))
 		}
 		if page < totalPages {
-			_ = src.SendMessage(PageButton("&8[&bNext Search Page ▶&8]&r", fmt.Sprintf("/sp search %s %d", res.Query, page+1), "&eView next search page"))
+			_ = src.SendMessage(PageButton("&8[&bNext Search Page ▶&8]&r", fmt.Sprintf("/spg search %s %d", res.Query, page+1), "&eView next search page"))
 		}
 	}
 	return nil
 }
 
-// HandleBulkUpdate executes /sp bulkupdate <all|users|groups> <update|delete> [field value] [constraints...] [--confirm]
-// or /sp bulkupdate confirm <code>.
+// HandleBulkUpdate executes /spg bulkupdate <all|users|groups> <update|delete> [field value] [constraints...] [--confirm]
+// or /spg bulkupdate confirm <code>.
 func HandleBulkUpdate(mgr *manager.Manager, src command.Source, args []string) error {
 	if len(args) < 1 {
 		return sendBulkUsage(src)
@@ -188,7 +188,7 @@ func HandleBulkUpdate(mgr *manager.Manager, src command.Source, args []string) e
 
 	if strings.EqualFold(args[0], "confirm") {
 		if len(args) < 2 {
-			return src.SendMessage(Msg(Prefix + "&cUsage: /sp bulkupdate confirm <code>&r"))
+			return src.SendMessage(Msg(Prefix + "&cUsage: /spg bulkupdate confirm <code>&r"))
 		}
 		entry, ok := takePendingBulk(args[1], getActorName(src))
 		if !ok {
@@ -223,7 +223,7 @@ func HandleBulkUpdate(mgr *manager.Manager, src command.Source, args []string) e
 	constraintTokens := filtered
 	if action == "update" {
 		if len(filtered) < 2 {
-			return src.SendMessage(Msg(Prefix + "&cUsage: /sp bulkupdate <all|users|groups> update <field> <value> [constraints...] [--confirm]&r"))
+			return src.SendMessage(Msg(Prefix + "&cUsage: /spg bulkupdate <all|users|groups> update <field> <value> [constraints...] [--confirm]&r"))
 		}
 		field = filtered[0]
 		value = filtered[1]
@@ -261,12 +261,12 @@ func HandleBulkUpdate(mgr *manager.Manager, src command.Source, args []string) e
 
 	code := storePendingBulk(opts, preview, getActorName(src))
 	_ = src.SendMessage(Msg(Prefix+"&eBulk update preview (expires in 60s): &b%d&e groups, &b%d&e users, &a%d&e nodes matched.&r", preview.GroupsChanged, preview.UsersChanged, preview.NodesAffected))
-	_ = src.SendMessage(ClickableRunCmd(fmt.Sprintf("&8[&aConfirm Bulk Update: &f/sp bulkupdate confirm %s&8]&r", code), "/sp bulkupdate confirm "+code, "&eClick to apply this bulk update"))
+	_ = src.SendMessage(ClickableRunCmd(fmt.Sprintf("&8[&aConfirm Bulk Update: &f/spg bulkupdate confirm %s&8]&r", code), "/spg bulkupdate confirm "+code, "&eClick to apply this bulk update"))
 	return nil
 }
 
 func sendBulkUsage(src command.Source) error {
-	return src.SendMessage(Msg(Prefix + "&cUsage: /sp bulkupdate <all|users|groups> <update <field> <value>|delete> [where] [\"<field> <==|!=|~~|!~> <pattern>\"...] [--confirm] | confirm <code>&r"))
+	return src.SendMessage(Msg(Prefix + "&cUsage: /spg bulkupdate <all|users|groups> <update <field> <value>|delete> [where] [\"<field> <==|!=|~~|!~> <pattern>\"...] [--confirm] | confirm <code>&r"))
 }
 
 func sendBulkSummary(src command.Source, s manager.BulkUpdateSummary) error {
@@ -309,10 +309,10 @@ func parseBulkConstraints(tokens []string) ([]manager.BulkConstraint, error) {
 	return out, nil
 }
 
-// HandleExport executes /sp export <filename>.
+// HandleExport executes /spg export <filename>.
 func HandleExport(mgr *manager.Manager, src command.Source, args []string) error {
 	if len(args) < 1 {
-		return src.SendMessage(Msg(Prefix + "&cUsage: /sp export <filename.json|filename.json.gz>&r"))
+		return src.SendMessage(Msg(Prefix + "&cUsage: /spg export <filename.json|filename.json.gz>&r"))
 	}
 	path, bundle, err := mgr.ExportToFile(args[0], getActorName(src))
 	if err != nil {
@@ -321,10 +321,10 @@ func HandleExport(mgr *manager.Manager, src command.Source, args []string) error
 	return src.SendMessage(Msg(Prefix+"&aExported &e%d&a groups, &e%d&a tracks, &e%d&a users to &b%s&a.&r", len(bundle.Groups), len(bundle.Tracks), len(bundle.Users), filepath.Base(path)))
 }
 
-// HandleImport executes /sp import [luckperms] <filename> [--replace].
+// HandleImport executes /spg import [luckperms] <filename> [--replace].
 func HandleImport(mgr *manager.Manager, src command.Source, args []string) error {
 	if len(args) < 1 {
-		return src.SendMessage(Msg(Prefix + "&cUsage: /sp import [luckperms] <filename> [--replace]&r"))
+		return src.SendMessage(Msg(Prefix + "&cUsage: /spg import [luckperms] <filename> [--replace]&r"))
 	}
 	replace := false
 	forceLuckPerms := false
@@ -343,7 +343,7 @@ func HandleImport(mgr *manager.Manager, src command.Source, args []string) error
 		}
 	}
 	if filename == "" {
-		return src.SendMessage(Msg(Prefix + "&cUsage: /sp import [luckperms] <filename> [--replace]&r"))
+		return src.SendMessage(Msg(Prefix + "&cUsage: /spg import [luckperms] <filename> [--replace]&r"))
 	}
 	var (
 		summary manager.ImportSummary

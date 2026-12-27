@@ -22,13 +22,14 @@ func (f SuggestionFunc) Suggestions(ctx *brigodier.CommandContext, builder *brig
 }
 
 // GateCommandAliases returns the command names registered on Minekube Gate.
-// /stonyperms is intentionally NOT claimed on the proxy so it always passes
-// through to backend servers (Paper, Fabric, NeoForge, Pumpkin).
+// Gate intentionally claims only /spg and /stonypermsgate (matching LuckPerms'
+// proxy command separation) so /spg and /stonyperms always pass through cleanly
+// to backend game servers (Paper, Fabric, NeoForge, Pumpkin).
 func GateCommandAliases() []string {
-	return []string{"sp", "spg", "stonypermsgate", "perm", "perms"}
+	return []string{"spg", "stonypermsgate"}
 }
 
-// RegisterCommands registers /sp, /spg, /stonypermsgate, /perm, and /perms into Gate's command registry.
+// RegisterCommands registers /spg and /stonypermsgate into Gate's command registry.
 func RegisterCommands(p *proxy.Proxy, mgr *manager.Manager) {
 	for _, alias := range GateCommandAliases() {
 		p.Command().Register(buildCommandTree(alias, p, mgr))
@@ -208,7 +209,7 @@ func Dispatch(mgr *manager.Manager, src command.Source, args []string) error {
 		}
 		return HandleImport(mgr, src, rest)
 	default:
-		return src.SendMessage(Msg(Prefix+"&cUnknown subcommand '&e%s&c'. Type &b/sp&c for help.&r", root))
+		return src.SendMessage(Msg(Prefix+"&cUnknown subcommand '&e%s&c'. Type &b/spg&c for help.&r", root))
 	}
 }
 
@@ -258,7 +259,7 @@ func buildSuggestions(p *proxy.Proxy, mgr *manager.Manager) SuggestionFunc {
 		var currentWordPrefix string
 
 		if len(args) == 0 {
-			// User typed "/sp " -> ready for root subcommand at the cursor
+			// User typed "/spg " -> ready for root subcommand at the cursor
 			wordStart = len(input)
 			currentWordPrefix = ""
 		} else if trailingSpace {

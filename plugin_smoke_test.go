@@ -32,9 +32,10 @@ func freeLoopbackAddr(t *testing.T) string {
 
 // TestRealGateProxyPluginBootSmoke boots a real Minekube Gate proxy.Proxy with
 // stonyperms.Plugin registered and verifies end-to-end plugin initialization:
-// SQLite storage, /sp + /stonyperms command registration on Gate's brigodier
-// dispatcher, HTTP auth tiers (401/403/200), live write tier, injected web UI
-// version, SSE connected frame, and clean context-cancelled shutdown.
+// SQLite storage, /spg + /stonypermsgate command registration on Gate's brigodier
+// dispatcher (without shadowing backend /sp or /stonyperms), HTTP auth tiers
+// (401/403/200), live write tier, injected web UI version, SSE connected frame,
+// and clean context-cancelled shutdown.
 func TestRealGateProxyPluginBootSmoke(t *testing.T) {
 	tmpDir := t.TempDir()
 	apiAddr := freeLoopbackAddr(t)
@@ -104,10 +105,15 @@ api_sse_enabled = true
 		t.Fatalf("expected seeded default and admin groups")
 	}
 
-	// 2. Real Gate brigodier command registration
-	for _, alias := range []string{"sp", "stonyperms"} {
+	// 2. Real Gate brigodier command registration (proxy-only aliases, never shadowing backend /sp or /stonyperms)
+	for _, alias := range []string{"spg", "stonypermsgate"} {
 		if !p.Command().Has(alias) {
 			t.Fatalf("expected Gate command manager to register /%s", alias)
+		}
+	}
+	for _, forbidden := range []string{"sp", "stonyperms", "perm", "perms", "spb", "spv"} {
+		if p.Command().Has(forbidden) {
+			t.Fatalf("Gate command manager must not shadow backend/other-proxy command /%s", forbidden)
 		}
 	}
 

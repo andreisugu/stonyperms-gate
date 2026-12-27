@@ -140,6 +140,7 @@ function loadAppHelpers(locationUrl = "https://stonyperms.github.io/editor") {
     extractFunction(APP_JS, "decodeStrictPasteKey"),
     extractFunction(APP_JS, "validateRelayUrl"),
     extractFunction(APP_JS, "relayHostLabel"),
+    extractFunction(APP_JS, "resolveApplyCommandSpec"),
     extractFunction(APP_JS, "recoveryCommandForRoute"),
     extractFunction(APP_JS, "buildPasteError"),
     extractFunction(APP_JS, "parsePasteFragment"),
@@ -158,7 +159,7 @@ function loadAppHelpers(locationUrl = "https://stonyperms.github.io/editor") {
     extractFunction(APP_JS, "isStaticAppHost"),
     extractFunction(APP_JS, "isLoopbackHost"),
     extractFunction(APP_JS, "resolveApiOrigin"),
-    "({ esc, md5Bytes, offlinePlayerUuid, bytesToBase64Url, base64UrlToBytes, decodeStrictPasteKey, validateRelayUrl, relayHostLabel, recoveryCommandForRoute, buildPasteError, parsePasteFragment, sealSp1eEnvelope, openSp1eEnvelope, deleteMetaKeyCaseInsensitive, validateStandaloneImportCode, resolveNewUserEntry, applyMetaDockEntry, parseExpiryInput, gzipBytes, gunzipBytesCapped, readResponseBytesCapped, encodePortableSp1, decodePortableSp1, isStaticAppHost, isLoopbackHost, resolveApiOrigin })",
+    "({ esc, md5Bytes, offlinePlayerUuid, bytesToBase64Url, base64UrlToBytes, decodeStrictPasteKey, validateRelayUrl, relayHostLabel, resolveApplyCommandSpec, recoveryCommandForRoute, buildPasteError, parsePasteFragment, sealSp1eEnvelope, openSp1eEnvelope, deleteMetaKeyCaseInsensitive, validateStandaloneImportCode, resolveNewUserEntry, applyMetaDockEntry, parseExpiryInput, gzipBytes, gunzipBytesCapped, readResponseBytesCapped, encodePortableSp1, decodePortableSp1, isStaticAppHost, isLoopbackHost, resolveApiOrigin })",
   ].join("\n;\n");
 
   const sandbox = {
@@ -265,6 +266,23 @@ test("decodePortableSp1 round-trips valid payloads and enforces 64 KiB gzip cap"
 test("save modal .spedit hint documents both Gate and Java import directories", () => {
   assert.match(APP_JS, /config\/stonyperms\/imports\//);
   assert.match(APP_JS, /data\/imports\//);
+});
+
+test("resolveApplyCommandSpec maps Gate, Velocity, and backend aliases with LuckPerms-style separation", () => {
+  const { resolveApplyCommandSpec } = loadAppHelpers();
+  assert.equal(resolveApplyCommandSpec("spg").primaryAlias, "spg");
+  assert.equal(resolveApplyCommandSpec("spg").secondaryAlias, "stonypermsgate");
+  assert.equal(resolveApplyCommandSpec("stonypermsgate").primaryAlias, "stonypermsgate");
+  assert.equal(resolveApplyCommandSpec("stonypermsgate").secondaryAlias, "spg");
+  assert.equal(resolveApplyCommandSpec("spv").primaryAlias, "spv");
+  assert.equal(resolveApplyCommandSpec("spv").secondaryAlias, "stonypermsvelocity");
+  assert.equal(resolveApplyCommandSpec("stonypermsvelocity").primaryAlias, "stonypermsvelocity");
+  assert.equal(resolveApplyCommandSpec("stonypermsvelocity").secondaryAlias, "spv");
+  assert.equal(resolveApplyCommandSpec("sp").primaryAlias, "sp");
+  assert.equal(resolveApplyCommandSpec("sp").secondaryAlias, "stonyperms");
+  assert.equal(resolveApplyCommandSpec("stonyperms").primaryAlias, "stonyperms");
+  assert.equal(resolveApplyCommandSpec("stonyperms").secondaryAlias, "sp");
+  assert.equal(resolveApplyCommandSpec("").primaryAlias, "sp");
 });
 
 test("resolveNewUserEntry checks username and UUID case-insensitively", () => {

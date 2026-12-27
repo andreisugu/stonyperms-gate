@@ -13,7 +13,7 @@ import (
 
 const pageSize = 8
 
-// HandleLogDispatch routes /sp log <subcommand> calls.
+// HandleLogDispatch routes /spg log <subcommand> calls.
 func HandleLogDispatch(mgr *manager.Manager, src command.Source, args []string) error {
 	if len(args) > 0 && strings.EqualFold(args[0], "notify") {
 		if !checkPerm(src, "stonyperms.log.notify") {
@@ -24,7 +24,7 @@ func HandleLogDispatch(mgr *manager.Manager, src command.Source, args []string) 
 			if !mgr.LogNotifyEnabled(getActorName(src)) {
 				state = "off"
 			}
-			return src.SendMessage(Msg(Prefix+"&7Editor change notifications are &e%s&7. Usage: &b/sp log notify <on|off>&r", state))
+			return src.SendMessage(Msg(Prefix+"&7Editor change notifications are &e%s&7. Usage: &b/spg log notify <on|off>&r", state))
 		}
 		switch strings.ToLower(args[1]) {
 		case "on", "true", "enable", "enabled":
@@ -34,7 +34,7 @@ func HandleLogDispatch(mgr *manager.Manager, src command.Source, args []string) 
 			mgr.SetLogNotify(getActorName(src), false)
 			return src.SendMessage(Msg(Prefix + "&eEditor change notifications muted.&r"))
 		default:
-			return src.SendMessage(Msg(Prefix + "&cUsage: /sp log notify <on|off>&r"))
+			return src.SendMessage(Msg(Prefix + "&cUsage: /spg log notify <on|off>&r"))
 		}
 	}
 	if len(args) == 0 || strings.EqualFold(args[0], "recent") {
@@ -53,7 +53,7 @@ func HandleLogDispatch(mgr *manager.Manager, src command.Source, args []string) 
 	switch subCmd {
 	case "search":
 		if len(rest) < 1 {
-			return src.SendMessage(Msg(Prefix + "&cUsage: /sp log search <query> [page]&r"))
+			return src.SendMessage(Msg(Prefix + "&cUsage: /spg log search <query> [page]&r"))
 		}
 		query := strings.ToLower(rest[0])
 		page := 1
@@ -72,7 +72,7 @@ func HandleLogDispatch(mgr *manager.Manager, src command.Source, args []string) 
 
 	case "userhistory", "user":
 		if len(rest) < 1 {
-			return src.SendMessage(Msg(Prefix + "&cUsage: /sp log userhistory <user> [page]&r"))
+			return src.SendMessage(Msg(Prefix + "&cUsage: /spg log userhistory <user> [page]&r"))
 		}
 		userQuery := strings.ToLower(rest[0])
 		page := 1
@@ -91,7 +91,7 @@ func HandleLogDispatch(mgr *manager.Manager, src command.Source, args []string) 
 
 	case "grouphistory", "group":
 		if len(rest) < 1 {
-			return src.SendMessage(Msg(Prefix + "&cUsage: /sp log grouphistory <group> [page]&r"))
+			return src.SendMessage(Msg(Prefix + "&cUsage: /spg log grouphistory <group> [page]&r"))
 		}
 		groupQuery := strings.ToLower(rest[0])
 		page := 1
@@ -110,7 +110,7 @@ func HandleLogDispatch(mgr *manager.Manager, src command.Source, args []string) 
 
 	case "trackhistory", "track":
 		if len(rest) < 1 {
-			return src.SendMessage(Msg(Prefix + "&cUsage: /sp log trackhistory <track> [page]&r"))
+			return src.SendMessage(Msg(Prefix + "&cUsage: /spg log trackhistory <track> [page]&r"))
 		}
 		trackQuery := strings.ToLower(rest[0])
 		page := 1
