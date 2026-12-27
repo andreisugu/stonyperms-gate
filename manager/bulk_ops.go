@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path"
 	"path/filepath"
@@ -18,7 +19,10 @@ import (
 	"github.com/andreisugu/stonyperms-gate/model"
 )
 
-const exportSchemaVersion = 1
+const (
+	exportSchemaVersion = 1
+	maxImportFileBytes  = 16 << 20 // 16 MiB cap for imported .json/.json.gz files
+)
 
 func deriveExportDir(store any) string {
 	if s, ok := store.(interface{ BaseDir() string }); ok {
@@ -65,7 +69,7 @@ type SearchResult struct {
 // (`group.<name>` / `parent:<name>` / permission exact or wildcard pattern).
 func (m *Manager) Search(query string) SearchResult {
 	clean := strings.ToLower(strings.TrimSpace(query))
-	res := SearchResult{Query: clean}
+	res := SearchResult{Query: clean, GroupHits: []SearchHit{}, UserHits: []SearchHit{}}
 	if clean == "" {
 		return res
 	}
@@ -250,7 +254,7 @@ func validateBulkOptions(opts BulkUpdateOptions) (BulkUpdateOptions, error) {
 			return opts, fmt.Errorf("invalid bulkupdate field %q (expected permission, server, or world)", opts.Field)
 		}
 		if opts.Field == "permission" {
-			opts.Value = strings.ToLower(opts.Value)
+			opts.Value = model.NormalizePermissionKey(opts.Value)
 		}
 		if opts.Value == "" {
 			return opts, errors.New("bulkupdate value cannot be empty for update action")
@@ -270,7 +274,9 @@ func validateBulkOptions(opts BulkUpdateOptions) (BulkUpdateOptions, error) {
 		default:
 			return opts, fmt.Errorf("invalid constraint operator %q (expected ==, !=, ~~, or !~)", c.Operator)
 		}
-		if f == "permission" || f == "value" {
+		if f == "permission" {
+			opts.Constraints[i].Pattern = model.NormalizePermissionKey(c.Pattern)
+		} else if f == "value" {
 			opts.Constraints[i].Pattern = strings.ToLower(strings.TrimSpace(c.Pattern))
 		} else {
 			opts.Constraints[i].Pattern = strings.TrimSpace(c.Pattern)
@@ -578,6 +584,13 @@ func (m *Manager) ExportToFile(filename, actor string) (string, *ExportBundle, e
 	if err := os.MkdirAll(filepath.Dir(fullPath), 0o755); err != nil {
 		return "", nil, err
 	}
+	if err := ensurePathWithinDir(exportDir, fullPath); err != nil {
+		return "", nil, err
+	}
+	tmp := fullPath + ".tmp"
+	if err := ensurePathWithinDir(exportDir, tmp); err != nil {
+		return "", nil, err
+	}
 
 	rawJSON, err := json.MarshalIndent(bundle, "", "  ")
 	if err != nil {
@@ -600,7 +613,6 @@ func (m *Manager) ExportToFile(filename, actor string) (string, *ExportBundle, e
 		payload = rawJSON
 	}
 
-	tmp := fullPath + ".tmp"
 	if err := os.WriteFile(tmp, payload, 0o600); err != nil {
 		return "", nil, err
 	}
@@ -633,8 +645,11 @@ func (m *Manager) importFromFileWithFormat(filename, forcedFormat string, replac
 	if err != nil {
 		return ImportSummary{}, err
 	}
+	if err := ensurePathWithinDir(exportDir, fullPath); err != nil {
+		return ImportSummary{}, err
+	}
 
-	data, err := os.ReadFile(fullPath)
+	data, err := readBoundedFile(fullPath, maxImportFileBytes)
 	if err != nil {
 		return ImportSummary{}, err
 	}
@@ -643,13 +658,15 @@ func (m *Manager) importFromFileWithFormat(filename, forcedFormat string, replac
 		if gzErr != nil {
 			return ImportSummary{}, gzErr
 		}
-		var out bytes.Buffer
-		if _, readErr := out.ReadFrom(gz); readErr != nil {
-			_ = gz.Close()
+		decompressed, readErr := io.ReadAll(io.LimitReader(gz, maxImportFileBytes+1))
+		_ = gz.Close()
+		if readErr != nil {
 			return ImportSummary{}, readErr
 		}
-		_ = gz.Close()
-		data = out.Bytes()
+		if int64(len(decompressed)) > maxImportFileBytes {
+			return ImportSummary{}, fmt.Errorf("decompressed import exceeds maximum size of %d bytes", maxImportFileBytes)
+		}
+		data = decompressed
 	}
 
 	var bundle ExportBundle
@@ -668,6 +685,10 @@ func (m *Manager) importFromFileWithFormat(filename, forcedFormat string, replac
 	}
 
 	m.mu.Lock()
+	defGroup := strings.ToLower(strings.TrimSpace(m.defaultGroup))
+	if defGroup == "" {
+		defGroup = "default"
+	}
 	if replace {
 		keepGroups := make(map[string]struct{}, len(bundle.Groups))
 		for _, g := range bundle.Groups {
@@ -676,6 +697,7 @@ func (m *Manager) importFromFileWithFormat(filename, forcedFormat string, replac
 			}
 		}
 		keepGroups["default"] = struct{}{}
+		keepGroups[defGroup] = struct{}{}
 		for name := range m.groups {
 			if _, keep := keepGroups[name]; !keep {
 				if err := m.storage.DeleteGroup(name); err != nil {
@@ -740,6 +762,14 @@ func (m *Manager) importFromFileWithFormat(filename, forcedFormat string, replac
 			return ImportSummary{}, err
 		}
 		m.groups["default"] = def
+	}
+	if m.groups[defGroup] == nil {
+		def := model.NewGroup(defGroup, 0)
+		if err := m.storage.SaveGroup(def); err != nil {
+			m.mu.Unlock()
+			return ImportSummary{}, err
+		}
+		m.groups[defGroup] = def
 	}
 
 	importedTracks := 0

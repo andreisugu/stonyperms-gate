@@ -179,6 +179,17 @@ func TestDialectHelpersPasswordAndRebind(t *testing.T) {
 		t.Fatalf("unexpected mariadb target redaction: dsn=%q safe=%q err=%v", dsnMy, safeMy, err)
 	}
 
+	if _, _, _, err := buildDriverAndDSN(DialectMySQL, SQLConfig{
+		Host: "127.0.0.1", Port: 3306, Database: "sp", Username: "u", TablePrefix: "sp_", SSLMode: "not-a-mode",
+	}, "pw"); err == nil {
+		t.Fatal("expected invalid MySQL SSL mode to be rejected")
+	}
+	if _, _, _, err := buildDriverAndDSN(DialectPostgreSQL, SQLConfig{
+		Host: "127.0.0.1", Port: 5432, Database: "sp", Username: "u", TablePrefix: "sp_", SSLMode: "not-a-mode",
+	}, "pw"); err == nil {
+		t.Fatal("expected invalid PostgreSQL SSL mode to be rejected")
+	}
+
 	s := &SQLStorage{dialect: DialectPostgreSQL, prefix: "sp_"}
 	got := s.rebind(`SELECT '?' FROM sp_users WHERE uuid = ? AND username = ?`)
 	want := `SELECT '?' FROM sp_users WHERE uuid = $1 AND username = $2`

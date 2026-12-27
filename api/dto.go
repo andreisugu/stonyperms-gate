@@ -176,6 +176,7 @@ type deletePermissionRequest struct {
 
 type setMetaRequest struct {
 	Value           string            `json:"value"`
+	Priority        int               `json:"priority,omitempty"`
 	DurationSeconds int64             `json:"durationSeconds"`
 	Expiry          int64             `json:"expiry"`
 	Contexts        map[string]string `json:"contexts"`

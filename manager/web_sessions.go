@@ -637,6 +637,7 @@ func (m *Manager) ApplyEditorPayload(actor string, payload EditorSavePayload) (E
 	}
 
 	// Normalize and validate everything BEFORE mutating storage or memory.
+	defGroup := m.DefaultGroup()
 	normalizedDelGroups := make([]string, 0, len(payload.DeletedGroups))
 	delGroupSet := make(map[string]struct{}, len(payload.DeletedGroups))
 	for _, rawName := range payload.DeletedGroups {
@@ -644,7 +645,7 @@ func (m *Manager) ApplyEditorPayload(actor string, payload EditorSavePayload) (E
 		if name == "" {
 			continue
 		}
-		if name == "default" {
+		if name == "default" || name == defGroup {
 			return EditorApplySummary{}, ErrCannotDeleteDefault
 		}
 		if !editorEntityPattern.MatchString(name) {
@@ -728,6 +729,23 @@ func (m *Manager) ApplyEditorPayload(actor string, payload EditorSavePayload) (E
 			continue
 		}
 		cleanTracks = append(cleanTracks, t)
+	}
+
+	candidateParents := make(map[string][]model.Inheritance, len(finalGroupSet))
+	for name, g := range m.groups {
+		if g == nil {
+			continue
+		}
+		if _, del := delGroupSet[name]; del {
+			continue
+		}
+		candidateParents[name] = g.Parents
+	}
+	for _, g := range cleanGroups {
+		candidateParents[g.Name] = g.Parents
+	}
+	if hasGroupInheritanceCycle(candidateParents) {
+		return EditorApplySummary{}, ErrInheritanceCycle
 	}
 
 	var summary EditorApplySummary
@@ -1279,7 +1297,7 @@ func sanitizeEditorUser(raw *model.User) (*model.User, error) {
 		if username == "" {
 			return nil, errors.New("user entry requires uuid or username")
 		}
-		uid = uuid.NewMD5(uuid.NameSpaceDNS, []byte("OfflinePlayer:"+strings.ToLower(username)))
+		uid = model.OfflinePlayerUUID(username)
 	}
 	if err := validateEditorText(username); err != nil {
 		return nil, fmt.Errorf("invalid username %q: %w", username, err)
@@ -1534,6 +1552,38 @@ func editorUserEqual(a, b *model.User) bool {
 	aj, errA := json.Marshal(a)
 	bj, errB := json.Marshal(b)
 	return errA == nil && errB == nil && bytes.Equal(aj, bj)
+}
+
+func hasGroupInheritanceCycle(groups map[string][]model.Inheritance) bool {
+	const (
+		visiting = 1
+		visited  = 2
+	)
+	state := make(map[string]int, len(groups))
+	var visit func(name string) bool
+	visit = func(name string) bool {
+		name = strings.ToLower(strings.TrimSpace(name))
+		switch state[name] {
+		case visiting:
+			return true
+		case visited:
+			return false
+		}
+		state[name] = visiting
+		for _, p := range groups[name] {
+			if visit(p.Group) {
+				return true
+			}
+		}
+		state[name] = visited
+		return false
+	}
+	for name := range groups {
+		if visit(name) {
+			return true
+		}
+	}
+	return false
 }
 
 func pruneSessionMapLocked[T any](m map[string]T, now time.Time, bounds func(T) (createdAt, expiresAt time.Time)) {

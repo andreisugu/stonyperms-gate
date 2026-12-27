@@ -128,10 +128,21 @@ type Node struct {
 	Contexts map[string]string `json:"contexts,omitempty"` // e.g. {"server": "lobby"}
 }
 
+// NormalizePermissionKey trims a permission key and lowercases it, except the
+// regex pattern after an "r=" prefix, which preserves case for case-insensitive
+// regex compilation (SPEC.md §1).
+func NormalizePermissionKey(key string) string {
+	trimmed := strings.TrimSpace(key)
+	if len(trimmed) >= 2 && strings.EqualFold(trimmed[:2], "r=") {
+		return "r=" + trimmed[2:]
+	}
+	return strings.ToLower(trimmed)
+}
+
 // NewNode creates a new permanent permission node with positive value.
 func NewNode(key string, value bool) Node {
 	return Node{
-		Key:      strings.ToLower(strings.TrimSpace(key)),
+		Key:      NormalizePermissionKey(key),
 		Value:    value,
 		Contexts: make(map[string]string),
 	}
@@ -141,7 +152,7 @@ func NewNode(key string, value bool) Node {
 func NewTempNode(key string, value bool, duration time.Duration) Node {
 	expiry := time.Now().Add(duration).Unix()
 	return Node{
-		Key:      strings.ToLower(strings.TrimSpace(key)),
+		Key:      NormalizePermissionKey(key),
 		Value:    value,
 		Expiry:   expiry,
 		Contexts: make(map[string]string),

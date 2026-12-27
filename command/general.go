@@ -232,6 +232,45 @@ func HandleSync(mgr *manager.Manager, src command.Source) error {
 	return src.SendMessage(Msg(Prefix+"&aSuccessfully reloaded! &7(&e%d&7 users, &e%d&7 groups, &e%d&7 tracks)&r", uCount, gCount, tCount))
 }
 
+var (
+	configReloadHookMu sync.RWMutex
+	configReloadHook   func() error
+)
+
+// SetConfigReloadHook registers the runtime callback used by /sp reloadconfig
+// to re-read config/stonyperms.toml and apply it to the live manager.
+func SetConfigReloadHook(fn func() error) {
+	configReloadHookMu.Lock()
+	configReloadHook = fn
+	configReloadHookMu.Unlock()
+}
+
+func currentConfigReloadHook() func() error {
+	configReloadHookMu.RLock()
+	defer configReloadHookMu.RUnlock()
+	return configReloadHook
+}
+
+// HandleReloadConfig reloads config/stonyperms.toml through the registered
+// runtime hook and then refreshes storage data.
+func HandleReloadConfig(mgr *manager.Manager, src command.Source) error {
+	hook := currentConfigReloadHook()
+	if hook == nil {
+		if err := mgr.Reload(); err != nil {
+			return src.SendMessage(Msg(Prefix+"&cFailed to reload data: %v&r", err))
+		}
+		return src.SendMessage(Msg(Prefix + "&7Reloaded storage data (no config reload hook is registered).&r"))
+	}
+	if err := hook(); err != nil {
+		return src.SendMessage(Msg(Prefix+"&cFailed to reload configuration: %v&r", err))
+	}
+	if err := mgr.Reload(); err != nil {
+		return src.SendMessage(Msg(Prefix+"&cConfiguration reloaded, but failed to reload storage data: %v&r", err))
+	}
+	mgr.LogAction(getActorName(src), "general", "system", "Reloaded configuration from config/stonyperms.toml")
+	return src.SendMessage(Msg(Prefix + "&aReloaded configuration and permissions data!&r"))
+}
+
 // HandleCheck evaluates a permission for a user and displays the decision trace.
 func HandleCheck(mgr *manager.Manager, src command.Source, args []string) error {
 	if len(args) < 2 {
@@ -240,7 +279,10 @@ func HandleCheck(mgr *manager.Manager, src command.Source, args []string) error 
 
 	userName := args[0]
 	perm := args[1]
-	contexts, _ := ParseContexts(args[2:])
+	contexts, err := ParseContexts(args[2:])
+	if err != nil {
+		return src.SendMessage(Msg(Prefix+"&c%v&r", err))
+	}
 
 	user := mgr.GetUserByName(userName)
 	if user == nil {
@@ -391,7 +433,10 @@ func HandleCreateGroup(mgr *manager.Manager, src command.Source, args []string) 
 		return src.SendMessage(Msg(Prefix + "&cUsage: /sp creategroup <name> [weight] [displayName]&r"))
 	}
 
-	name := strings.ToLower(args[0])
+	name := strings.ToLower(strings.TrimSpace(args[0]))
+	if !entityNamePattern.MatchString(name) {
+		return src.SendMessage(Msg(Prefix + "&cGroup name must match ^[a-z0-9_+-]{1,64}$.&r"))
+	}
 	weight := 0
 	displayName := ""
 
@@ -471,7 +516,10 @@ func HandleCreateTrack(mgr *manager.Manager, src command.Source, args []string) 
 		return src.SendMessage(Msg(Prefix + "&cUsage: /sp createtrack <name>&r"))
 	}
 
-	name := strings.ToLower(args[0])
+	name := strings.ToLower(strings.TrimSpace(args[0]))
+	if !entityNamePattern.MatchString(name) {
+		return src.SendMessage(Msg(Prefix + "&cTrack name must match ^[a-z0-9_+-]{1,64}$.&r"))
+	}
 	t, err := mgr.CreateTrack(name)
 	if err != nil {
 		return src.SendMessage(Msg(Prefix+"&cFailed to create track: %v&r", err))

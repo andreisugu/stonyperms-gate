@@ -34,6 +34,9 @@ func TestLoadConfigDefaultsAndNewFields(t *testing.T) {
 	if !cfg.APISSEEnabled || cfg.APISSEMaxClients != 32 {
 		t.Fatalf("unexpected SSE defaults: enabled=%v max=%d", cfg.APISSEEnabled, cfg.APISSEMaxClients)
 	}
+	if cfg.PrefixMiddleSpacer != " " || cfg.SuffixMiddleSpacer != " " {
+		t.Fatalf("unexpected mid spacer defaults: prefix=%q suffix=%q", cfg.PrefixMiddleSpacer, cfg.SuffixMiddleSpacer)
+	}
 
 	custom := `
 api_enabled = true
@@ -285,6 +288,10 @@ func TestAPIServerOptionsRejectSecurityMisconfigurations(t *testing.T) {
 		"short_token": {
 			Listen: "127.0.0.1:8737",
 			Tokens: []string{"too-short"},
+		},
+		"whitespace_token": {
+			Listen: "127.0.0.1:8737",
+			Tokens: []string{"bad token 0123456789"},
 		},
 		"too_many_tokens": {
 			Listen: "127.0.0.1:8737",

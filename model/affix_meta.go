@@ -118,7 +118,7 @@ func resolveExpiryWithModifier(existingExpiry, newExpiry int64, isExpired bool, 
 }
 
 func addNodeWithModifier(nodes *[]Node, node Node, mod TempModifier, now time.Time) (Node, error) {
-	node.Key = strings.ToLower(strings.TrimSpace(node.Key))
+	node.Key = NormalizePermissionKey(node.Key)
 	node.Contexts = cloneContextMap(node.Contexts)
 	if node.Expiry <= 0 {
 		for i, existing := range *nodes {
@@ -151,7 +151,7 @@ func addNodeWithModifier(nodes *[]Node, node Node, mod TempModifier, now time.Ti
 }
 
 func removeTempNode(nodes *[]Node, key string, contexts map[string]string) bool {
-	key = strings.ToLower(strings.TrimSpace(key))
+	key = NormalizePermissionKey(key)
 	for i, existing := range *nodes {
 		if existing.Expiry > 0 && existing.Key == key && SameContexts(existing.Contexts, contexts) {
 			*nodes = append((*nodes)[:i], (*nodes)[i+1:]...)

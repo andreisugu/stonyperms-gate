@@ -77,3 +77,38 @@ func TestJSONStorageOperations(t *testing.T) {
 		t.Fatalf("expected moderator group to be deleted")
 	}
 }
+
+func TestJSONStorageSurfacesCorruptFiles(t *testing.T) {
+	dir := t.TempDir()
+	js, err := NewJSONStorage(dir)
+	if err != nil {
+		t.Fatalf("NewJSONStorage: %v", err)
+	}
+
+	groupsPath := filepath.Join(dir, "groups.json")
+	const corrupt = "{not valid json"
+	if err := os.WriteFile(groupsPath, []byte(corrupt), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := js.LoadAll(); err == nil {
+		t.Fatal("expected LoadAll to return an error for corrupt groups.json")
+	}
+	if err := js.SaveGroup(model.NewGroup("vip", 10)); err == nil {
+		t.Fatal("expected SaveGroup to return an error for corrupt groups.json")
+	}
+	data, err := os.ReadFile(groupsPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != corrupt {
+		t.Fatal("corrupt groups.json was overwritten with empty state")
+	}
+
+	userPath := filepath.Join(dir, "users", uuid.New().String()+".json")
+	if err := os.WriteFile(userPath, []byte("{broken"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := js.LoadAll(); err == nil {
+		t.Fatal("expected LoadAll to return an error for corrupt user file")
+	}
+}

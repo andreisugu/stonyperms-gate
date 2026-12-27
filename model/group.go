@@ -53,7 +53,7 @@ func (g *Group) AddNodeWithModifier(node Node, mod TempModifier, now time.Time) 
 
 // RemoveNode removes a permission node by key and contexts. Returns true if removed.
 func (g *Group) RemoveNode(key string, contexts map[string]string) bool {
-	key = strings.ToLower(strings.TrimSpace(key))
+	key = NormalizePermissionKey(key)
 	for i, existing := range g.Nodes {
 		if existing.Key == key && SameContexts(existing.Contexts, contexts) {
 			g.Nodes = append(g.Nodes[:i], g.Nodes[i+1:]...)

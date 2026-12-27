@@ -58,7 +58,7 @@ func buildCommandTree(alias string, p *proxy.Proxy, mgr *manager.Manager) brigod
 	return brigodier.Literal(alias).
 		Requires(command.Requires(func(ctx *command.RequiresContext) bool {
 			return hasPerm(ctx.Source, "stonyperms.use", "stonyperms.info", "stonyperms.sync", "stonyperms.check",
-				"stonyperms.verbose", "stonyperms.user", "stonyperms.group", "stonyperms.track", "stonyperms.log",
+				"stonyperms.verbose", "stonyperms.user", "stonyperms.group", "stonyperms.track", "stonyperms.log", "stonyperms.log.notify",
 				"stonyperms.listgroups", "stonyperms.creategroup", "stonyperms.deletegroup",
 				"stonyperms.listtracks", "stonyperms.createtrack", "stonyperms.deletetrack",
 				"stonyperms.editor", "stonyperms.applyedits", "stonyperms.tree", "stonyperms.search", "stonyperms.bulkupdate", "stonyperms.export", "stonyperms.import")
@@ -97,11 +97,16 @@ func Dispatch(mgr *manager.Manager, src command.Source, args []string) error {
 			return nil
 		}
 		return HandleInfo(mgr, src)
-	case "sync", "reload", "reloadconfig":
+	case "sync", "reload":
 		if !checkPerm(src, "stonyperms.sync") {
 			return nil
 		}
 		return HandleSync(mgr, src)
+	case "reloadconfig":
+		if !checkPerm(src, "stonyperms.sync") {
+			return nil
+		}
+		return HandleReloadConfig(mgr, src)
 	case "networksync":
 		if !checkPerm(src, "stonyperms.sync") {
 			return nil
@@ -163,7 +168,11 @@ func Dispatch(mgr *manager.Manager, src command.Source, args []string) error {
 		}
 		return HandleTrackDispatch(mgr, src, rest)
 	case "log", "logs", "history":
-		if !checkPerm(src, "stonyperms.log") {
+		if len(rest) > 0 && strings.EqualFold(rest[0], "notify") {
+			if !checkPerm(src, "stonyperms.log.notify") {
+				return nil
+			}
+		} else if !checkPerm(src, "stonyperms.log") {
 			return nil
 		}
 		return HandleLogDispatch(mgr, src, rest)

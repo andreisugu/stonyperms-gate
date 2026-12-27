@@ -250,7 +250,10 @@ func buildDriverAndDSN(dialect Dialect, cfg SQLConfig, password string) (driverN
 		mc.Params = map[string]string{
 			"charset": "utf8mb4",
 		}
-		tlsVal := mapMySQLSSLMode(cfg.SSLMode)
+		tlsVal, tlsErr := mapMySQLSSLMode(cfg.SSLMode)
+		if tlsErr != nil {
+			return "", "", "", tlsErr
+		}
 		if tlsVal != "" {
 			mc.TLSConfig = tlsVal
 		}
@@ -274,7 +277,10 @@ func buildDriverAndDSN(dialect Dialect, cfg SQLConfig, password string) (driverN
 		if user == "" {
 			user = "stonyperms"
 		}
-		sslMode := mapPostgresSSLMode(cfg.SSLMode)
+		sslMode, sslErr := mapPostgresSSLMode(cfg.SSLMode)
+		if sslErr != nil {
+			return "", "", "", sslErr
+		}
 		u := &url.URL{
 			Scheme: "postgres",
 			User:   url.UserPassword(user, password),
@@ -293,37 +299,37 @@ func buildDriverAndDSN(dialect Dialect, cfg SQLConfig, password string) (driverN
 	}
 }
 
-func mapMySQLSSLMode(raw string) string {
+func mapMySQLSSLMode(raw string) (string, error) {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
 	case "", "prefer", "preferred":
-		return "preferred"
+		return "preferred", nil
 	case "disable", "false", "none":
-		return ""
+		return "", nil
 	case "require", "true", "verify-ca", "verify-full":
-		return "true"
+		return "true", nil
 	case "skip-verify":
-		return "skip-verify"
+		return "skip-verify", nil
 	default:
-		return "preferred"
+		return "", fmt.Errorf("invalid database ssl_mode %q (expected disable, prefer, require, verify-ca, verify-full, or skip-verify)", raw)
 	}
 }
 
-func mapPostgresSSLMode(raw string) string {
+func mapPostgresSSLMode(raw string) (string, error) {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
 	case "", "prefer", "preferred":
-		return "prefer"
+		return "prefer", nil
 	case "disable", "false", "none":
-		return "disable"
+		return "disable", nil
 	case "allow":
-		return "allow"
+		return "allow", nil
 	case "require", "true", "skip-verify":
-		return "require"
+		return "require", nil
 	case "verify-ca":
-		return "verify-ca"
+		return "verify-ca", nil
 	case "verify-full":
-		return "verify-full"
+		return "verify-full", nil
 	default:
-		return "prefer"
+		return "", fmt.Errorf("invalid database ssl_mode %q (expected disable, allow, prefer, require, verify-ca, or verify-full)", raw)
 	}
 }
 

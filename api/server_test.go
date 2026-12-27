@@ -398,6 +398,34 @@ func TestRejectsRemoteBindWithoutOptIn(t *testing.T) {
 	}
 }
 
+func TestLoadTokensRejectsInternalWhitespaceAndControlChars(t *testing.T) {
+	t.Setenv("STONYPERMS_API_TOKEN", "")
+	if _, err := LoadTokens("token with spaces 0123456789", "", ""); err == nil {
+		t.Fatal("expected internal whitespace to be rejected")
+	}
+	if _, err := LoadTokens("token\twith\ttabs0123456789", "", ""); err == nil {
+		t.Fatal("expected tab characters to be rejected")
+	}
+	if _, err := LoadTokens("token\x01control0123456789", "", ""); err == nil {
+		t.Fatal("expected control characters to be rejected")
+	}
+}
+
+func TestSearchReturnsEmptyArrays(t *testing.T) {
+	srv, _ := newTestServer(t)
+	rec := doRequest(t, srv.Handler(), http.MethodGet, "/v1/search?q=definitely.missing.node", testToken, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("search status = %d body=%s", rec.Code, rec.Body.String())
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(rec.Body.Bytes(), &raw); err != nil {
+		t.Fatalf("decode search: %v", err)
+	}
+	if string(raw["groupHits"]) != "[]" || string(raw["userHits"]) != "[]" {
+		t.Fatalf("expected empty arrays, got groupHits=%s userHits=%s", raw["groupHits"], raw["userHits"])
+	}
+}
+
 func TestLoadToken(t *testing.T) {
 	t.Setenv("STONYPERMS_API_TOKEN", "")
 	dir := t.TempDir()

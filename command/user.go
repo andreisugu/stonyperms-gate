@@ -18,19 +18,35 @@ func HandleUserDispatch(mgr *manager.Manager, src command.Source, args []string)
 		return src.SendMessage(Msg(Prefix + "&cUsage: /sp user <username|uuid> <info|permission|parent|meta|promote|demote|clear|clone>&r"))
 	}
 
-	userQuery := args[0]
+	userQuery := strings.TrimSpace(args[0])
 	subArgs := args[1:]
+
+	subCmd := "info"
+	rest := []string(nil)
+	if len(subArgs) > 0 {
+		subCmd = strings.ToLower(subArgs[0])
+		rest = subArgs[1:]
+	}
 
 	// Command handlers mutate a copy, never the published record.
 	user := mgr.GetUserByNameCopy(userQuery)
 	if user == nil {
-		// If query is a valid UUID, create new profile on the fly
-		if parsedUUID, err := uuid.Parse(userQuery); err == nil {
+		if subCmd == "editor" || subCmd == "ed" {
+			return openEditorSession(mgr, src, manager.WebSessionCreateOptions{
+				Actor:        getActorName(src),
+				CommandAlias: "sp",
+				TargetType:   "user",
+				Target:       userQuery,
+			})
+		}
+		if isReadOnlyUserSubcommand(subCmd, rest) {
+			return src.SendMessage(Msg(Prefix+"&cUser '&e%s&c' not found.&r", userQuery))
+		}
+		// Auto-provision offline users only for mutating commands.
+		if parsedUUID, err := uuid.Parse(userQuery); err == nil && parsedUUID != uuid.Nil {
 			user = mgr.GetOrCreateUser(parsedUUID, "")
 		} else {
-			// Auto-provision offline user by offline UUID
-			offlineUUID := uuid.NewMD5(uuid.NameSpaceDNS, []byte("OfflinePlayer:"+strings.ToLower(userQuery)))
-			user = mgr.GetOrCreateUser(offlineUUID, userQuery)
+			user = mgr.GetOrCreateUser(model.OfflinePlayerUUID(userQuery), userQuery)
 		}
 		user = mgr.GetUserCopy(user.UUID)
 	}
@@ -38,9 +54,6 @@ func HandleUserDispatch(mgr *manager.Manager, src command.Source, args []string)
 	if len(subArgs) == 0 || strings.EqualFold(subArgs[0], "info") {
 		return handleUserInfo(mgr, src, user)
 	}
-
-	subCmd := strings.ToLower(subArgs[0])
-	rest := subArgs[1:]
 
 	switch subCmd {
 	case "permission", "perm", "p":
@@ -59,26 +72,63 @@ func HandleUserDispatch(mgr *manager.Manager, src command.Source, args []string)
 		return openUserEditor(mgr, src, user)
 	case "clear":
 		user.ClearAll()
-		_ = mgr.SaveUser(user)
+		if err := mgr.SaveUser(user); err != nil {
+			return src.SendMessage(Msg(Prefix+"&cFailed to save user: %v&r", err))
+		}
 		mgr.LogAction(getActorName(src), "user", user.Username, "Cleared all data")
 		return src.SendMessage(Msg(Prefix+"&aCleared all permissions, parents, and metadata for user &e%s&a.&r", user.Username))
 	case "clone":
 		if len(rest) < 1 {
 			return src.SendMessage(Msg(Prefix + "&cUsage: /sp user <user> clone <target>&r"))
 		}
-		targetName := rest[0]
+		targetName := strings.TrimSpace(rest[0])
 		targetUser := mgr.GetUserByNameCopy(targetName)
 		if targetUser == nil {
-			targetUUID := uuid.NewMD5(uuid.NameSpaceDNS, []byte("OfflinePlayer:"+strings.ToLower(targetName)))
-			targetUser = mgr.GetOrCreateUser(targetUUID, targetName)
+			var targetUUID uuid.UUID
+			if parsed, err := uuid.Parse(targetName); err == nil && parsed != uuid.Nil {
+				targetUUID = parsed
+				targetUser = mgr.GetOrCreateUser(targetUUID, "")
+			} else {
+				targetUUID = model.OfflinePlayerUUID(targetName)
+				targetUser = mgr.GetOrCreateUser(targetUUID, targetName)
+			}
 			targetUser = mgr.GetUserCopy(targetUser.UUID)
 		}
 		cloned := user.Clone(targetUser.UUID, targetUser.Username)
-		_ = mgr.SaveUser(cloned)
+		if err := mgr.SaveUser(cloned); err != nil {
+			return src.SendMessage(Msg(Prefix+"&cFailed to clone user: %v&r", err))
+		}
 		mgr.LogAction(getActorName(src), "user", targetUser.Username, fmt.Sprintf("Cloned data from %s", user.Username))
 		return src.SendMessage(Msg(Prefix+"&aSuccessfully cloned data from &e%s&a to &e%s&a!&r", user.Username, targetUser.Username))
 	default:
 		return src.SendMessage(Msg(Prefix+"&cUnknown user subcommand '&e%s&c'. Available: info, permission, parent, meta, promote, demote, editor, clear, clone.&r", subCmd))
+	}
+}
+
+// isReadOnlyUserSubcommand reports whether a user subcommand only inspects data
+// and therefore must never auto-provision an offline user record.
+func isReadOnlyUserSubcommand(subCmd string, rest []string) bool {
+	switch subCmd {
+	case "", "info", "showtracks":
+		return true
+	case "permission", "perm", "p":
+		if len(rest) == 0 {
+			return true
+		}
+		action := strings.ToLower(rest[0])
+		return action == "info" || action == "check"
+	case "parent", "parents", "group", "groups":
+		if len(rest) == 0 {
+			return true
+		}
+		return strings.EqualFold(rest[0], "info")
+	case "meta", "m":
+		if len(rest) == 0 {
+			return true
+		}
+		return strings.EqualFold(rest[0], "info")
+	default:
+		return false
 	}
 }
 

@@ -52,7 +52,9 @@ func HandleGroupDispatch(mgr *manager.Manager, src command.Source, args []string
 			return src.SendMessage(Msg(Prefix + "&cWeight must be an integer.&r"))
 		}
 		group.Weight = weight
-		_ = mgr.SaveGroup(group)
+		if err := mgr.SaveGroup(group); err != nil {
+			return src.SendMessage(Msg(Prefix+"&cFailed to save group: %v&r", err))
+		}
 		mgr.LogAction(getActorName(src), "group", group.Name, fmt.Sprintf("Set weight to %d", weight))
 		return src.SendMessage(Msg(Prefix+"&aSet weight for group &e%s&a to &e%d&a!&r", group.Name, weight))
 
@@ -62,7 +64,9 @@ func HandleGroupDispatch(mgr *manager.Manager, src command.Source, args []string
 		}
 		displayName := strings.Join(rest, " ")
 		group.DisplayName = displayName
-		_ = mgr.SaveGroup(group)
+		if err := mgr.SaveGroup(group); err != nil {
+			return src.SendMessage(Msg(Prefix+"&cFailed to save group: %v&r", err))
+		}
 		mgr.LogAction(getActorName(src), "group", group.Name, fmt.Sprintf("Set display name to '%s'", displayName))
 		return src.SendMessage(Msg(Prefix+"&aSet display name for group &e%s&a to '&r%s&a'!&r", group.Name, displayName))
 
@@ -81,12 +85,17 @@ func HandleGroupDispatch(mgr *manager.Manager, src command.Source, args []string
 		if len(rest) < 1 {
 			return src.SendMessage(Msg(Prefix + "&cUsage: /sp group <group> clone <newName>&r"))
 		}
-		newName := strings.ToLower(rest[0])
+		newName := strings.ToLower(strings.TrimSpace(rest[0]))
+		if !entityNamePattern.MatchString(newName) {
+			return src.SendMessage(Msg(Prefix + "&cGroup name must match ^[a-z0-9_+-]{1,64}$.&r"))
+		}
 		if mgr.GetGroup(newName) != nil {
 			return src.SendMessage(Msg(Prefix+"&cGroup '&e%s&c' already exists.&r", newName))
 		}
 		cloned := group.Clone(newName)
-		_ = mgr.SaveGroup(cloned)
+		if err := mgr.SaveGroup(cloned); err != nil {
+			return src.SendMessage(Msg(Prefix+"&cFailed to save cloned group: %v&r", err))
+		}
 		mgr.LogAction(getActorName(src), "group", newName, fmt.Sprintf("Cloned group from '%s'", group.Name))
 		return src.SendMessage(Msg(Prefix+"&aCloned group &e%s&a to &e%s&a!&r", group.Name, newName))
 
@@ -103,7 +112,9 @@ func HandleGroupDispatch(mgr *manager.Manager, src command.Source, args []string
 		group.MetaEntries = make([]model.MetaEntry, 0)
 		group.Prefixes = make([]model.PriorityMeta, 0)
 		group.Suffixes = make([]model.PriorityMeta, 0)
-		_ = mgr.SaveGroup(group)
+		if err := mgr.SaveGroup(group); err != nil {
+			return src.SendMessage(Msg(Prefix+"&cFailed to save group: %v&r", err))
+		}
 		mgr.LogAction(getActorName(src), "group", group.Name, "Cleared all group data")
 		return src.SendMessage(Msg(Prefix+"&aCleared all data for group &e%s&a.&r", group.Name))
 

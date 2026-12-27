@@ -2,6 +2,7 @@ package command
 
 import (
 	"fmt"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -11,7 +12,16 @@ import (
 	"go.minekube.com/common/minecraft/component/codec/legacy"
 )
 
-var legacyCodec = &legacy.Legacy{Char: legacy.AmpersandChar}
+var (
+	legacyCodec       = &legacy.Legacy{Char: legacy.AmpersandChar}
+	entityNamePattern = regexp.MustCompile(`^[a-z0-9_+-]{1,64}$`)
+	commandContextKey = regexp.MustCompile(`^[a-z0-9_-]{1,32}$`)
+)
+
+const (
+	maxCommandContexts   = 16
+	maxCommandContextVal = 128
+)
 
 // Msg converts a legacy ampersand-colored string to a Component, with optional sprintf formatting.
 func Msg(msg string, a ...any) c.Component {
@@ -253,25 +263,40 @@ func ParseDuration(input string) (time.Duration, error) {
 	return time.ParseDuration(input)
 }
 
-// ParseContexts extracts key=value context pairs from command arguments.
-func ParseContexts(args []string) (map[string]string, []string) {
+// ParseContexts validates key=value context pairs from command arguments.
+// Any token that is not a valid key=value pair returns an error so typos never
+// silently widen a permission or parent to global scope.
+func ParseContexts(args []string) (map[string]string, error) {
 	contexts := make(map[string]string)
-	var remaining []string
 
 	for _, arg := range args {
-		if strings.Contains(arg, "=") {
-			parts := strings.SplitN(arg, "=", 2)
-			k := strings.TrimSpace(strings.ToLower(parts[0]))
-			v := strings.TrimSpace(parts[1])
-			if k != "" && v != "" {
-				contexts[k] = v
-				continue
+		if !strings.Contains(arg, "=") {
+			return nil, fmt.Errorf("invalid context %q: expected key=value", arg)
+		}
+		parts := strings.SplitN(arg, "=", 2)
+		k := strings.ToLower(strings.TrimSpace(parts[0]))
+		v := strings.TrimSpace(parts[1])
+		if k == "" || v == "" {
+			return nil, fmt.Errorf("invalid context %q: expected key=value", arg)
+		}
+		if !commandContextKey.MatchString(k) {
+			return nil, fmt.Errorf("invalid context key %q", k)
+		}
+		if len(v) > maxCommandContextVal {
+			return nil, fmt.Errorf("context %q value exceeds %d bytes", k, maxCommandContextVal)
+		}
+		for _, r := range v {
+			if r < 0x20 || r == 0x7f {
+				return nil, fmt.Errorf("context %q contains control characters", k)
 			}
 		}
-		remaining = append(remaining, arg)
+		contexts[k] = v
+		if len(contexts) > maxCommandContexts {
+			return nil, fmt.Errorf("at most %d contexts are allowed", maxCommandContexts)
+		}
 	}
 
-	return contexts, remaining
+	return contexts, nil
 }
 
 // FormatContexts formats a context map into "[server=lobby, world=hub]".

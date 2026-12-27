@@ -224,7 +224,7 @@ func (s *Server) handleSaveEditorSession(w http.ResponseWriter, r *http.Request)
 		case errors.Is(err, manager.ErrWebSessionNotFound):
 			writeError(w, http.StatusNotFound, "session_not_found", err.Error())
 		case errors.Is(err, manager.ErrCannotDeleteDefault):
-			writeError(w, http.StatusConflict, "cannot_delete_default", err.Error())
+			writeError(w, http.StatusBadRequest, "cannot_delete_default", err.Error())
 		default:
 			writeError(w, http.StatusBadRequest, "save_failed", err.Error())
 		}
@@ -255,7 +255,7 @@ func (s *Server) handleApplyEditsAPI(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, manager.ErrInvalidApplyCode):
 			writeError(w, http.StatusBadRequest, "invalid_code", err.Error())
 		case errors.Is(err, manager.ErrCannotDeleteDefault):
-			writeError(w, http.StatusConflict, "cannot_delete_default", err.Error())
+			writeError(w, http.StatusBadRequest, "cannot_delete_default", err.Error())
 		default:
 			writeError(w, http.StatusBadRequest, "apply_failed", err.Error())
 		}

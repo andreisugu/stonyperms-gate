@@ -112,7 +112,7 @@ func validatePermissionKey(raw string) (string, bool) {
 	if len(raw) == 0 || len(raw) > maxPermissionLength || !isPrintableASCII(raw, false) {
 		return "", false
 	}
-	return strings.ToLower(raw), true
+	return model.NormalizePermissionKey(raw), true
 }
 
 func validateMetaKey(key string) bool {
@@ -231,6 +231,8 @@ func (s *Server) writeAPIError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusNotFound, "user_not_found", "user does not exist")
 	case errors.Is(err, manager.ErrGroupNotFound):
 		writeError(w, http.StatusNotFound, "group_not_found", "group does not exist")
+	case errors.Is(err, manager.ErrInheritanceCycle):
+		writeError(w, http.StatusBadRequest, "invalid_parent", "group inheritance would create a cycle")
 	case errors.Is(err, manager.ErrTrackNotFound):
 		writeError(w, http.StatusNotFound, "track_not_found", "track does not exist")
 	case errors.Is(err, manager.ErrGroupExists):
@@ -532,7 +534,7 @@ func (s *Server) handleEnsureUser(w http.ResponseWriter, r *http.Request) {
 		if existing, found, _ := s.mgr.ResolveUserByName(username); found {
 			targetID = existing.UUID
 		} else if req.CreateOffline {
-			targetID = uuid.NewMD5(uuid.NameSpaceDNS, []byte("OfflinePlayer:"+strings.ToLower(username)))
+			targetID = model.OfflinePlayerUUID(username)
 		} else {
 			writeError(w, http.StatusNotFound, "user_not_found", "user does not exist and createOffline is false")
 			return
@@ -847,6 +849,7 @@ func (s *Server) handleSubjectSetMeta(isUser bool) http.HandlerFunc {
 			_, err := target.SetMetaEntry(model.MetaEntry{
 				Key:      key,
 				Value:    req.Value,
+				Priority: req.Priority,
 				Expiry:   exp,
 				Contexts: copyContexts(req.Contexts),
 			}, mod, now)

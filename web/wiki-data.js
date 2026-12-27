@@ -153,7 +153,7 @@ window.STONYPERMS_WIKI = [
           <tr><td><strong>Verbose Tracing</strong></td><td>Zero-overhead when off; captures matched rule, contexts, calling plugin/mod, and stack trace when recording</td></tr>
           <tr><td><strong>Permission Trees</strong></td><td>Auto-discovered plugin/mod catalogs + per-player color-coded evaluation (<code>/sp tree [scope] [player]</code>)</td></tr>
           <tr><td><strong>Action Audit Log</strong></td><td>Searchable, paginated history by actor, user, group, or track across all storage backends</td></tr>
-          <tr><td><strong>Ecosystem Hooks</strong></td><td>Paper Vault + VaultUnlocked + PlaceholderAPI, Fabric bundled FPA + v1 API, NeoForge <code>PermissionAPI</code></td></tr>
+          <tr><td><strong>Ecosystem Hooks</strong></td><td>Paper Vault (incl. VaultUnlocked 1.7 shim) + PlaceholderAPI, Fabric bundled FPA + v1 API, NeoForge <code>PermissionAPI</code></td></tr>
         </tbody>
       </table>
     `
@@ -354,7 +354,7 @@ allowed_permissions = ["http.outbound", "fs.read.data", "fs.write.data"]</code><
           <tr><td><strong>Source of truth</strong></td><td>Local <code>json</code>, <code>sqlite</code>, <code>mariadb</code>/<code>mysql</code>, or <code>postgresql</code></td><td>Gate or Velocity HTTP/SSE hub (<code>/v1/*</code>)</td></tr>
           <tr><td><strong>Network dependency</strong></td><td>None — zero HTTP server or tokens required</td><td>Bearer-authenticated HTTP + live <code>GET /v1/events</code> SSE</td></tr>
           <tr><td><strong>Evaluation engine</strong></td><td>In-process engine verified against shared <code>spec/</code> fixtures</td><td>Proxy evaluates; backend caches &amp; applies snapshots</td></tr>
-          <tr><td><strong>Commands registered</strong></td><td><code>/stonyperms</code> and <code>/sp</code> (Pumpkin: <code>/stonyperms</code> only)</td><td><code>/stonyperms</code> only (leaves <code>/sp</code> to the proxy)</td></tr>
+          <tr><td><strong>Commands registered</strong></td><td><code>/stonyperms</code> and <code>/sp</code> across all platforms</td><td><code>/stonyperms</code> only (leaves <code>/sp</code> to the proxy)</td></tr>
           <tr><td><strong>Writes by default</strong></td><td>Enabled (set <code>write.enabled: false</code> for read-only)</td><td>Disabled / fail-closed (enable explicitly with a distinct write token)</td></tr>
         </tbody>
       </table>
@@ -626,9 +626,9 @@ allowed_plugins = []         # Explicit allowlist of Pumpkin plugin IDs</code></
         </thead>
         <tbody>
           <tr><td><strong>SQL Database Password</strong> (Gate &amp; Java)</td><td>1. <code>STONYPERMS_DB_PASSWORD</code> &nbsp;→&nbsp; 2. inline <code>standalone.database.password</code> &nbsp;→&nbsp; 3. <code>standalone.database.password_file</code> / <code>password-file</code></td></tr>
-          <tr><td><strong>Hub Read Token</strong> (Gate &amp; Velocity)</td><td>1. <code>STONYPERMS_API_TOKEN</code> &nbsp;→&nbsp; 2. inline <code>http_api.token</code> &nbsp;→&nbsp; 3. <code>http_api.token_file</code></td></tr>
-          <tr><td><strong>Hub Write Token</strong> (Gate &amp; Velocity)</td><td>1. <code>STONYPERMS_API_WRITE_TOKEN</code> &nbsp;→&nbsp; 2. inline <code>http_api.write_token</code> &nbsp;→&nbsp; 3. <code>http_api.write_token_file</code></td></tr>
-          <tr><td><strong>Bridge Read Token</strong> (All Backends &amp; Velocity Client)</td><td>1. <code>STONYPERMS_TOKEN</code> *(Pumpkin also checks <code>STONYPERMS_PUMPKIN_TOKEN</code> / <code>STONYPERMS_BRIDGE_TOKEN</code>)* &nbsp;→&nbsp; 2. inline <code>bridge.token</code> &nbsp;→&nbsp; 3. <code>bridge.token_file</code> / <code>token-file</code></td></tr>
+          <tr><td><strong>Hub Read Token</strong> (Gate &amp; Velocity)</td><td>1. <code>STONYPERMS_API_TOKEN</code> &nbsp;→&nbsp; 2. <code>http_api.token_file</code> &nbsp;→&nbsp; 3. inline <code>http_api.token</code></td></tr>
+          <tr><td><strong>Hub Write Token</strong> (Gate &amp; Velocity)</td><td>1. <code>STONYPERMS_API_WRITE_TOKEN</code> &nbsp;→&nbsp; 2. <code>http_api.write_token_file</code> &nbsp;→&nbsp; 3. inline <code>http_api.write_token</code></td></tr>
+          <tr><td><strong>Bridge Read Token</strong> (All Backends &amp; Velocity Client)</td><td>1. <code>STONYPERMS_TOKEN</code> <em>(Pumpkin also checks <code>STONYPERMS_PUMPKIN_TOKEN</code> / <code>STONYPERMS_BRIDGE_TOKEN</code>)</em> &nbsp;→&nbsp; 2. <code>bridge.token_file</code> / <code>token-file</code> &nbsp;→&nbsp; 3. inline <code>bridge.token</code></td></tr>
           <tr><td><strong>Bridge Write Token</strong> (All Backends &amp; Velocity Client)</td><td>1. <code>STONYPERMS_WRITE_TOKEN</code> *(Pumpkin also checks <code>STONYPERMS_PUMPKIN_WRITE_TOKEN</code> / <code>STONYPERMS_BRIDGE_WRITE_TOKEN</code>)* &nbsp;→&nbsp; 2. inline <code>bridge.write_token</code> &nbsp;→&nbsp; 3. <code>bridge.write_token_file</code> / <code>write-token-file</code></td></tr>
         </tbody>
       </table>
@@ -813,7 +813,7 @@ allowed_permissions = ["http.outbound", "fs.read.data", "fs.write.data"]</code><
       </ul>
 
       <h2>Why doesn't <code>/sp</code> exist on my backend?</h2>
-      <p>In <code>bridge</code> mode, backends intentionally register only <code>/stonyperms</code> so they don't collide with Gate or Velocity's <code>/sp</code> proxy command. In <code>standalone</code> mode, Paper, Fabric, NeoForge, and Velocity register both <code>/sp</code> and <code>/stonyperms</code>. Pumpkin always registers <code>/stonyperms</code> only.</p>
+      <p>In <code>bridge</code> mode, backends intentionally register only <code>/stonyperms</code> so they don't collide with Gate or Velocity's <code>/sp</code> proxy command. In <code>standalone</code> mode, Paper, Fabric, NeoForge, Velocity, and Pumpkin all register both <code>/sp</code> and <code>/stonyperms</code>.</p>
 
       <h2>Operators still have (or lost) vanilla op permissions</h2>
       <p>By default, <code>apply-to-ops: true</code> lets StonyPerms manage operators too. Set <code>apply-to-ops: false</code> if you want vanilla ops to bypass StonyPerms evaluation.</p>
@@ -839,7 +839,7 @@ allowed_permissions = ["http.outbound", "fs.read.data", "fs.write.data"]</code><
     html: `
       <div class="wiki-callout note">
         <div class="wiki-callout-title">Command Aliases</div>
-        <p>Gate &amp; standalone Java support <code>/sp</code>, <code>/stonyperms</code>, <code>/perm</code>, and <code>/perms</code>. Bridge-mode backends and Pumpkin use <code>/stonyperms</code> (leaving <code>/sp</code> to your proxy hub).</p>
+        <p>Gate supports <code>/sp</code>, <code>/stonyperms</code>, <code>/perm</code>, and <code>/perms</code>. Standalone Java and Pumpkin register <code>/sp</code> and <code>/stonyperms</code>. Bridge-mode backends use <code>/stonyperms</code> (leaving <code>/sp</code> to your proxy hub).</p>
       </div>
 
       <h2>Command Reference</h2>
@@ -1084,7 +1084,7 @@ allowed_permissions = ["http.outbound", "fs.read.data", "fs.write.data"]</code><
           <tr><td><strong>Prefix wildcard</strong></td><td><code>essentials.*</code></td><td>Matches <code>essentials.fly</code>, <code>essentials.home.set</code>, etc. (keeps dot separator)</td></tr>
           <tr><td><strong>Global wildcard</strong></td><td><code>*</code></td><td>Matches every permission node</td></tr>
           <tr><td><strong>Shorthand expansion</strong></td><td><code>plugin.{home,warp}</code><br><code>homes.{1-10}</code><br><code>mod.(kick|ban)</code></td><td>Expands brace lists, numeric ranges, and alternations (capped at 128 expansions)</td></tr>
-          <tr><td><strong>RE2 Regular Expression</strong></td><td><code>r=arena\.\d+\.join</code></td><td>Anchored, case-insensitive RE2 regex; invalid patterns fail closed safely</td></tr>
+          <tr><td><strong>RE2 Regular Expression</strong></td><td><code>r=arena\\.\\d+\\.join</code></td><td>Anchored, case-insensitive RE2 regex; invalid patterns fail closed safely</td></tr>
         </tbody>
       </table>
 
@@ -1416,7 +1416,7 @@ allowed_permissions = ["http.outbound", "fs.read.data", "fs.write.data"]</code><
       </table>
 
       <h2>Commands &amp; Admin Access</h2>
-      <p>Pumpkin registers <strong><code>/stonyperms</code> only</strong> (never <code>/sp</code>). The command tree is gated on <code>stonyperms-pumpkin:admin</code> (operators at permission level 3–4 pass automatically as break-glass when <code>bridge.apply_to_ops = true</code>). Player writes require <code>stonyperms-pumpkin:write</code> when <code>require_write_node = true</code> (default).</p>
+      <p>Pumpkin registers <strong><code>/stonyperms</code> and <code>/sp</code></strong> in <code>standalone</code> mode, and <code>/stonyperms</code> only in <code>bridge</code> mode (leaving <code>/sp</code> to your proxy hub). Operators at permission level 3–4 pass admin and write gates automatically; non-operators use <code>stonyperms-pumpkin:admin</code> and <code>stonyperms-pumpkin:write</code>.</p>
       <pre data-lang="commands" data-title="Pumpkin console commands"><code>/stonyperms status
 /stonyperms health                    # Live hub /v1/health check (bridge mode)
 /stonyperms check &lt;player&gt; &lt;node&gt;
@@ -1483,7 +1483,7 @@ allowed_plugins = ["speedcontrol", "my-chat-plugin"]</code></pre>
   -H "X-StonyPerms-Actor: store:checkout" \
   -H "Idempotency-Key: order-90210" \
   -H "Content-Type: application/json" \
-  -d '{"group":"vip","duration":"30d","modifier":"accumulate"}'</code></pre>
+  -d '{"group":"vip","durationSeconds":2592000,"mode":"accumulate"}'</code></pre>
 
       <h2>Go Plugin API (Minekube Gate)</h2>
       <pre data-lang="go" data-title="Query permissions from another Gate plugin"><code>if mgr := stonyperms.GetManager(); mgr != nil {

@@ -43,7 +43,11 @@ func (m *Manager) ApplyEditFile(actor, name string) (EditorApplySummary, error) 
 	if !strings.HasSuffix(strings.ToLower(clean), ".spedit") {
 		clean += ".spedit"
 	}
-	path := filepath.Join(m.ImportDir(), clean)
+	importDir := m.ImportDir()
+	path := filepath.Join(importDir, clean)
+	if err := ensurePathWithinDir(importDir, path); err != nil {
+		return EditorApplySummary{}, fmt.Errorf("could not read %s: %w", clean, err)
+	}
 	info, err := os.Stat(path)
 	if err != nil {
 		return EditorApplySummary{}, fmt.Errorf("could not read %s: %w", clean, err)

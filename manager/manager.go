@@ -469,6 +469,10 @@ func (m *Manager) GetOrCreateUser(id uuid.UUID, username string) *model.User {
 // The in-memory publication and revision bump happen under one write lock.
 func (m *Manager) SaveUser(user *model.User) error {
 	m.mu.Lock()
+	if err := m.storage.SaveUser(user); err != nil {
+		m.mu.Unlock()
+		return err
+	}
 	if old, ok := m.users[user.UUID]; ok && old != nil && old.Username != "" && !strings.EqualFold(old.Username, user.Username) {
 		delete(m.nameToUUID, strings.ToLower(old.Username))
 	}
@@ -479,7 +483,6 @@ func (m *Manager) SaveUser(user *model.User) error {
 	rev := m.bumpRevisionLocked()
 	m.mu.Unlock()
 
-	err := m.storage.SaveUser(user)
 	m.notifyEvent(ChangeEvent{
 		Revision:  rev,
 		Type:      EventUserUpdated,
@@ -487,19 +490,25 @@ func (m *Manager) SaveUser(user *model.User) error {
 		Username:  user.Username,
 		Timestamp: time.Now().UTC().Unix(),
 	})
-	return err
+	return nil
 }
 
 // DeleteUser deletes a user from memory and storage.
 func (m *Manager) DeleteUser(id uuid.UUID) error {
 	m.mu.Lock()
+	if err := m.storage.DeleteUser(id); err != nil {
+		m.mu.Unlock()
+		return err
+	}
 	var rev uint64
 	var username string
 	deleted := false
 	if u, ok := m.users[id]; ok {
-		username = u.Username
-		if u.Username != "" {
-			delete(m.nameToUUID, strings.ToLower(u.Username))
+		if u != nil {
+			username = u.Username
+			if u.Username != "" {
+				delete(m.nameToUUID, strings.ToLower(u.Username))
+			}
 		}
 		delete(m.users, id)
 		rev = m.bumpRevisionLocked()
@@ -507,7 +516,6 @@ func (m *Manager) DeleteUser(id uuid.UUID) error {
 	}
 	m.mu.Unlock()
 
-	err := m.storage.DeleteUser(id)
 	if deleted {
 		m.notifyEvent(ChangeEvent{
 			Revision:  rev,
@@ -519,7 +527,7 @@ func (m *Manager) DeleteUser(id uuid.UUID) error {
 	} else {
 		m.notifyUpdate()
 	}
-	return err
+	return nil
 }
 
 // -----------------------------------------------------------------------------
@@ -605,20 +613,30 @@ func (m *Manager) CreateGroup(name string, weight int, displayName string) (*mod
 // SaveGroup persists a group to storage. Publication and revision bump happen
 // under one write lock.
 func (m *Manager) SaveGroup(group *model.Group) error {
-	name := strings.ToLower(group.Name)
+	if group == nil || strings.TrimSpace(group.Name) == "" {
+		return fmt.Errorf("invalid group for save")
+	}
+	name := strings.ToLower(strings.TrimSpace(group.Name))
 	m.mu.Lock()
+	if m.groupParentCycleLocked(name, group.Parents) {
+		m.mu.Unlock()
+		return ErrInheritanceCycle
+	}
+	if err := m.storage.SaveGroup(group); err != nil {
+		m.mu.Unlock()
+		return err
+	}
 	m.groups[name] = group
 	rev := m.bumpRevisionLocked()
 	m.mu.Unlock()
 
-	err := m.storage.SaveGroup(group)
 	m.notifyEvent(ChangeEvent{
 		Revision:  rev,
 		Type:      EventGroupUpdated,
 		Group:     name,
 		Timestamp: time.Now().UTC().Unix(),
 	})
-	return err
+	return nil
 }
 
 // DeleteGroup removes a group from cache and storage.
@@ -633,6 +651,10 @@ func (m *Manager) DeleteGroup(name string) error {
 		m.mu.Unlock()
 		return fmt.Errorf("cannot delete the default group")
 	}
+	if err := m.storage.DeleteGroup(name); err != nil {
+		m.mu.Unlock()
+		return err
+	}
 	var rev uint64
 	deleted := false
 	if _, ok := m.groups[name]; ok {
@@ -642,7 +664,6 @@ func (m *Manager) DeleteGroup(name string) error {
 	}
 	m.mu.Unlock()
 
-	err := m.storage.DeleteGroup(name)
 	if deleted {
 		m.notifyEvent(ChangeEvent{
 			Revision:  rev,
@@ -653,7 +674,7 @@ func (m *Manager) DeleteGroup(name string) error {
 	} else {
 		m.notifyUpdate()
 	}
-	return err
+	return nil
 }
 
 // GetGroupMembers returns active (non-expired) users that have this group as primary group or direct parent.
@@ -862,26 +883,36 @@ func (m *Manager) CreateTrack(name string) (*model.Track, error) {
 
 // SaveTrack persists a track.
 func (m *Manager) SaveTrack(track *model.Track) error {
-	name := strings.ToLower(track.Name)
+	if track == nil || strings.TrimSpace(track.Name) == "" {
+		return fmt.Errorf("invalid track for save")
+	}
+	name := strings.ToLower(strings.TrimSpace(track.Name))
 	m.mu.Lock()
+	if err := m.storage.SaveTrack(track); err != nil {
+		m.mu.Unlock()
+		return err
+	}
 	m.tracks[name] = track
 	rev := m.bumpRevisionLocked()
 	m.mu.Unlock()
 
-	err := m.storage.SaveTrack(track)
 	m.notifyEvent(ChangeEvent{
 		Revision:  rev,
 		Type:      EventTrackUpdated,
 		Track:     name,
 		Timestamp: time.Now().UTC().Unix(),
 	})
-	return err
+	return nil
 }
 
 // DeleteTrack removes a track.
 func (m *Manager) DeleteTrack(name string) error {
 	name = strings.ToLower(strings.TrimSpace(name))
 	m.mu.Lock()
+	if err := m.storage.DeleteTrack(name); err != nil {
+		m.mu.Unlock()
+		return err
+	}
 	var rev uint64
 	deleted := false
 	if _, ok := m.tracks[name]; ok {
@@ -891,7 +922,6 @@ func (m *Manager) DeleteTrack(name string) error {
 	}
 	m.mu.Unlock()
 
-	err := m.storage.DeleteTrack(name)
 	if deleted {
 		m.notifyEvent(ChangeEvent{
 			Revision:  rev,
@@ -902,7 +932,7 @@ func (m *Manager) DeleteTrack(name string) error {
 	} else {
 		m.notifyUpdate()
 	}
-	return err
+	return nil
 }
 
 // PromoteUser promotes a user along a track.
@@ -1195,7 +1225,7 @@ func (m *Manager) EffectiveUser(id uuid.UUID, contexts map[string]string, defaul
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	revision := m.revision.Load()
-	now := time.Now()
+	now := time.Unix(time.Now().Unix(), 0)
 
 	eff, found := m.effectiveUserLocked(id, contexts, defaultGroup, now)
 	return eff, found, revision
@@ -1211,7 +1241,7 @@ func (m *Manager) EffectiveUsersBatch(ids []uuid.UUID, contexts map[string]strin
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	revision := m.revision.Load()
-	now := time.Now()
+	now := time.Unix(time.Now().Unix(), 0)
 
 	effs := make(map[uuid.UUID]*EffectiveUser, len(ids))
 	foundMap := make(map[uuid.UUID]bool, len(ids))
@@ -1234,7 +1264,7 @@ func (m *Manager) effectiveUserLocked(id uuid.UUID, contexts map[string]string, 
 	}
 
 	resolved := m.engine.ResolveInheritedGroups(user, m.groups, contexts, now)
-	primaryGroup := m.engine.ResolvePrimaryGroup(user, m.groups, contexts, defaultGroup)
+	primaryGroup := m.engine.ResolvePrimaryGroupAt(user, m.groups, contexts, defaultGroup, now)
 
 	eff := &EffectiveUser{
 		UUID:         id,
@@ -1280,10 +1310,10 @@ func (m *Manager) effectiveUserLocked(id uuid.UUID, contexts map[string]string, 
 		}
 	}
 
-	eff.Meta = m.engine.ResolveAllMeta(user, m.groups, contexts)
+	eff.Meta = m.engine.ResolveAllMetaAt(user, m.groups, contexts, now)
 
-	eff.Prefix = m.engine.GetPrefix(user, m.groups, contexts)
-	eff.Suffix = m.engine.GetSuffix(user, m.groups, contexts)
+	eff.Prefix = m.engine.GetPrefixAt(user, m.groups, contexts, now)
+	eff.Suffix = m.engine.GetSuffixAt(user, m.groups, contexts, now)
 
 	return eff, found
 }

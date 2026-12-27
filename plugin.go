@@ -73,6 +73,26 @@ func buildAPIOptions(cfg *Config, log logr.Logger) (api.Options, error) {
 	}, nil
 }
 
+func applyConfigToManager(cfg *Config, mgr *manager.Manager) {
+	if cfg == nil || mgr == nil {
+		return
+	}
+	mgr.SetDefaultGroup(cfg.DefaultGroup)
+	mgr.SetAuditLogEnabled(cfg.EnableAuditLog)
+	mgr.Engine().SetStackConfig(engine.StackConfig{
+		PrefixEnabled:     cfg.PrefixStacking,
+		PrefixStartSpacer: cfg.PrefixStartSpacer,
+		PrefixMidSpacer:   cfg.PrefixMiddleSpacer,
+		PrefixEndSpacer:   cfg.PrefixEndSpacer,
+		SuffixEnabled:     cfg.SuffixStacking,
+		SuffixStartSpacer: cfg.SuffixStartSpacer,
+		SuffixMidSpacer:   cfg.SuffixMiddleSpacer,
+		SuffixEndSpacer:   cfg.SuffixEndSpacer,
+		Deduplicate:       cfg.StackDeduplicate,
+	})
+	mgr.Engine().SetPrimaryGroupCalculation(cfg.PrimaryGroupCalculation)
+}
+
 // ResolveWebBaseURL returns the base URL used by /sp editor, /sp verbose paste, and /sp tree.
 func ResolveWebBaseURL(cfg *Config) string {
 	if cfg == nil {
@@ -119,6 +139,8 @@ var Plugin = proxy.Plugin{
 		if cfg.MigrationBackup != "" {
 			log.Info("Migrated StonyPerms config", "fromVersion", cfg.MigratedFrom, "toVersion", CurrentConfigVersion, "backup", cfg.MigrationBackup)
 		}
+		var cfgPtr atomic.Pointer[Config]
+		cfgPtr.Store(cfg)
 
 		store, err := storage.Open(cfg.StorageType, cfg.StorageDir, storage.SQLConfig{
 			File:                   cfg.Database.File,
@@ -178,20 +200,7 @@ var Plugin = proxy.Plugin{
 			}
 		})
 		globalManager.Store(mgr)
-		mgr.SetDefaultGroup(cfg.DefaultGroup)
-		mgr.SetAuditLogEnabled(cfg.EnableAuditLog)
-		mgr.Engine().SetStackConfig(engine.StackConfig{
-			PrefixEnabled:     cfg.PrefixStacking,
-			PrefixStartSpacer: cfg.PrefixStartSpacer,
-			PrefixMidSpacer:   cfg.PrefixMiddleSpacer,
-			PrefixEndSpacer:   cfg.PrefixEndSpacer,
-			SuffixEnabled:     cfg.SuffixStacking,
-			SuffixStartSpacer: cfg.SuffixStartSpacer,
-			SuffixMidSpacer:   cfg.SuffixMiddleSpacer,
-			SuffixEndSpacer:   cfg.SuffixEndSpacer,
-			Deduplicate:       cfg.StackDeduplicate,
-		})
-		mgr.Engine().SetPrimaryGroupCalculation(cfg.PrimaryGroupCalculation)
+		applyConfigToManager(cfg, mgr)
 
 		// Start the optional HTTP API used by backend adapters and integrations.
 		// A configuration error disables the API (or write tier) without
@@ -213,15 +222,31 @@ var Plugin = proxy.Plugin{
 			}
 		}
 
-		webBaseURL := ResolveWebBaseURL(cfg)
-		if cfg.APIEnabled && !apiStarted && strings.TrimSpace(cfg.APIEditorPublicURL) == "" {
-			webBaseURL = manager.DefaultPublicWebURL
+		resolveWebConfig := func(c *Config) manager.WebConfig {
+			webBaseURL := ResolveWebBaseURL(c)
+			if c.APIEnabled && !apiStarted && strings.TrimSpace(c.APIEditorPublicURL) == "" {
+				webBaseURL = manager.DefaultPublicWebURL
+			}
+			return manager.WebConfig{
+				BaseURL:       webBaseURL,
+				DefaultGroup:  c.DefaultGroup,
+				LiveSave:      apiStarted,
+				PluginVersion: Version(),
+			}
 		}
-		mgr.SetWebConfig(manager.WebConfig{
-			BaseURL:       webBaseURL,
-			DefaultGroup:  cfg.DefaultGroup,
-			LiveSave:      apiStarted,
-			PluginVersion: Version(),
+		mgr.SetWebConfig(resolveWebConfig(cfg))
+		command.SetConfigReloadHook(func() error {
+			next, loadErr := LoadConfig(configPath)
+			if loadErr != nil {
+				return loadErr
+			}
+			if next.MigrationBackup != "" {
+				log.Info("Migrated StonyPerms config", "fromVersion", next.MigratedFrom, "toVersion", CurrentConfigVersion, "backup", next.MigrationBackup)
+			}
+			cfgPtr.Store(next)
+			applyConfigToManager(next, mgr)
+			mgr.SetWebConfig(resolveWebConfig(next))
+			return nil
 		})
 
 		var serverNames []string
@@ -238,37 +263,42 @@ var Plugin = proxy.Plugin{
 		var serverContexts sync.Map
 
 		// 1. Hook Gate Permissions Setup Event (Core Permission Provider)
-		if cfg.ApplyGatePermissions {
-			event.Subscribe(p.Event(), 0, func(e *proxy.PermissionsSetupEvent) {
-				subj := e.Subject()
-				if pl, ok := subj.(proxy.Player); ok {
-					uid := uuid.UUID(pl.ID())
-					_ = mgr.GetOrCreateUser(uid, pl.Username())
-					e.SetFunc(mgr.GatePermissionFunc(uid, func() map[string]string {
-						ctxs := make(map[string]string)
-						if cfg.ApplyServerContexts {
-							if val, ok := serverContexts.Load(pl.ID()); ok {
-								if sName, ok := val.(string); ok && sName != "" {
-									ctxs["server"] = sName
-								}
-							} else if s := pl.CurrentServer(); s != nil {
-								ctxs["server"] = s.Server().ServerInfo().Name()
+		event.Subscribe(p.Event(), 0, func(e *proxy.PermissionsSetupEvent) {
+			cur := cfgPtr.Load()
+			if cur == nil || !cur.ApplyGatePermissions {
+				return
+			}
+			subj := e.Subject()
+			if pl, ok := subj.(proxy.Player); ok {
+				uid := uuid.UUID(pl.ID())
+				_ = mgr.GetOrCreateUser(uid, pl.Username())
+				e.SetFunc(mgr.GatePermissionFunc(uid, func() map[string]string {
+					ctxs := make(map[string]string)
+					active := cfgPtr.Load()
+					if active != nil && active.ApplyServerContexts {
+						if val, ok := serverContexts.Load(pl.ID()); ok {
+							if sName, ok := val.(string); ok && sName != "" {
+								ctxs["server"] = sName
 							}
+						} else if s := pl.CurrentServer(); s != nil {
+							ctxs["server"] = s.Server().ServerInfo().Name()
 						}
-						return ctxs
-					}))
-				}
-			})
-		}
+					}
+					return ctxs
+				}))
+			}
+		})
 
 		// 2. Track dynamic server context on server switch & disconnect cleanup
-		if cfg.ApplyServerContexts {
-			event.Subscribe(p.Event(), 0, func(e *proxy.ServerPostConnectEvent) {
-				if s := e.Player().CurrentServer(); s != nil {
-					serverContexts.Store(e.Player().ID(), s.Server().ServerInfo().Name())
-				}
-			})
-		}
+		event.Subscribe(p.Event(), 0, func(e *proxy.ServerPostConnectEvent) {
+			cur := cfgPtr.Load()
+			if cur == nil || !cur.ApplyServerContexts {
+				return
+			}
+			if s := e.Player().CurrentServer(); s != nil {
+				serverContexts.Store(e.Player().ID(), s.Server().ServerInfo().Name())
+			}
+		})
 
 		event.Subscribe(p.Event(), 0, func(e *proxy.DisconnectEvent) {
 			serverContexts.Delete(e.Player().ID())

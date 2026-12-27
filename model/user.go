@@ -47,7 +47,7 @@ func (u *User) AddNodeWithModifier(node Node, mod TempModifier, now time.Time) (
 
 // RemoveNode removes a permission node by key and context. Returns true if removed.
 func (u *User) RemoveNode(key string, contexts map[string]string) bool {
-	key = strings.ToLower(strings.TrimSpace(key))
+	key = NormalizePermissionKey(key)
 	for i, existing := range u.Nodes {
 		if existing.Key == key && SameContexts(existing.Contexts, contexts) {
 			u.Nodes = append(u.Nodes[:i], u.Nodes[i+1:]...)

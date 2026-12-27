@@ -56,7 +56,9 @@ func HandleTrackDispatch(mgr *manager.Manager, src command.Source, args []string
 		if !track.Append(groupName) {
 			return src.SendMessage(Msg(Prefix+"&cGroup '&e%s&c' is already in track '&e%s&c'.&r", groupName, track.Name))
 		}
-		_ = mgr.SaveTrack(track)
+		if err := mgr.SaveTrack(track); err != nil {
+			return src.SendMessage(Msg(Prefix+"&cFailed to save track: %v&r", err))
+		}
 		mgr.LogAction(getActorName(src), "track", track.Name, fmt.Sprintf("Appended group '%s'", groupName))
 		return src.SendMessage(Msg(Prefix+"&aAppended group &e%s&a to track &b%s&a!&r", groupName, track.Name))
 
@@ -78,7 +80,9 @@ func HandleTrackDispatch(mgr *manager.Manager, src command.Source, args []string
 		if !track.Insert(groupName, pos) {
 			return src.SendMessage(Msg(Prefix+"&cGroup '&e%s&c' is already in track '&e%s&c'.&r", groupName, track.Name))
 		}
-		_ = mgr.SaveTrack(track)
+		if err := mgr.SaveTrack(track); err != nil {
+			return src.SendMessage(Msg(Prefix+"&cFailed to save track: %v&r", err))
+		}
 		mgr.LogAction(getActorName(src), "track", track.Name, fmt.Sprintf("Inserted group '%s' at position %d", groupName, pos+1))
 		return src.SendMessage(Msg(Prefix+"&aInserted group &e%s&a into track &b%s&a at position &e%d&a!&r", groupName, track.Name, pos+1))
 
@@ -90,13 +94,17 @@ func HandleTrackDispatch(mgr *manager.Manager, src command.Source, args []string
 		if !track.Remove(groupName) {
 			return src.SendMessage(Msg(Prefix+"&cGroup '&e%s&c' is not in track '&e%s&c'.&r", groupName, track.Name))
 		}
-		_ = mgr.SaveTrack(track)
+		if err := mgr.SaveTrack(track); err != nil {
+			return src.SendMessage(Msg(Prefix+"&cFailed to save track: %v&r", err))
+		}
 		mgr.LogAction(getActorName(src), "track", track.Name, fmt.Sprintf("Removed group '%s'", groupName))
 		return src.SendMessage(Msg(Prefix+"&aRemoved group &e%s&a from track &b%s&a.&r", groupName, track.Name))
 
 	case "clear":
 		track.Clear()
-		_ = mgr.SaveTrack(track)
+		if err := mgr.SaveTrack(track); err != nil {
+			return src.SendMessage(Msg(Prefix+"&cFailed to save track: %v&r", err))
+		}
 		mgr.LogAction(getActorName(src), "track", track.Name, "Cleared all groups from track")
 		return src.SendMessage(Msg(Prefix+"&aCleared all groups from track &b%s&a.&r", track.Name))
 
@@ -116,6 +124,9 @@ func HandleTrackDispatch(mgr *manager.Manager, src command.Source, args []string
 			return src.SendMessage(Msg(Prefix + "&cUsage: /sp track <track> clone <newName>&r"))
 		}
 		newName := strings.ToLower(strings.TrimSpace(rest[0]))
+		if !entityNamePattern.MatchString(newName) {
+			return src.SendMessage(Msg(Prefix + "&cTrack name must match ^[a-z0-9_+-]{1,64}$.&r"))
+		}
 		if mgr.GetTrack(newName) != nil {
 			return src.SendMessage(Msg(Prefix+"&cTrack '&e%s&c' already exists.&r", newName))
 		}

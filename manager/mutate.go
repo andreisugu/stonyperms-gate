@@ -20,9 +20,50 @@ var (
 	ErrTrackExists         = errors.New("track already exists")
 	ErrCannotDeleteDefault = errors.New("cannot delete default group")
 	ErrCannotRenameDefault = errors.New("cannot rename the default group")
+	ErrInheritanceCycle    = errors.New("group inheritance cycle detected")
 
 	entityNamePattern = regexp.MustCompile(`^[a-z0-9_+-]{1,64}$`)
 )
+
+// groupParentCycleLocked reports whether any parent in parents can reach target
+// through existing group inheritance links. Callers must hold m.mu for writing
+// or reading.
+func (m *Manager) groupParentCycleLocked(target string, parents []model.Inheritance) bool {
+	target = strings.ToLower(strings.TrimSpace(target))
+	if target == "" || len(parents) == 0 {
+		return false
+	}
+	var reaches func(cur string, visited map[string]bool) bool
+	reaches = func(cur string, visited map[string]bool) bool {
+		cur = strings.ToLower(strings.TrimSpace(cur))
+		if cur == "" {
+			return false
+		}
+		if cur == target {
+			return true
+		}
+		if visited[cur] {
+			return false
+		}
+		visited[cur] = true
+		g := m.groups[cur]
+		if g == nil {
+			return false
+		}
+		for _, p := range g.Parents {
+			if reaches(p.Group, visited) {
+				return true
+			}
+		}
+		return false
+	}
+	for _, p := range parents {
+		if reaches(p.Group, map[string]bool{}) {
+			return true
+		}
+	}
+	return false
+}
 
 func userLogTarget(u *model.User) string {
 	if u == nil {
@@ -261,6 +302,11 @@ func (m *Manager) MutateGroup(
 		ret := copyGroup(existing)
 		m.mu.Unlock()
 		return ret, rev, nil
+	}
+	if m.groupParentCycleLocked(name, cp.Parents) {
+		rev := m.revision.Load()
+		m.mu.Unlock()
+		return nil, rev, ErrInheritanceCycle
 	}
 	if err := m.storage.SaveGroup(cp); err != nil {
 		rev := m.revision.Load()

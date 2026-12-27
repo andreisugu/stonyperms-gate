@@ -217,7 +217,10 @@ func (s groupSubject) ClearMeta(scope string) {
 	}
 }
 func (s groupSubject) CheckPermission(mgr *manager.Manager, src command.Source, perm string, extra []string) error {
-	contexts, _ := ParseContexts(extra)
+	contexts, err := ParseContexts(extra)
+	if err != nil {
+		return src.SendMessage(Msg(Prefix+"&c%v&r", err))
+	}
 	groups := make(map[string]*model.Group)
 	for _, grp := range mgr.GetGroups() {
 		groups[grp.Name] = grp
@@ -280,16 +283,28 @@ func isContextToken(tok string) bool {
 	return k != "" && v != ""
 }
 
-func splitTrailingContexts(args []string) (map[string]string, []string) {
+func parseContextsOrError(src command.Source, args []string) (map[string]string, bool) {
+	contexts, err := ParseContexts(args)
+	if err != nil {
+		_ = src.SendMessage(Msg(Prefix+"&c%v&r", err))
+		return nil, false
+	}
+	return contexts, true
+}
+
+func splitTrailingContexts(args []string) (map[string]string, []string, error) {
 	cut := len(args)
 	for cut > 0 && isContextToken(args[cut-1]) {
 		cut--
 	}
 	if cut == len(args) {
-		return map[string]string{}, args
+		return map[string]string{}, args, nil
 	}
-	ctxs, _ := ParseContexts(args[cut:])
-	return ctxs, args[:cut]
+	ctxs, err := ParseContexts(args[cut:])
+	if err != nil {
+		return nil, nil, err
+	}
+	return ctxs, args[:cut], nil
 }
 
 func parseTempDurationAndMod(tokens []string, idx int) (time.Duration, model.TempModifier, []string, error) {
@@ -368,7 +383,7 @@ func handleSubjectPermission(mgr *manager.Manager, src command.Source, subj perm
 
 	case "set":
 		if len(rest) < 1 {
-			return src.SendMessage(Msg(Prefix+"&cUsage: /sp %s <%s> permission set <node> [true/false] [context...]&r", subj.Kind(), subj.Kind()))
+			return src.SendMessage(Msg(Prefix+"&cUsage: /sp %s <%s> permission set <node> [true/false] [duration] [context...]&r", subj.Kind(), subj.Kind()))
 		}
 		nodeKey := rest[0]
 		value := true
@@ -377,11 +392,25 @@ func handleSubjectPermission(mgr *manager.Manager, src command.Source, subj perm
 			value = strings.EqualFold(rest[1], "true")
 			ctxArgs = rest[2:]
 		}
-		contexts, _ := ParseContexts(ctxArgs)
+		now := time.Now()
+		var expiry int64
+		if len(ctxArgs) > 0 && !strings.Contains(ctxArgs[0], "=") {
+			if dur, durErr := ParseDuration(ctxArgs[0]); durErr == nil && dur > 0 {
+				expiry = now.Add(dur).Unix()
+				ctxArgs = ctxArgs[1:]
+			}
+		}
+		contexts, ok := parseContextsOrError(src, ctxArgs)
+		if !ok {
+			return nil
+		}
 
 		node := model.NewNode(nodeKey, value)
+		node.Expiry = expiry
 		node.Contexts = contexts
-		_, _ = subj.AddNodeWithModifier(node, model.TempModifierReplace, time.Now())
+		if _, err := subj.AddNodeWithModifier(node, model.TempModifierReplace, now); err != nil {
+			return src.SendMessage(Msg(Prefix+"&cFailed to set permission '&e%s&c': %v&r", nodeKey, err))
+		}
 		if err := subj.Save(); err != nil {
 			return src.SendMessage(Msg(Prefix+"&cFailed to save: %v&r", err))
 		}
@@ -393,7 +422,10 @@ func handleSubjectPermission(mgr *manager.Manager, src command.Source, subj perm
 			return src.SendMessage(Msg(Prefix+"&cUsage: /sp %s <%s> permission unset <node> [context...]&r", subj.Kind(), subj.Kind()))
 		}
 		nodeKey := rest[0]
-		contexts, _ := ParseContexts(rest[1:])
+		contexts, ok := parseContextsOrError(src, rest[1:])
+		if !ok {
+			return nil
+		}
 		if !subj.RemoveNode(nodeKey, contexts) {
 			return src.SendMessage(Msg(Prefix+"&c%s &e%s&c does not have direct node '&e%s&c'.&r", strings.ToUpper(subj.Kind()[:1])+subj.Kind()[1:], subj.Name(), nodeKey))
 		}
@@ -418,7 +450,10 @@ func handleSubjectPermission(mgr *manager.Manager, src command.Source, subj perm
 		if err != nil {
 			return src.SendMessage(Msg(Prefix+"&c%v&r", err))
 		}
-		contexts, _ := ParseContexts(ctxRem)
+		contexts, ok := parseContextsOrError(src, ctxRem)
+		if !ok {
+			return nil
+		}
 
 		now := time.Now()
 		node := model.NewTempNode(nodeKey, value, dur)
@@ -440,7 +475,10 @@ func handleSubjectPermission(mgr *manager.Manager, src command.Source, subj perm
 			return src.SendMessage(Msg(Prefix+"&cUsage: /sp %s <%s> permission unsettemp <node> [context...]&r", subj.Kind(), subj.Kind()))
 		}
 		nodeKey := rest[0]
-		contexts, _ := ParseContexts(rest[1:])
+		contexts, ok := parseContextsOrError(src, rest[1:])
+		if !ok {
+			return nil
+		}
 		if !subj.RemoveTempNode(nodeKey, contexts) {
 			return src.SendMessage(Msg(Prefix+"&c%s &e%s&c does not have a matching temporary node '&e%s&c'.&r", strings.ToUpper(subj.Kind()[:1])+subj.Kind()[1:], subj.Name(), nodeKey))
 		}
@@ -457,7 +495,10 @@ func handleSubjectPermission(mgr *manager.Manager, src command.Source, subj perm
 		return subj.CheckPermission(mgr, src, rest[0], rest[1:])
 
 	case "clear":
-		contexts, _ := ParseContexts(rest)
+		contexts, ok := parseContextsOrError(src, rest)
+		if !ok {
+			return nil
+		}
 		if len(contexts) > 0 {
 			var remaining []model.Node
 			for _, n := range subj.Nodes() {
@@ -519,10 +560,15 @@ func handleSubjectParent(mgr *manager.Manager, src command.Source, subj permSubj
 		if !subj.IsUser() && strings.EqualFold(subj.Name(), groupName) {
 			return src.SendMessage(Msg(Prefix + "&cA group cannot inherit from itself.&r"))
 		}
-		contexts, _ := ParseContexts(rest[1:])
+		contexts, ok := parseContextsOrError(src, rest[1:])
+		if !ok {
+			return nil
+		}
 		inh := model.NewInheritance(groupName)
 		inh.Contexts = contexts
-		_, _ = subj.AddParentWithModifier(inh, model.TempModifierReplace, time.Now())
+		if _, err := subj.AddParentWithModifier(inh, model.TempModifierReplace, time.Now()); err != nil {
+			return src.SendMessage(Msg(Prefix+"&cCannot add parent group '&e%s&c': %v&r", groupName, err))
+		}
 		if err := subj.Save(); err != nil {
 			return src.SendMessage(Msg(Prefix+"&cFailed to save: %v&r", err))
 		}
@@ -540,24 +586,44 @@ func handleSubjectParent(mgr *manager.Manager, src command.Source, subj permSubj
 		if !subj.IsUser() && strings.EqualFold(subj.Name(), groupName) {
 			return src.SendMessage(Msg(Prefix + "&cA group cannot inherit from itself.&r"))
 		}
-		contexts, _ := ParseContexts(rest[1:])
-		subj.SetParents([]model.Inheritance{{
-			Group:    groupName,
-			Contexts: contexts,
-		}})
-		subj.SetPrimaryGroup(groupName)
+		contexts, ok := parseContextsOrError(src, rest[1:])
+		if !ok {
+			return nil
+		}
+		if len(contexts) == 0 {
+			subj.SetParents([]model.Inheritance{{
+				Group: groupName,
+			}})
+			subj.SetPrimaryGroup(groupName)
+		} else {
+			kept := make([]model.Inheritance, 0, len(subj.Parents())+1)
+			for _, p := range subj.Parents() {
+				if model.SameContexts(p.Contexts, contexts) {
+					continue
+				}
+				kept = append(kept, p)
+			}
+			kept = append(kept, model.Inheritance{
+				Group:    groupName,
+				Contexts: contexts,
+			})
+			subj.SetParents(kept)
+		}
 		if err := subj.Save(); err != nil {
 			return src.SendMessage(Msg(Prefix+"&cFailed to save: %v&r", err))
 		}
 		mgr.LogAction(getActorName(src), subj.Kind(), subj.Name(), fmt.Sprintf("Set parent group to '%s'", groupName))
-		return src.SendMessage(Msg(Prefix+"&aSet sole parent group to &e%s&a for %s &e%s&a!&r", groupName, subj.Kind(), subj.Name()))
+		return src.SendMessage(Msg(Prefix+"&aSet parent group to &e%s&a for %s &e%s&a!&r", groupName, subj.Kind(), subj.Name()))
 
 	case "remove":
 		if len(rest) < 1 {
 			return src.SendMessage(Msg(Prefix+"&cUsage: /sp %s <%s> parent remove <group> [context...]&r", subj.Kind(), subj.Kind()))
 		}
 		groupName := rest[0]
-		contexts, _ := ParseContexts(rest[1:])
+		contexts, ok := parseContextsOrError(src, rest[1:])
+		if !ok {
+			return nil
+		}
 		if !subj.RemoveParent(groupName, contexts) {
 			return src.SendMessage(Msg(Prefix+"&c%s &e%s&c does not inherit from '&e%s&c'.&r", strings.ToUpper(subj.Kind()[:1])+subj.Kind()[1:], subj.Name(), groupName))
 		}
@@ -614,7 +680,10 @@ func handleSubjectParent(mgr *manager.Manager, src command.Source, subj permSubj
 		if err != nil {
 			return src.SendMessage(Msg(Prefix+"&c%v&r", err))
 		}
-		contexts, _ := ParseContexts(ctxRem)
+		contexts, ok := parseContextsOrError(src, ctxRem)
+		if !ok {
+			return nil
+		}
 
 		now := time.Now()
 		inh := model.NewTempInheritance(groupName, dur)
@@ -636,7 +705,10 @@ func handleSubjectParent(mgr *manager.Manager, src command.Source, subj permSubj
 			return src.SendMessage(Msg(Prefix+"&cUsage: /sp %s <%s> parent removetemp <group> [context...]&r", subj.Kind(), subj.Kind()))
 		}
 		groupName := rest[0]
-		contexts, _ := ParseContexts(rest[1:])
+		contexts, ok := parseContextsOrError(src, rest[1:])
+		if !ok {
+			return nil
+		}
 		if !subj.RemoveTempParent(groupName, contexts) {
 			return src.SendMessage(Msg(Prefix+"&c%s &e%s&c has no matching temporary parent '&e%s&c'.&r", strings.ToUpper(subj.Kind()[:1])+subj.Kind()[1:], subj.Name(), groupName))
 		}
@@ -652,7 +724,10 @@ func handleSubjectParent(mgr *manager.Manager, src command.Source, subj permSubj
 		}
 		trackName := rest[0]
 		targetGroup := rest[1]
-		contexts, _ := ParseContexts(rest[2:])
+		contexts, ok := parseContextsOrError(src, rest[2:])
+		if !ok {
+			return nil
+		}
 		if err := subj.SetTrackGroup(mgr, trackName, targetGroup, contexts, getActorName(src)); err != nil {
 			return src.SendMessage(Msg(Prefix+"&cFailed to set track group: %v&r", err))
 		}
@@ -663,7 +738,10 @@ func handleSubjectParent(mgr *manager.Manager, src command.Source, subj permSubj
 			return src.SendMessage(Msg(Prefix+"&cUsage: /sp %s <%s> parent cleartrack <track> [context...]&r", subj.Kind(), subj.Kind()))
 		}
 		trackName := rest[0]
-		contexts, _ := ParseContexts(rest[1:])
+		contexts, ok := parseContextsOrError(src, rest[1:])
+		if !ok {
+			return nil
+		}
 		removed, err := subj.ClearTrack(mgr, trackName, contexts, getActorName(src))
 		if err != nil {
 			return src.SendMessage(Msg(Prefix+"&cFailed to clear track: %v&r", err))
@@ -674,7 +752,10 @@ func handleSubjectParent(mgr *manager.Manager, src command.Source, subj permSubj
 		return src.SendMessage(Msg(Prefix+"&aCleared track &b%s&a groups for %s &e%s&a %s&r", trackName, subj.Kind(), subj.Name(), FormatContexts(contexts)))
 
 	case "clear":
-		contexts, _ := ParseContexts(rest)
+		contexts, ok := parseContextsOrError(src, rest)
+		if !ok {
+			return nil
+		}
 		if len(contexts) > 0 {
 			var remaining []model.Inheritance
 			for _, p := range subj.Parents() {
@@ -777,7 +858,10 @@ func handleSubjectMeta(mgr *manager.Manager, src command.Source, subj permSubjec
 			return src.SendMessage(Msg(Prefix+"&cUsage: /sp %s <%s> meta set <key> <value> [context...]&r", subj.Kind(), subj.Kind()))
 		}
 		key := rest[0]
-		contexts, core := splitTrailingContexts(rest[1:])
+		contexts, core, err := splitTrailingContexts(rest[1:])
+		if err != nil {
+			return src.SendMessage(Msg(Prefix+"&c%v&r", err))
+		}
 		if len(core) == 0 {
 			return src.SendMessage(Msg(Prefix+"&cUsage: /sp %s <%s> meta set <key> <value> [context...]&r", subj.Kind(), subj.Kind()))
 		}
@@ -794,7 +878,10 @@ func handleSubjectMeta(mgr *manager.Manager, src command.Source, subj permSubjec
 			return src.SendMessage(Msg(Prefix+"&cUsage: /sp %s <%s> meta settemp <key> <value> <duration> [accumulate|replace|deny] [context...]&r", subj.Kind(), subj.Kind()))
 		}
 		key := rest[0]
-		contexts, core := splitTrailingContexts(rest[1:])
+		contexts, core, splitErr := splitTrailingContexts(rest[1:])
+		if splitErr != nil {
+			return src.SendMessage(Msg(Prefix+"&c%v&r", splitErr))
+		}
 		mod := model.TempModifierReplace
 		if len(core) >= 3 {
 			if parsed, ok := model.ParseTempModifier(core[len(core)-1]); ok {
@@ -832,7 +919,10 @@ func handleSubjectMeta(mgr *manager.Manager, src command.Source, subj permSubjec
 		if len(rest) < 1 {
 			return src.SendMessage(Msg(Prefix+"&cUsage: /sp %s <%s> meta unset <key> [context...]&r", subj.Kind(), subj.Kind()))
 		}
-		contexts, _ := ParseContexts(rest[1:])
+		contexts, ok := parseContextsOrError(src, rest[1:])
+		if !ok {
+			return nil
+		}
 		if !subj.UnsetMetaEntry(rest[0], contexts, false) {
 			return src.SendMessage(Msg(Prefix+"&cMeta key '&e%s&c' is not set for %s &e%s&c.&r", rest[0], subj.Kind(), subj.Name()))
 		}
@@ -846,7 +936,10 @@ func handleSubjectMeta(mgr *manager.Manager, src command.Source, subj permSubjec
 		if len(rest) < 1 {
 			return src.SendMessage(Msg(Prefix+"&cUsage: /sp %s <%s> meta unsettemp <key> [context...]&r", subj.Kind(), subj.Kind()))
 		}
-		contexts, _ := ParseContexts(rest[1:])
+		contexts, ok := parseContextsOrError(src, rest[1:])
+		if !ok {
+			return nil
+		}
 		if !subj.UnsetMetaEntry(rest[0], contexts, true) {
 			return src.SendMessage(Msg(Prefix+"&cNo temporary meta key '&e%s&c' set for %s &e%s&c.&r", rest[0], subj.Kind(), subj.Name()))
 		}
@@ -908,7 +1001,10 @@ func handleSubjectAffixSet(mgr *manager.Manager, src command.Source, subj permSu
 		return src.SendMessage(Msg(Prefix+"&cUsage: /sp %s <%s> meta %s [priority] <%s> ...&r", subj.Kind(), subj.Kind(), affixName, affixName))
 	}
 
-	contexts, core := splitTrailingContexts(rest)
+	contexts, core, err := splitTrailingContexts(rest)
+	if err != nil {
+		return src.SendMessage(Msg(Prefix+"&c%v&r", err))
+	}
 	var dur time.Duration
 	mod := model.TempModifierReplace
 	if temporary {
@@ -1000,7 +1096,10 @@ func handleSubjectAffixRemove(mgr *manager.Manager, src command.Source, subj per
 	if len(rest) < 1 {
 		return src.SendMessage(Msg(Prefix+"&cUsage: /sp %s <%s> meta remove%s <priority> [value] [context...]&r", subj.Kind(), subj.Kind(), affixName))
 	}
-	contexts, core := splitTrailingContexts(rest)
+	contexts, core, err := splitTrailingContexts(rest)
+	if err != nil {
+		return src.SendMessage(Msg(Prefix+"&c%v&r", err))
+	}
 	if len(core) < 1 {
 		return src.SendMessage(Msg(Prefix + "&cPriority must be an integer.&r"))
 	}

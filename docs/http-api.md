@@ -331,7 +331,7 @@ All endpoints below require a valid **write-tier** bearer token (`401 unauthoriz
 | `PUT /v1/users/{id}/primary-group` | `{"group":"vip"}` | `{revision, user}` |
 | `POST /v1/users/{id}/permissions` | `{"key":"node","value":true,"durationSeconds":0,"expiry":0,"contexts":{}}` (`value` defaults `true`) | `{revision, user}` |
 | `DELETE /v1/users/{id}/permissions` | JSON `{"key":"node","contexts":{}}` or query `?key=node&<contexts>` | `{revision, user}` (`404 node_not_found`) |
-| `PUT /v1/users/{id}/meta/{key}` | `{"value":"..."}` | `{revision, user}` |
+| `PUT /v1/users/{id}/meta/{key}` | `{"value":"...","priority":0,"durationSeconds":0,"expiry":0,"contexts":{}}` | `{revision, user}` |
 | `DELETE /v1/users/{id}/meta/{key}` | — | `{revision, user}` (`404 meta_not_found`) |
 | `POST /v1/users/{id}/prefixes` | `{"priority":100,"value":"&a[VIP] ","durationSeconds":0,"expiry":0,"contexts":{}}` | `{revision, user}` |
 | `DELETE /v1/users/{id}/prefixes` / `/{priority}` | Path `{priority}`, `?priority=`, or JSON `{"priority":100}` | `{revision, user}` (`404 prefix_not_found`) |

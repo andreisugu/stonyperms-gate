@@ -435,7 +435,7 @@ never compared with it.
 | :--- | :--- | :--- |
 | **[`stonyperms-gate`](https://github.com/andreisugu/stonyperms-gate)** *(this repo)* | Context-aware permissions, SQL/JSON storage, Web UI & v0.2 HTTP + SSE API | `Go 1.26` |
 | [`stonyperms-java`](https://github.com/andreisugu/stonyperms-java) | Paper / Folia & Fabric / Quilt & NeoForge standalone/bridge permissions, Velocity hub, SQL/JSON, `/stonyperms` & `/sp`, Vault & PAPI | `Java 25` |
-| [`stonyperms-pumpkin`](https://github.com/andreisugu/stonyperms-pumpkin) | PumpkinMC WASM bridge/standalone permissions, JSON/SQL, `/spb` | `Rust` |
+| [`stonyperms-pumpkin`](https://github.com/andreisugu/stonyperms-pumpkin) | PumpkinMC WASM bridge/standalone permissions, JSON/SQLite, `/stonyperms` & `/sp` | `Rust` |
 | [`gate-bettertab`](https://github.com/andreisugu/gate-bettertab) | Animated RGB / MiniMessage TAB lists, 1.21.2+ sorting, `/nick` & StonyPerms roles | `Go 1.26` |
 | [`gate-discord4gate`](https://github.com/andreisugu/gate-discord4gate) | Bidirectional Discord <> Minecraft chat, slash commands & webhook avatars | `Go 1.26` |
 | [`gate-hybridforwarding`](https://github.com/andreisugu/gate-hybridforwarding) | Per-backend Velocity Modern, Legacy BungeeCord, BungeeGuard & None forwarding | `Go 1.26` |

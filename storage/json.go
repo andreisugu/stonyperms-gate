@@ -115,6 +115,20 @@ func (js *JSONStorage) ensureDefaults() error {
 	return nil
 }
 
+func readJSONFile(filePath string, dst any) error {
+	data, err := os.ReadFile(filePath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return fmt.Errorf("read %s: %w", filepath.Base(filePath), err)
+	}
+	if err := json.Unmarshal(data, dst); err != nil {
+		return fmt.Errorf("parse %s: %w", filepath.Base(filePath), err)
+	}
+	return nil
+}
+
 // LoadAll loads all entities into memory.
 func (js *JSONStorage) LoadAll() (*DataBundle, error) {
 	js.mu.RLock()
@@ -128,48 +142,60 @@ func (js *JSONStorage) LoadAll() (*DataBundle, error) {
 	}
 
 	// 1. Load Groups
-	if data, err := os.ReadFile(js.groupsPath()); err == nil {
-		var groupsMap map[string]*model.Group
-		if err := json.Unmarshal(data, &groupsMap); err == nil {
-			for k, g := range groupsMap {
-				g.Name = strings.ToLower(k)
-				bundle.Groups[g.Name] = g
-			}
+	groupsMap := make(map[string]*model.Group)
+	if err := readJSONFile(js.groupsPath(), &groupsMap); err != nil {
+		return nil, err
+	}
+	for k, g := range groupsMap {
+		if g == nil {
+			continue
 		}
+		g.Name = strings.ToLower(k)
+		bundle.Groups[g.Name] = g
 	}
 
 	// 2. Load Tracks
-	if data, err := os.ReadFile(js.tracksPath()); err == nil {
-		var tracksMap map[string]*model.Track
-		if err := json.Unmarshal(data, &tracksMap); err == nil {
-			for k, t := range tracksMap {
-				t.Name = strings.ToLower(k)
-				bundle.Tracks[t.Name] = t
-			}
+	tracksMap := make(map[string]*model.Track)
+	if err := readJSONFile(js.tracksPath(), &tracksMap); err != nil {
+		return nil, err
+	}
+	for k, t := range tracksMap {
+		if t == nil {
+			continue
 		}
+		t.Name = strings.ToLower(k)
+		bundle.Tracks[t.Name] = t
 	}
 
 	// 3. Load Logs
-	if data, err := os.ReadFile(js.logsPath()); err == nil {
-		_ = json.Unmarshal(data, &bundle.Logs)
+	logs := make([]model.LogEntry, 0)
+	if err := readJSONFile(js.logsPath(), &logs); err != nil {
+		return nil, err
+	}
+	if logs != nil {
+		bundle.Logs = logs
 	}
 
 	// 4. Load Users from usersDir
 	entries, err := os.ReadDir(js.usersDir)
-	if err == nil {
-		for _, entry := range entries {
-			if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".json") {
-				continue
-			}
-			filePath := filepath.Join(js.usersDir, entry.Name())
-			userData, err := os.ReadFile(filePath)
-			if err != nil {
-				continue
-			}
-			var user model.User
-			if err := json.Unmarshal(userData, &user); err == nil && user.UUID != uuid.Nil {
-				bundle.Users[user.UUID] = &user
-			}
+	if err != nil && !os.IsNotExist(err) {
+		return nil, fmt.Errorf("read users directory: %w", err)
+	}
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".json") {
+			continue
+		}
+		filePath := filepath.Join(js.usersDir, entry.Name())
+		userData, err := os.ReadFile(filePath)
+		if err != nil {
+			return nil, fmt.Errorf("read user file %s: %w", entry.Name(), err)
+		}
+		var user model.User
+		if err := json.Unmarshal(userData, &user); err != nil {
+			return nil, fmt.Errorf("parse user file %s: %w", entry.Name(), err)
+		}
+		if user.UUID != uuid.Nil {
+			bundle.Users[user.UUID] = &user
 		}
 	}
 
@@ -208,8 +234,11 @@ func (js *JSONStorage) SaveGroup(group *model.Group) error {
 	defer js.mu.Unlock()
 
 	groupsMap := make(map[string]*model.Group)
-	if data, err := os.ReadFile(js.groupsPath()); err == nil {
-		_ = json.Unmarshal(data, &groupsMap)
+	if err := readJSONFile(js.groupsPath(), &groupsMap); err != nil {
+		return err
+	}
+	if groupsMap == nil {
+		groupsMap = make(map[string]*model.Group)
 	}
 
 	name := strings.ToLower(group.Name)
@@ -227,8 +256,11 @@ func (js *JSONStorage) DeleteGroup(name string) error {
 
 	name = strings.ToLower(strings.TrimSpace(name))
 	groupsMap := make(map[string]*model.Group)
-	if data, err := os.ReadFile(js.groupsPath()); err == nil {
-		_ = json.Unmarshal(data, &groupsMap)
+	if err := readJSONFile(js.groupsPath(), &groupsMap); err != nil {
+		return err
+	}
+	if groupsMap == nil {
+		groupsMap = make(map[string]*model.Group)
 	}
 
 	delete(groupsMap, name)
@@ -244,8 +276,11 @@ func (js *JSONStorage) SaveTrack(track *model.Track) error {
 	defer js.mu.Unlock()
 
 	tracksMap := make(map[string]*model.Track)
-	if data, err := os.ReadFile(js.tracksPath()); err == nil {
-		_ = json.Unmarshal(data, &tracksMap)
+	if err := readJSONFile(js.tracksPath(), &tracksMap); err != nil {
+		return err
+	}
+	if tracksMap == nil {
+		tracksMap = make(map[string]*model.Track)
 	}
 
 	name := strings.ToLower(track.Name)
@@ -263,8 +298,11 @@ func (js *JSONStorage) DeleteTrack(name string) error {
 
 	name = strings.ToLower(strings.TrimSpace(name))
 	tracksMap := make(map[string]*model.Track)
-	if data, err := os.ReadFile(js.tracksPath()); err == nil {
-		_ = json.Unmarshal(data, &tracksMap)
+	if err := readJSONFile(js.tracksPath(), &tracksMap); err != nil {
+		return err
+	}
+	if tracksMap == nil {
+		tracksMap = make(map[string]*model.Track)
 	}
 
 	delete(tracksMap, name)
@@ -277,8 +315,8 @@ func (js *JSONStorage) AppendLog(entry model.LogEntry) error {
 	defer js.mu.Unlock()
 
 	var logs []model.LogEntry
-	if data, err := os.ReadFile(js.logsPath()); err == nil {
-		_ = json.Unmarshal(data, &logs)
+	if err := readJSONFile(js.logsPath(), &logs); err != nil {
+		return err
 	}
 
 	logs = append(logs, entry)
@@ -295,8 +333,8 @@ func (js *JSONStorage) GetLogs(limit int) ([]model.LogEntry, error) {
 	defer js.mu.RUnlock()
 
 	var logs []model.LogEntry
-	if data, err := os.ReadFile(js.logsPath()); err == nil {
-		_ = json.Unmarshal(data, &logs)
+	if err := readJSONFile(js.logsPath(), &logs); err != nil {
+		return nil, err
 	}
 
 	if limit > 0 && len(logs) > limit {

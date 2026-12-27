@@ -92,6 +92,49 @@ func TestShorthandAndRegexMatching(t *testing.T) {
 	}
 }
 
+func TestRegexPermissionKeyCasePreserved(t *testing.T) {
+	if got := NormalizePermissionKey("  Some.Perm  "); got != "some.perm" {
+		t.Fatalf("normal key = %q, want lowercased", got)
+	}
+	if got := NormalizePermissionKey(`r=^foo\D+$`); got != `r=^foo\D+$` {
+		t.Fatalf("regex key = %q, want exact pattern case preserved", got)
+	}
+	n := NewNode(`r=^foo\D+$`, true)
+	if n.Key != `r=^foo\D+$` {
+		t.Fatalf("NewNode key = %q", n.Key)
+	}
+	if !n.MatchesPermission("fooABC") {
+		t.Fatal("expected preserved \\D regex class to match fooABC")
+	}
+	if n.MatchesPermission("foo123") {
+		t.Fatal("regex key was lowercased; \\D became \\d and matched foo123")
+	}
+
+	u := NewUser(uuid.New(), "RegexUser")
+	if _, err := u.AddNodeWithModifier(Node{Key: `r=^foo\S+$`, Value: true}, TempModifierReplace, time.Now()); err != nil {
+		t.Fatalf("AddNodeWithModifier: %v", err)
+	}
+	if len(u.Nodes) != 1 || u.Nodes[0].Key != `r=^foo\S+$` {
+		t.Fatalf("stored regex node key = %+v", u.Nodes)
+	}
+	if !u.RemoveNode(`r=^foo\S+$`, nil) {
+		t.Fatal("RemoveNode did not match preserved r= regex key")
+	}
+}
+
+func TestOfflinePlayerUUIDVanillaDerivation(t *testing.T) {
+	cases := map[string]string{
+		"Steve": "5627dd98-e6be-3c21-b8a8-e92344183641",
+		"Notch": "b50ad385-829d-3141-a216-7e7d7539ba7f",
+		"Alex":  "36532b5e-c442-3dbb-a24c-c7e55d0f979a",
+	}
+	for name, want := range cases {
+		if got := OfflinePlayerUUID(name).String(); got != want {
+			t.Fatalf("OfflinePlayerUUID(%q) = %s, want %s", name, got, want)
+		}
+	}
+}
+
 func TestRegexCacheAndDeepCloneContextIsolation(t *testing.T) {
 	pat := `^essentials\.(fly|back)$`
 	ok, exact, score := EvaluateNodeMatch("r="+pat, "essentials.fly")

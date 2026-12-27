@@ -776,6 +776,39 @@ func TestPersistenceFailureDoesNotCacheIdempotencyAndRollsBack(t *testing.T) {
 	}
 }
 
+func TestMetaPriorityRegexKeyAndGroupCycleHTTP(t *testing.T) {
+	srv, mgr := newWriteTestServer(t)
+	h := srv.Handler()
+	uid := uuid.New()
+	rec := doWriteRequest(t, h, http.MethodPut, "/v1/users/"+uid.String()+"/meta/tier", testWriteToken, "ops", "", []byte(`{"value":"gold","priority":42}`))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("put meta with priority: %d %s", rec.Code, rec.Body.String())
+	}
+	u := mgr.GetUser(uid)
+	if u == nil || len(u.MetaEntries) != 1 || u.MetaEntries[0].Priority != 42 {
+		t.Fatalf("meta priority not stored: %+v", u)
+	}
+	rec = doWriteRequest(t, h, http.MethodPost, "/v1/users/"+uid.String()+"/permissions", testWriteToken, "ops", "", []byte(`{"key":"r=^foo\\D+$","value":true}`))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("put regex permission: %d %s", rec.Code, rec.Body.String())
+	}
+	u = mgr.GetUser(uid)
+	if len(u.Nodes) != 1 || u.Nodes[0].Key != `r=^foo\D+$` {
+		t.Fatalf("regex permission key case not preserved: %+v", u.Nodes)
+	}
+
+	for _, g := range []string{"a", "b"} {
+		rec = doWriteRequest(t, h, http.MethodPost, "/v1/groups", testWriteToken, "ops", "", []byte(`{"name":"`+g+`"}`))
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("create group %s: %d %s", g, rec.Code, rec.Body.String())
+		}
+	}
+	if rec = doWriteRequest(t, h, http.MethodPost, "/v1/groups/a/parents", testWriteToken, "ops", "", []byte(`{"group":"b"}`)); rec.Code != http.StatusOK {
+		t.Fatalf("add a->b: %d %s", rec.Code, rec.Body.String())
+	}
+	assertErrorCode(t, doWriteRequest(t, h, http.MethodPost, "/v1/groups/b/parents", testWriteToken, "ops", "", []byte(`{"group":"a"}`)), http.StatusBadRequest, "invalid_parent")
+}
+
 type failingUserWriteStorage struct {
 	storage.StorageProvider
 	fail *atomic.Bool

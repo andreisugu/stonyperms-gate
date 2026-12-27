@@ -73,11 +73,11 @@ connect_timeout_seconds = 5
 [standalone.stack]
 prefix_enabled = false
 prefix_start_spacer = ""
-prefix_mid_spacer = ""
+prefix_mid_spacer = " "
 prefix_end_spacer = ""
 suffix_enabled = false
 suffix_start_spacer = ""
-suffix_mid_spacer = ""
+suffix_mid_spacer = " "
 suffix_end_spacer = ""
 deduplicate = true
 
@@ -300,6 +300,8 @@ func defaultConfig() *Config {
 		APISSEEnabled:           true,
 		APISSEMaxClients:        32,
 		StackDeduplicate:        true,
+		PrefixMiddleSpacer:      " ",
+		SuffixMiddleSpacer:      " ",
 	}
 }
 

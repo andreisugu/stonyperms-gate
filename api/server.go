@@ -197,6 +197,9 @@ func normalizeTokens(legacy string, extra []string, tier string) ([][]byte, erro
 		if len(tok) < minTokenLength {
 			return fmt.Errorf("api: %s token must be at least %d characters", tier, minTokenLength)
 		}
+		if err := validateTokenChars(tok); err != nil {
+			return fmt.Errorf("api: %s token %v", tier, err)
+		}
 		if _, dup := seen[tok]; dup {
 			return nil
 		}
@@ -842,6 +845,15 @@ func LoadTokens(inline, tokenFile, envVar string) ([]string, error) {
 	return nil, errors.New("api: no token configured")
 }
 
+func validateTokenChars(tok string) error {
+	for i := 0; i < len(tok); i++ {
+		if tok[i] <= 0x20 || tok[i] == 0x7f {
+			return errors.New("must not contain whitespace or control characters")
+		}
+	}
+	return nil
+}
+
 func parseTokenLines(raw, source string) ([]string, error) {
 	lines := strings.Split(raw, "\n")
 	seen := make(map[string]struct{}, maxTokensPerTier)
@@ -850,6 +862,9 @@ func parseTokenLines(raw, source string) ([]string, error) {
 		tok := strings.TrimSpace(line)
 		if tok == "" || strings.HasPrefix(tok, "#") {
 			continue
+		}
+		if err := validateTokenChars(tok); err != nil {
+			return nil, fmt.Errorf("api: %s token %v", source, err)
 		}
 		if _, dup := seen[tok]; dup {
 			continue

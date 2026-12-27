@@ -98,6 +98,88 @@
     return JSON.parse(JSON.stringify(v));
   }
 
+  function md5Bytes(input) {
+    const shifts = [
+      7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22,
+      5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20,
+      4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23,
+      6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21
+    ];
+    const K = new Uint32Array(64);
+    for (let i = 0; i < 64; i++) K[i] = Math.floor(Math.abs(Math.sin(i + 1)) * 0x100000000) >>> 0;
+    const msgLen = input.length;
+    const paddedLen = (((msgLen + 8) >>> 6) + 1) << 6;
+    const buf = new Uint8Array(paddedLen);
+    buf.set(input);
+    buf[msgLen] = 0x80;
+    const dv = new DataView(buf.buffer);
+    const bitLen = msgLen * 8;
+    dv.setUint32(paddedLen - 8, bitLen >>> 0, true);
+    dv.setUint32(paddedLen - 4, Math.floor(bitLen / 0x100000000), true);
+    let a0 = 0x67452301;
+    let b0 = 0xefcdab89;
+    let c0 = 0x98badcfe;
+    let d0 = 0x10325476;
+    const M = new Uint32Array(16);
+    for (let offset = 0; offset < paddedLen; offset += 64) {
+      for (let i = 0; i < 16; i++) M[i] = dv.getUint32(offset + i * 4, true);
+      let A = a0;
+      let B = b0;
+      let C = c0;
+      let D = d0;
+      for (let i = 0; i < 64; i++) {
+        let F, g;
+        if (i < 16) {
+          F = (B & C) | (~B & D);
+          g = i;
+        } else if (i < 32) {
+          F = (D & B) | (~D & C);
+          g = (5 * i + 1) % 16;
+        } else if (i < 48) {
+          F = B ^ C ^ D;
+          g = (3 * i + 5) % 16;
+        } else {
+          F = C ^ (B | ~D);
+          g = (7 * i) % 16;
+        }
+        const tmp = D;
+        D = C;
+        C = B;
+        const sum = (A + F + K[i] + M[g]) >>> 0;
+        const rot = ((sum << shifts[i]) | (sum >>> (32 - shifts[i]))) >>> 0;
+        B = (B + rot) >>> 0;
+        A = tmp;
+      }
+      a0 = (a0 + A) >>> 0;
+      b0 = (b0 + B) >>> 0;
+      c0 = (c0 + C) >>> 0;
+      d0 = (d0 + D) >>> 0;
+    }
+    const out = new Uint8Array(16);
+    const odv = new DataView(out.buffer);
+    odv.setUint32(0, a0, true);
+    odv.setUint32(4, b0, true);
+    odv.setUint32(8, c0, true);
+    odv.setUint32(12, d0, true);
+    return out;
+  }
+
+  function offlinePlayerUuid(name) {
+    const bytes = md5Bytes(new TextEncoder().encode('OfflinePlayer:' + String(name)));
+    bytes[6] = (bytes[6] & 0x0f) | 0x30;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  }
+
+  function deleteMetaKeyCaseInsensitive(meta, key) {
+    if (!meta) return;
+    const target = String(key || '').toLowerCase();
+    for (const mk of Object.keys(meta)) {
+      if (mk.toLowerCase() === target) delete meta[mk];
+    }
+  }
+
   function toast(msg, isError = false) {
     const root = document.getElementById('toast-root');
     const el = document.createElement('div');
@@ -306,11 +388,31 @@
     }
     const ds = new DecompressionStream('gzip');
     const writer = ds.writable.getWriter();
-    await writer.write(compressed);
-    await writer.close();
-    const buf = await new Response(ds.readable).arrayBuffer();
-    if (buf.byteLength > 64 * 1024) {
-      throw new Error('Portable payload exceeds 64 KiB cap');
+    const writePromise = writer.write(compressed).then(() => writer.close());
+    writePromise.catch(() => {});
+    const reader = ds.readable.getReader();
+    const chunks = [];
+    let total = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > 64 * 1024) {
+        reader.cancel().catch(() => {});
+        writer.abort().catch(() => {});
+        throw new Error('Portable payload exceeds 64 KiB cap');
+      }
+      chunks.push(value);
+    }
+    try {
+      await writePromise;
+    } catch {}
+    const buf = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      buf.set(chunk, offset);
+      offset += chunk.byteLength;
     }
     return JSON.parse(new TextDecoder().decode(buf));
   }
@@ -323,8 +425,27 @@
     return STATIC_APP_HOSTS.some(suffix => hostname === suffix || hostname.endsWith(`.${suffix}`));
   }
 
+  function isLoopbackHost(hostname) {
+    const host = String(hostname || '').toLowerCase();
+    return host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1';
+  }
+
   function resolveApiOrigin(explicitApi) {
-    if (explicitApi) return explicitApi.replace(/\/$/, '');
+    if (explicitApi) {
+      let parsed;
+      try {
+        parsed = new URL(explicitApi, window.location.origin);
+      } catch {
+        return '';
+      }
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '';
+      if (parsed.username || parsed.password) return '';
+      if (parsed.pathname !== '/' && parsed.pathname !== '') return '';
+      if (parsed.search || parsed.hash) return '';
+      const sameOrigin = parsed.origin === window.location.origin;
+      if (!sameOrigin && !isLoopbackHost(parsed.hostname)) return '';
+      return parsed.origin;
+    }
     if (isStaticAppHost(window.location.hostname)) return '';
     return window.location.origin;
   }
@@ -747,7 +868,7 @@
         onDelete: () => {
           entity.metaEntries.splice(idx, 1);
           if (!isExp && !hasCtx && entity.meta) {
-            delete entity.meta[me.key];
+            deleteMetaKeyCaseInsensitive(entity.meta, me.key);
           }
           markDirty();
         }
@@ -760,7 +881,7 @@
         key: `${mk} = ${mv}`, metaKey: mk, metaVal: mv, value: true, toggleable: false, editable: true,
         expiry: 0, contexts: null,
         onDelete: () => {
-          delete entity.meta[mk];
+          deleteMetaKeyCaseInsensitive(entity.meta, mk);
           if (Array.isArray(entity.metaEntries)) {
             entity.metaEntries = entity.metaEntries.filter(me =>
               !(String(me.key || '').toLowerCase() === mk.toLowerCase() && !me.expiry && (!me.contexts || !Object.keys(me.contexts).length))
@@ -1497,7 +1618,7 @@
             <span class="k">Start time</span><span class="v">${esc(meta.startTime ? new Date(meta.startTime).toISOString().replace('T',' ').slice(0,19)+' UTC' : '-')}</span>
             <span class="k">End time</span><span class="v">${esc(meta.endTime ? new Date(meta.endTime).toISOString().replace('T',' ').slice(0,19)+' UTC' : '-')}</span>
             <span class="k">Duration</span><span class="v">${durSec}s</span>
-            <span class="k">Count</span><span class="v">${entries.length} / ${meta.totalCount ?? allEntries.length}</span>
+            <span class="k">Count</span><span class="v">${entries.length} / ${esc(meta.totalCount ?? allEntries.length)}</span>
             <span class="k">Filter</span><span class="v"><span class="mono-chip">${esc(meta.filter || 'any')}</span></span>
             <span class="k">Truncated</span><span class="v"><span class="val-pill ${meta.truncated ? 'val-true' : 'val-false'}">${meta.truncated ? 'true' : 'false'}</span></span>
           </div>
@@ -1609,7 +1730,7 @@
     for (const node of map.values()) {
       const hasChildren = node.children.size > 0;
       const val = results ? (results[node.path] || 'undefined').toLowerCase() : '';
-      const valClass = val ? ` tree-val-${val}` : '';
+      const valClass = val ? ` tree-val-${esc(val)}` : '';
       const valPill = val
         ? `<span class="val-pill val-${esc(val)}">${val === 'true' ? 'true ✔' : val === 'false' ? 'false ✘' : 'undef —'}</span>`
         : '';
@@ -2485,6 +2606,9 @@
         if (!resp.ok) throw new Error(json.message || `HTTP ${resp.status}`);
         liveResult = json;
         STATE.dirtyCount = 0;
+        STATE.deletedGroups.clear();
+        STATE.deletedTracks.clear();
+        STATE.deletedUsers.clear();
         if (STATE.editor.metadata) STATE.editor.metadata.revision = json.revision;
         STATE.baseline = deepClone(STATE.editor);
         render();
@@ -2511,7 +2635,7 @@
     let banner = '';
     if (liveResult) {
       banner = `<div class="val-pill val-true" style="padding:10px 12px;width:100%;justify-content:flex-start">
-        ✔ Applied live to Gate (Revision #${liveResult.revision}: ${liveResult.groupsUpdated} groups updated, ${liveResult.tracksUpdated} tracks, ${liveResult.usersUpdated} users)
+        ✔ Applied live to Gate (Revision #${esc(liveResult.revision)}: ${esc(liveResult.groupsUpdated)} groups updated, ${esc(liveResult.tracksUpdated)} tracks, ${esc(liveResult.usersUpdated)} users)
       </div>`;
     } else if (STATE.mode === 'demo') {
       banner = `<div class="val-pill val-undefined" style="padding:10px 12px;width:100%;justify-content:flex-start">
@@ -2841,7 +2965,7 @@
       const username = document.getElementById('cu-name').value.trim();
       const rawUuid = document.getElementById('cu-uuid').value.trim();
       if (!username && !rawUuid) return toast('Provide username or UUID', true);
-      const id = rawUuid || crypto.randomUUID();
+      const id = rawUuid || offlinePlayerUuid(username);
       if (STATE.editor.users.some(u => u.uuid === id)) return toast('User already exists', true);
       STATE.editor.users.push({
         uuid: id, username: username || id, primaryGroup: (STATE.editor.metadata && STATE.editor.metadata.defaultGroup) || 'default',
@@ -2976,21 +3100,30 @@
         const v = valIn.value;
         if (row.ref) {
           const oldKey = row.ref.key;
+          const wasGlobal = !row.ref.expiry && (!row.ref.contexts || !Object.keys(row.ref.contexts).length);
           row.ref.key = k;
           row.ref.value = v;
           if (nextExp) row.ref.expiry = nextExp; else delete row.ref.expiry;
           if (nextCtx) row.ref.contexts = nextCtx; else delete row.ref.contexts;
-          if (entity.meta && oldKey && oldKey !== k) delete entity.meta[oldKey];
+          if (wasGlobal) {
+            deleteMetaKeyCaseInsensitive(entity.meta, oldKey);
+            if (String(oldKey || '').toLowerCase() !== String(k).toLowerCase()) {
+              deleteMetaKeyCaseInsensitive(entity.meta, k);
+            }
+          }
           if (!nextExp && !nextCtx) {
             entity.meta = entity.meta || {};
+            deleteMetaKeyCaseInsensitive(entity.meta, k);
             entity.meta[k] = v;
           }
         } else {
-          delete entity.meta[row.metaKey];
+          deleteMetaKeyCaseInsensitive(entity.meta, row.metaKey);
+          entity.metaEntries = entity.metaEntries || [];
           if (!nextExp && !nextCtx) {
+            entity.meta = entity.meta || {};
+            deleteMetaKeyCaseInsensitive(entity.meta, k);
             entity.meta[k] = v;
           }
-          entity.metaEntries = entity.metaEntries || [];
           entity.metaEntries.push({ key: k, value: v, ...(nextExp ? { expiry: nextExp } : {}), ...(nextCtx ? { contexts: nextCtx } : {}) });
         }
       }
@@ -3336,9 +3469,12 @@
           return !(sameKey && meCtxKey === ctxKey);
         });
         entity.metaEntries.push({ key: mk, value: rawKey, ...(expiry ? { expiry } : {}), ...(ctxs ? { contexts: ctxs } : {}) });
-        if (!expiry && !ctxs) {
-          entity.meta = entity.meta || {};
-          entity.meta[mk] = rawKey;
+        if (!ctxs) {
+          deleteMetaKeyCaseInsensitive(entity.meta, mk);
+          if (!expiry) {
+            entity.meta = entity.meta || {};
+            entity.meta[mk] = rawKey;
+          }
         }
       }
 
