@@ -138,10 +138,10 @@ func isCompactURL(targetURL string) bool {
 
 // compactURLPreview truncates very long portable URLs for hover tooltips.
 func compactURLPreview(targetURL string) string {
-	if len(targetURL) <= 88 {
+	if len(targetURL) <= 120 {
 		return targetURL
 	}
-	return fmt.Sprintf("%s... (%d chars)", targetURL[:84], len(targetURL))
+	return fmt.Sprintf("%s... (%d chars)", targetURL[:116], len(targetURL))
 }
 
 // ClickableURLForAudience builds a clickable link component tailored for either an

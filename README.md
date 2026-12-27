@@ -116,7 +116,7 @@ StonyPerms is one unified permissions suite across proxies and Minecraft server 
 - **Multi-Backend Storage (`json`, `sqlite`, `mariadb`/`mysql`, `postgresql`):** Crash-safe atomic flat-file JSON by default or pure-Go (`CGO_ENABLED=0`) SQL databases implementing the canonical schema v1 defined in [`spec/SPEC.md`](spec/SPEC.md) — interoperable with [`stonyperms-java`](https://github.com/andreisugu/stonyperms-java) standalone mode.
 - **v0.2 Scoped HTTP API & Live SSE Stream:** Opt-in cross-server synchronization (`GET /v1/events` SSE invalidation, `ETag` snapshots, batch queries, idempotent audited writes, and multi-token rotation) for Paper / Folia, Fabric / Quilt, web stores, and stats pipelines.
 - **Full Backend Family Support:** Backends connect via [`stonyperms-java`](https://github.com/andreisugu/stonyperms-java) — Paper / Folia (same jar with `api-version: '26.1'`, `folia-supported: true`, and region-safe `EntityScheduler` / `GlobalRegionScheduler` / `AsyncScheduler` execution), Fabric / Quilt (standard Fabric mod jar loaded natively by Quilt Loader with Fabric API + `fabric-permissions-api`), NeoForge (`PermissionAPI`), and Velocity — plus [`stonyperms-pumpkin`](https://github.com/andreisugu/stonyperms-pumpkin) for PumpkinMC.
-- **Built-In StonyPermsWeb Suite ([`stonyperms.192015145.xyz`](https://stonyperms.192015145.xyz/)):** Embedded (`//go:embed`) & GitHub-Pages-hosted Web Permissions Editor (`/sp editor`), Verbose Viewer (`/sp verbose record` + `paste`), Permission Tree Viewer (`/sp tree`), built-in Wiki, and `Ctrl+K` quick search with one-click **Live Save** and portable `sp1_` `/sp applyedits` codes.
+- **Built-In StonyPermsWeb Suite ([`stonyperms.192015145.xyz`](https://stonyperms.192015145.xyz/)):** Embedded (`//go:embed`) & GitHub-Pages-hosted Web Permissions Editor (`/sp editor`), Verbose Viewer (`/sp verbose record` + `paste`), Permission Tree Viewer (`/sp tree`), built-in Wiki, and `Ctrl+K` quick search with one-click **Live Save**, **SP1E zero-knowledge E2E-encrypted ephemeral pastes** (`#p=<id>.<key>`, `p1_` apply codes), and portable `sp1_`/`sp2_` offline fallback.
 - **Cross-Language Conformance Spec (`spec/`):** Shared evaluation fixtures, mutation vectors, SQL schema v1, and SHA-256 manifest verified in CI alongside [`stonyperms-java`](https://github.com/andreisugu/stonyperms-java) and [`stonyperms-pumpkin`](https://github.com/andreisugu/stonyperms-pumpkin).
 
 ---
@@ -187,7 +187,7 @@ Database passwords are resolved in priority order without committing secrets to 
 | **Permission Tree** | `/sp tree [root]` | Browse registered Gate + stored + Paper / Folia, Fabric / Quilt, and NeoForge plugin permissions as an expandable tree. |
 | **Built-In Wiki & Demo** | [Live StonyPermsWeb](https://stonyperms.192015145.xyz/) | Hosted on GitHub Pages with interactive **View Demo**, full command wiki, and `Ctrl+K` global search; embedded directly on Gate's HTTP server when `[http_api] enabled = true`. |
 
-Set `[http_api].editor_public_url` in `config/stonyperms.toml` if Gate sits behind an HTTPS reverse proxy; when `[http_api].enabled = false`, `/sp editor` automatically encodes a compressed `sp1_` snapshot URL pointing at [StonyPermsWeb](https://stonyperms.192015145.xyz/editor) so edits can be applied in chat via `/sp applyedits <code>`.
+Set `[http_api].editor_public_url` in `config/stonyperms.toml` if Gate sits behind an HTTPS reverse proxy. When `[http_api].enabled = false`, `/sp editor`, `/sp tree`, and `/sp verbose paste` use **SP1E zero-knowledge E2E-encrypted ephemeral pastes** (AES-256-GCM with the 256-bit key strictly inside the URL `#fragment`, 1-hour TTL, deleted on apply, and short `/sp applyedits p1_<id>.<key>` codes). In-game players get compact `[Open Web Editor] [Copy URL]` chat buttons. If the relay is unreachable or disabled (`web_paste_url = ""`), StonyPerms automatically falls back to inline `#data=sp1_...` links and offline `sp1_`/`sp2_` codes. See [`relay/README.md`](relay/README.md) to self-host the Cloudflare Worker or Go `stonyperms-relay` binary.
 
 ---
 
@@ -236,6 +236,7 @@ storage_dir = "config/stonyperms"
 default_group = "default"
 primary_group_calculation = "stored" # "stored" | "parents-by-weight" | "all-parents-by-weight"
 audit_log = true
+web_paste_url = "https://paste.stonyperms.192015145.xyz" # Set "" / "disabled" to use inline #data=sp1_ URLs only
 
 [standalone.database]
 file = ""                            # Optional override for sqlite; defaults to <storage_dir>/stonyperms.db

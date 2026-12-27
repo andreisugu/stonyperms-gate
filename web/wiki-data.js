@@ -556,6 +556,7 @@ storage_dir = "config/stonyperms"
 default_group = "default"
 primary_group_calculation = "stored" # stored | parents-by-weight | all-parents-by-weight
 audit_log = true
+web_paste_url = "https://paste.stonyperms.192015145.xyz" # "" / "disabled" for offline #data=sp1_ URLs
 
 [standalone.stack]
 prefix_enabled = false
@@ -868,8 +869,8 @@ allowed_permissions = ["http.outbound", "fs.read.data", "fs.write.data"]</code><
           <tr><td><code>/sp bulkupdate &lt;scope&gt; &lt;action&gt; ...</code></td><td><code>stonyperms.bulkupdate</code></td><td>Mass update or delete nodes/parents with 60s dry-run confirmation</td></tr>
           <tr><td><code>/sp export &lt;file&gt;</code></td><td><code>stonyperms.export</code></td><td>Export all groups, tracks &amp; users to <code>.json</code> or gzipped <code>.json.gz</code></td></tr>
           <tr><td><code>/sp import [luckperms] &lt;file&gt; [--replace]</code></td><td><code>stonyperms.import</code></td><td>Merge or replace data from a StonyPerms bundle or a LuckPerms <code>/lp export</code> file (auto-detected)</td></tr>
-          <tr><td><code>/sp editor [filter]</code></td><td><code>stonyperms.editor</code></td><td>Open a live or portable StonyPermsWeb editor session</td></tr>
-          <tr><td><code>/sp applyedits &lt;code&gt;</code></td><td><code>stonyperms.applyedits</code></td><td>Apply a portable <code>sp1_</code> / <code>sp2_</code> edit code from StonyPermsWeb</td></tr>
+          <tr><td><code>/sp editor [filter]</code></td><td><code>stonyperms.editor</code></td><td>Open a live, E2E-encrypted ephemeral paste (<code>#p=</code>), or portable StonyPermsWeb editor session</td></tr>
+          <tr><td><code>/sp applyedits &lt;code&gt;</code></td><td><code>stonyperms.applyedits</code></td><td>Apply an E2E-encrypted <code>p1_</code> or portable <code>sp1_</code> / <code>sp2_</code> edit code from StonyPermsWeb</td></tr>
           <tr><td><code>/sp verbose &lt;on|off|record|paste&gt;</code></td><td><code>stonyperms.verbose</code></td><td>Stream live checks to chat or upload a silent recording with caller stack traces to the Verbose Viewer</td></tr>
           <tr><td><code>/sp tree [scope] [player]</code></td><td><code>stonyperms.tree</code></td><td>Open all known proxy + backend permission nodes in the Permission Tree Viewer, optionally color-coded for a player</td></tr>
         </tbody>
@@ -1247,9 +1248,9 @@ allowed_permissions = ["http.outbound", "fs.read.data", "fs.write.data"]</code><
     slug: "web-editor",
     title: "Web Permissions Editor",
     heading: "Web Permissions Editor",
-    lead: "Visual browser editor for groups, users, tracks, weights, prefixes, contexts, and expiries — with one-click Live Save or portable offline codes.",
-    badges: ["Live Save (Ctrl+S)", "Portable sp1_ / sp2_ Codes", "Embedded + Hosted"],
-    keywords: "web editor stonypermsweb live save applyedits sp1 sp2 portable code",
+    lead: "Visual browser editor for groups, users, tracks, weights, prefixes, contexts, and expiries — with Live Save, zero-knowledge E2E-encrypted ephemeral pastes (SP1E), or portable offline codes.",
+    badges: ["Live Save (Ctrl+S)", "SP1E E2E Encrypted (#p=)", "Portable sp1_ / sp2_ Codes"],
+    keywords: "web editor stonypermsweb live save applyedits sp1 sp2 p1 sp1e e2e encrypted paste relay fragment aes-256-gcm web_paste_url portable code",
     html: `
       <h2>Launching the Editor</h2>
       <pre data-lang="commands" data-title="Open editor sessions"><code>/sp editor                     # Full editor (groups, tracks &amp; users)
@@ -1257,21 +1258,40 @@ allowed_permissions = ["http.outbound", "fs.read.data", "fs.write.data"]</code><
 /sp group vip editor           # Jump directly to the vip group
 /sp track staff editor         # Jump directly to the staff track
 /stonyperms editor             # Launch from Paper, Fabric, NeoForge, or Pumpkin (bridge)</code></pre>
+      <p>For in-game players, long URLs (including E2E paste and portable links) render as compact clickable <strong><code>[Open Web Editor]</code> <code>[Copy URL]</code></strong> chat buttons so links never flood chat. Console senders receive the full raw URL.</p>
 
-      <h2>Two Save Workflows</h2>
+      <h2>Three Save Workflows</h2>
       <div class="wiki-tabs" data-tab-group="save-mode" data-default-tab="live">
         <div class="wiki-tab-bar" role="tablist">
           <button type="button" class="wiki-tab-btn" role="tab" data-tab="live">Live Save (HTTP API Enabled)</button>
-          <button type="button" class="wiki-tab-btn" role="tab" data-tab="portable">Portable Code (Offline / Standalone)</button>
+          <button type="button" class="wiki-tab-btn" role="tab" data-tab="paste">E2E Encrypted Paste (SP1E Default)</button>
+          <button type="button" class="wiki-tab-btn" role="tab" data-tab="portable">Offline Portable Code (sp1_ / sp2_)</button>
         </div>
         <div class="wiki-tab-panel" data-tab="live">
           <p>When Gate or Velocity's HTTP API is enabled, clicking <strong>Save</strong> (or pressing <kbd>Ctrl</kbd>+<kbd>S</kbd>) posts your diff directly to <code>POST /v1/editor/sessions/{token}/save</code>, commits atomically, logs an audit entry, and pushes an SSE event to every connected backend immediately.</p>
           <p>Behind an HTTPS reverse proxy? Set <code>[http_api] editor_public_url</code> (Gate / Velocity) so the clicked chat link opens your public domain.</p>
         </div>
-        <div class="wiki-tab-panel" data-tab="portable">
-          <p>Even with no HTTP server running (such as standalone Paper/Fabric/NeoForge or Gate with <code>[http_api] enabled = false</code>), <code>/sp editor</code> encodes a compressed snapshot URL pointing to <code>stonyperms.192015145.xyz</code>. When you click <strong>Save</strong>, StonyPermsWeb generates a compact delta code (<code>sp2_...</code> or <code>sp1_...</code>) you paste right back into chat or console:</p>
-          <pre data-lang="commands" data-title="Apply portable edit code"><code>/sp applyedits sp2_...</code></pre>
+        <div class="wiki-tab-panel" data-tab="paste">
+          <p>When <code>[http_api] enabled = false</code> (or on standalone Paper/Fabric/NeoForge/Pumpkin servers), StonyPerms defaults to the <strong>SP1E zero-knowledge E2E-encrypted ephemeral paste protocol</strong>:</p>
+          <ul>
+            <li><strong>AES-256-GCM + AAD:</strong> Payloads are gzip-compressed and encrypted with a fresh 256-bit key and authenticated header (<code>SP1E</code> magic, version, and purpose byte as AAD) before upload.</li>
+            <li><strong>Zero-Knowledge Key Handling:</strong> Browser links look like <code>/editor#p=&lt;id&gt;.&lt;key&gt;</code> — the decryption key stays strictly inside the URL <code>#fragment</code> and is <strong>never sent</strong> to the web host or paste relay.</li>
+            <li><strong>Short Apply Command:</strong> Clicking <strong>Save</strong> encrypts your edits locally in the browser, uploads ciphertext only, and gives you a short command (well under Minecraft's 256-character chat limit):</li>
+          </ul>
+          <pre data-lang="commands" data-title="Apply E2E-encrypted edit code"><code>/sp applyedits p1_&lt;id&gt;.&lt;key&gt;</code></pre>
+          <p>Pastes auto-expire after <strong>1 hour</strong>, and <code>0x02</code> apply pastes are deleted immediately once applied in-game. If the relay is unreachable, StonyPerms automatically falls back to inline <code>#data=sp1_...</code> URLs and offline <code>sp1_</code>/<code>sp2_</code> codes.</p>
+          <p>To self-host a relay (Cloudflare Worker + R2/KV or the standalone Go <code>stonyperms-relay</code> binary), set <code>[standalone] web_paste_url = "https://paste.example.com"</code>. To disable external paste requests completely and always use inline <code>#data=sp1_...</code> URLs, set <code>web_paste_url = ""</code> (or <code>"disabled"</code> / <code>"none"</code> / <code>"off"</code>).</p>
         </div>
+        <div class="wiki-tab-panel" data-tab="portable">
+          <p>With <code>web_paste_url = ""</code> (or when the paste relay cannot be reached), <code>/sp editor</code> encodes a compressed snapshot URL pointing to <code>stonyperms.192015145.xyz/#data=sp1_...</code>. When you click <strong>Save</strong>, StonyPermsWeb generates a compact delta code (<code>sp2_...</code>) or full snapshot (<code>sp1_...</code>) you paste right back into chat or console:</p>
+          <pre data-lang="commands" data-title="Apply portable edit code"><code>/sp applyedits sp2_...</code></pre>
+          <p>Note: <code>sp2_</code> codes are delta-only — apply them in-game and do not try to open them standalone without the original base snapshot. For codes over 256 characters, download the <code>.spedit</code> file into <code>imports/</code> and run <code>/sp applyedits file &lt;name&gt;</code>.</p>
+        </div>
+      </div>
+
+      <div class="wiki-callout note">
+        <div class="wiki-callout-title">Security &amp; Privacy</div>
+        <p>With SP1E enabled, neither <code>stonyperms.192015145.xyz</code> nor the paste relay can read or modify your permissions data. Links expire automatically after 1 hour; if you see an expired (<code>404</code>) or decryption error banner, simply run <code>/sp editor</code> again in-game to generate a fresh link.</p>
       </div>
 
       <h2>Key Editor Features</h2>
@@ -1300,6 +1320,7 @@ allowed_permissions = ["http.outbound", "fs.read.data", "fs.write.data"]</code><
 # Upload the recording and get a clickable Verbose Viewer link
 /sp verbose paste</code></pre>
       <p>For quick live console debugging, you can also stream checks straight to chat with <code>/sp verbose on [filter]</code> and turn it off with <code>/sp verbose off</code>.</p>
+      <p>When <code>[http_api] enabled = false</code>, verbose recordings are encrypted client-side with <strong>SP1E</strong> (AES-256-GCM, key strictly in the URL <code>#fragment</code>) and shared via compact <code>[Open Verbose Viewer] [Copy URL]</code> chat buttons, falling back automatically to inline <code>#data=sp1_...</code> links if the relay is disabled or unreachable.</p>
 
       <h2>What the Viewer Shows</h2>
       <ul>
@@ -1333,6 +1354,7 @@ allowed_permissions = ["http.outbound", "fs.read.data", "fs.write.data"]</code><
         <li>Live backend catalogs uploaded via <code>POST /v1/backends/catalog</code> (Bukkit <code>PluginManager#getPermissions()</code> on Paper/Folia, NeoForge <code>PermissionNode</code> registries, Fabric/Pumpkin declarations).</li>
       </ul>
       <p>When a player is specified, every node is evaluated against that player's active contexts and color-coded green (<code>true</code>), red (<code>false</code>), or dim (<code>undefined</code>) with branch rollup counts and result filters. You can expand/collapse branches, copy a node or wildcard (<code>branch.*</code>), or click <strong>Use</strong> to pre-fill it directly inside the Web Editor.</p>
+      <p>Without an active HTTP API, <code>/sp tree</code> uses the same <strong>SP1E</strong> zero-knowledge E2E-encrypted ephemeral paste flow (<code>#p=&lt;id&gt;.&lt;key&gt;</code>) with automatic fallback to inline <code>#data=sp1_...</code> links.</p>
     `
   },
 

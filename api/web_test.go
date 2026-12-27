@@ -260,3 +260,47 @@ func TestWebSessionAPIAuthCORSAndSaveFlow(t *testing.T) {
 		t.Fatalf("GET player tree failed: status=%d body=%s", recPlayerTreeGet.Code, bodyStr)
 	}
 }
+
+func TestApplyEditsPasteErrorMapping(t *testing.T) {
+	srv, mgr := newWebAPITestServer(t)
+	h := srv.Handler()
+	sampleCode := `{"code":"p1_Ab3xK9mQ2pLw.EBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL_GzdTb4uk","actor":"Bridge"}`
+
+	// Disabled relay -> 400 paste_relay_disabled.
+	mgr.SetWebConfig(manager.WebConfig{BaseURL: "http://127.0.0.1:8737", LiveSave: false, PasteURL: ""})
+	reqDis := httptest.NewRequest(http.MethodPost, "/v1/editor/applyedits", bytes.NewBufferString(sampleCode))
+	reqDis.Header.Set("Authorization", "Bearer "+testWriteTok)
+	recDis := httptest.NewRecorder()
+	h.ServeHTTP(recDis, reqDis)
+	if recDis.Code != http.StatusBadRequest || !strings.Contains(recDis.Body.String(), `"paste_relay_disabled"`) {
+		t.Fatalf("expected 400 paste_relay_disabled, got %d body=%s", recDis.Code, recDis.Body.String())
+	}
+
+	// Relay 404 -> 404 paste_not_found.
+	srv404 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.NotFound(w, nil)
+	}))
+	defer srv404.Close()
+	mgr.SetWebConfig(manager.WebConfig{BaseURL: "http://127.0.0.1:8737", LiveSave: false, PasteURL: srv404.URL})
+	req404 := httptest.NewRequest(http.MethodPost, "/v1/editor/applyedits", bytes.NewBufferString(sampleCode))
+	req404.Header.Set("Authorization", "Bearer "+testWriteTok)
+	rec404 := httptest.NewRecorder()
+	h.ServeHTTP(rec404, req404)
+	if rec404.Code != http.StatusNotFound || !strings.Contains(rec404.Body.String(), `"paste_not_found"`) {
+		t.Fatalf("expected 404 paste_not_found, got %d body=%s", rec404.Code, rec404.Body.String())
+	}
+
+	// Relay 500 -> 502 paste_relay_error.
+	srv500 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer srv500.Close()
+	mgr.SetWebConfig(manager.WebConfig{BaseURL: "http://127.0.0.1:8737", LiveSave: false, PasteURL: srv500.URL})
+	req502 := httptest.NewRequest(http.MethodPost, "/v1/editor/applyedits", bytes.NewBufferString(sampleCode))
+	req502.Header.Set("Authorization", "Bearer "+testWriteTok)
+	rec502 := httptest.NewRecorder()
+	h.ServeHTTP(rec502, req502)
+	if rec502.Code != http.StatusBadGateway || !strings.Contains(rec502.Body.String(), `"paste_relay_error"`) {
+		t.Fatalf("expected 502 paste_relay_error, got %d body=%s", rec502.Code, rec502.Body.String())
+	}
+}

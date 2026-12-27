@@ -11,6 +11,7 @@ import (
 
 	"github.com/pelletier/go-toml/v2"
 
+	"github.com/andreisugu/stonyperms-gate/manager"
 	"github.com/andreisugu/stonyperms-gate/storage"
 )
 
@@ -51,6 +52,13 @@ primary_group_calculation = "stored"
 
 # Enable automatic audit logging for all administrative commands.
 audit_log = true
+
+# Zero-knowledge E2E-encrypted ephemeral paste relay for /sp editor, /sp tree,
+# /sp verbose paste, and short /sp applyedits p1_ codes when http_api is disabled.
+# Encryption keys stay strictly inside the URL #fragment / command code (never sent to the relay).
+# Set to "" / "disabled" / "none" / "off" to disable external paste requests completely
+# and always use inline #data=sp1_... URLs. Must be https:// (or loopback http:// for testing).
+web_paste_url = "https://paste.stonyperms.192015145.xyz"
 
 # Relational SQL database settings (used when storage_type is sqlite/mysql/mariadb/postgresql).
 # Passwords may also be provided via STONYPERMS_DB_PASSWORD or standalone.database.password_file.
@@ -193,6 +201,7 @@ type nestedStandaloneSection struct {
 	DefaultGroup            *string                `toml:"default_group"`
 	PrimaryGroupCalculation *string                `toml:"primary_group_calculation"`
 	AuditLog                *bool                  `toml:"audit_log"`
+	WebPasteURL             *string                `toml:"web_paste_url"`
 	Database                *nestedDatabaseSection `toml:"database"`
 	Stack                   *nestedStackSection    `toml:"stack"`
 }
@@ -237,6 +246,7 @@ type Config struct {
 	ApplyGatePermissions    bool           `toml:"apply_gate_permissions"`
 	ApplyServerContexts     bool           `toml:"apply_server_contexts"`
 	EnableAuditLog          bool           `toml:"enable_audit_log"`
+	WebPasteURL             string         `toml:"web_paste_url"`
 
 	APIEnabled              bool    `toml:"api_enabled"`
 	APIListen               string  `toml:"api_listen"`
@@ -289,6 +299,7 @@ func defaultConfig() *Config {
 		ApplyGatePermissions:    true,
 		ApplyServerContexts:     true,
 		EnableAuditLog:          true,
+		WebPasteURL:             manager.DefaultPublicPasteURL,
 		APIListen:               "127.0.0.1:8737",
 		APITokenFile:            "config/stonyperms-api.token",
 		APISnapshotTTLSeconds:   30,
@@ -358,6 +369,11 @@ func decodeConfig(data []byte) (*Config, error) {
 		return nil, err
 	}
 	cfg.APIEditorPublicURL = editorURL
+	pasteURL, err := manager.NormalizePasteURL(cfg.WebPasteURL)
+	if err != nil {
+		return nil, err
+	}
+	cfg.WebPasteURL = pasteURL
 	primaryCalc, err := normalizePrimaryGroupCalculation(cfg.PrimaryGroupCalculation)
 	if err != nil {
 		return nil, err
@@ -428,6 +444,9 @@ func applyNestedOverlay(cfg *Config, ov *nestedConfigOverlay) {
 		}
 		if st.AuditLog != nil {
 			cfg.EnableAuditLog = *st.AuditLog
+		}
+		if st.WebPasteURL != nil {
+			cfg.WebPasteURL = *st.WebPasteURL
 		}
 		if db := st.Database; db != nil {
 			if db.File != nil {
@@ -593,7 +612,8 @@ func renderCanonicalConfig(cfg *Config, migratedFrom int) string {
 	fmt.Fprintf(&b, "storage_dir = %q\n", cfg.StorageDir)
 	fmt.Fprintf(&b, "default_group = %q\n", cfg.DefaultGroup)
 	fmt.Fprintf(&b, "primary_group_calculation = %q\n", cfg.PrimaryGroupCalculation)
-	fmt.Fprintf(&b, "audit_log = %t\n\n", cfg.EnableAuditLog)
+	fmt.Fprintf(&b, "audit_log = %t\n", cfg.EnableAuditLog)
+	fmt.Fprintf(&b, "web_paste_url = %q\n\n", cfg.WebPasteURL)
 
 	b.WriteString("[standalone.database]\n")
 	fmt.Fprintf(&b, "file = %q\n", cfg.Database.File)

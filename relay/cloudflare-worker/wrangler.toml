@@ -1,0 +1,25 @@
+name = "stonyperms-paste-relay"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+TTL_SECONDS = "3600"
+
+# Recommended free-tier scalable backend: Cloudflare R2.
+# Create the bucket with:
+#   npx wrangler r2 bucket create stonyperms-pastes
+#   npx wrangler r2 bucket lifecycle add stonyperms-pastes --expire-days 1 --prefix paste/
+[[r2_buckets]]
+binding = "PASTE_R2"
+bucket_name = "stonyperms-pastes"
+
+# Alternative backend: Cloudflare Workers KV (uses native expirationTtl).
+# Uncomment this section and remove [[r2_buckets]] if you prefer KV.
+# [[kv_namespaces]]
+# binding = "PASTE_KV"
+# id = "YOUR_KV_NAMESPACE_ID"
+
+# Optional custom domain route:
+# [[routes]]
+# pattern = "paste.stonyperms.192015145.xyz"
+# custom_domain = true

@@ -3,12 +3,14 @@ package manager
 import (
 	"bytes"
 	"compress/gzip"
+	"context"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"regexp"
 	"sort"
 	"strings"
@@ -41,9 +43,10 @@ const (
 	maxEditorUsers       = 500
 	maxKnownPermissions  = 5000
 	maxEditorContexts    = 16
-	maxEditorTextLen     = 128
-	maxAffixValueLen     = 256
-	maxEditorPermLen     = 256
+	maxEditorTextLen          = 128
+	maxAffixValueLen          = 256
+	maxEditorPermLen          = 256
+	maxConcurrentPasteDeletes = 8
 )
 
 var (
@@ -61,6 +64,11 @@ var (
 type managerWebState struct {
 	mu              sync.Mutex
 	config          WebConfig
+	pasteClient     *PasteRelayClient
+	pasteClientURL  string
+	deleteCtx       context.Context
+	deleteCancel    context.CancelFunc
+	deleteSem       chan struct{}
 	onlineServers   []string
 	knownPerms      []string
 	editorSessions  map[string]*editorSessionEntry
@@ -76,6 +84,7 @@ type WebConfig struct {
 	DefaultGroup  string
 	LiveSave      bool
 	PluginVersion string
+	PasteURL      string
 }
 
 type editorSessionEntry struct {
@@ -235,19 +244,77 @@ func (m *Manager) getWebState() *managerWebState {
 	if val, ok := webStateMap.Load(m); ok {
 		return val.(*managerWebState)
 	}
+	deleteCtx, deleteCancel := context.WithCancel(context.Background())
 	st := &managerWebState{
 		config: WebConfig{
 			BaseURL:      DefaultPublicWebURL,
 			DefaultGroup: "default",
 		},
+		deleteCtx:       deleteCtx,
+		deleteCancel:    deleteCancel,
+		deleteSem:       make(chan struct{}, maxConcurrentPasteDeletes),
 		editorSessions:  make(map[string]*editorSessionEntry),
 		verboseSessions: make(map[string]*verboseSessionEntry),
 		treeSessions:    make(map[string]*treeSessionEntry),
 		applyCodes:      make(map[string]*applyCodeEntry),
 		backendCatalogs: make(map[string]BackendCatalog),
 	}
-	actual, _ := webStateMap.LoadOrStore(m, st)
+	actual, loaded := webStateMap.LoadOrStore(m, st)
+	if loaded {
+		deleteCancel()
+	}
 	return actual.(*managerWebState)
+}
+
+func (m *Manager) closeWebState() {
+	val, ok := webStateMap.LoadAndDelete(m)
+	if !ok {
+		return
+	}
+	st := val.(*managerWebState)
+	st.mu.Lock()
+	cancel := st.deleteCancel
+	st.deleteCancel = nil
+	st.pasteClient = nil
+	st.pasteClientURL = ""
+	st.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+}
+
+func (m *Manager) getPasteRelayClient(pasteURL string) (*PasteRelayClient, error) {
+	normalized, err := NormalizePasteURL(pasteURL)
+	if err != nil {
+		return nil, err
+	}
+	if normalized == "" {
+		return nil, ErrPasteRelayDisabled
+	}
+	st := m.getWebState()
+	st.mu.Lock()
+	if st.pasteClient != nil && st.pasteClientURL == normalized {
+		c := st.pasteClient
+		st.mu.Unlock()
+		return c, nil
+	}
+	st.mu.Unlock()
+
+	client, err := NewPasteRelayClient(normalized)
+	if err != nil {
+		return nil, err
+	}
+
+	st.mu.Lock()
+	if st.pasteClient != nil && st.pasteClientURL == normalized {
+		c := st.pasteClient
+		st.mu.Unlock()
+		return c, nil
+	}
+	st.pasteClient = client
+	st.pasteClientURL = normalized
+	st.mu.Unlock()
+	return client, nil
 }
 
 // SetWebConfig configures public web URL and defaults used by session generators.
@@ -269,6 +336,15 @@ func (m *Manager) SetWebConfig(cfg WebConfig) {
 	st.config.LiveSave = cfg.LiveSave
 	if strings.TrimSpace(cfg.PluginVersion) != "" {
 		st.config.PluginVersion = strings.TrimSpace(cfg.PluginVersion)
+	}
+	if normalizedPaste, err := NormalizePasteURL(cfg.PasteURL); err == nil {
+		st.config.PasteURL = normalizedPaste
+	} else {
+		st.config.PasteURL = ""
+	}
+	if st.pasteClientURL != st.config.PasteURL {
+		st.pasteClient = nil
+		st.pasteClientURL = ""
 	}
 }
 
@@ -421,21 +497,29 @@ func (m *Manager) CreateEditorSession(opts WebSessionCreateOptions) (*EditorSess
 			webURL += "&target=" + urlEscapeSimple(targetQuery)
 		}
 	} else {
-		code, encodeErr := EncodePortableApplyCode(EditorSavePayload{
-			Groups:       groups,
-			Tracks:       tracks,
-			Users:        users,
-			BaseRevision: rev,
-			Actor:        actor,
-		})
-		if encodeErr != nil {
-			return nil, encodeErr
+		if frag, ok := m.uploadSessionPaste(cfg.PasteURL, PastePurposeEditorSession, session); ok {
+			editorPath := "/editor" + frag
+			if targetQuery != "" {
+				editorPath = "/editor?target=" + urlEscapeSimple(targetQuery) + frag
+			}
+			webURL = joinWebPath(cfg.BaseURL, editorPath)
+		} else {
+			code, encodeErr := encodePortableFallback(EditorSavePayload{
+				Groups:       groups,
+				Tracks:       tracks,
+				Users:        users,
+				BaseRevision: rev,
+				Actor:        actor,
+			}, "editor session")
+			if encodeErr != nil {
+				return nil, encodeErr
+			}
+			editorPath := "/editor#data=" + code
+			if targetQuery != "" {
+				editorPath = "/editor?target=" + urlEscapeSimple(targetQuery) + "#data=" + code
+			}
+			webURL = joinWebPath(cfg.BaseURL, editorPath)
 		}
-		editorPath := "/editor#data=" + code
-		if targetQuery != "" {
-			editorPath = "/editor?target=" + urlEscapeSimple(targetQuery) + "#data=" + code
-		}
-		webURL = joinWebPath(cfg.BaseURL, editorPath)
 	}
 
 	return &EditorSessionCreated{
@@ -528,9 +612,53 @@ func (m *Manager) CreateShortApplyCode(payload EditorSavePayload) (string, error
 	return code, nil
 }
 
-// ApplyEditCode decodes a sp1_ portable payload or consumes a sp_ code and applies all changes.
+// ApplyEditCode decodes a p1_ E2E-encrypted paste, sp1_/sp2_ portable payload, or consumes a sp_ code and applies all changes.
 func (m *Manager) ApplyEditCode(actor string, rawCode string) (EditorApplySummary, error) {
 	code := strings.TrimSpace(rawCode)
+	if strings.HasPrefix(code, PasteApplyPrefix) {
+		id, key, ok := ParsePasteApplyCode(code)
+		if !ok {
+			return EditorApplySummary{}, fmt.Errorf("%w: malformed p1_ paste apply code", ErrInvalidApplyCode)
+		}
+		cfg := m.GetWebConfig()
+		if cfg.PasteURL == "" {
+			return EditorApplySummary{}, ErrPasteRelayDisabled
+		}
+		client, err := m.getPasteRelayClient(cfg.PasteURL)
+		if err != nil {
+			return EditorApplySummary{}, err
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), pasteRelayTimeout)
+		defer cancel()
+		plaintext, err := client.Download(ctx, id, key, PastePurposeEditorApply, MaxPasteApplyJSONBytes)
+		if err != nil {
+			return EditorApplySummary{}, err
+		}
+		var payload EditorSavePayload
+		if err := json.Unmarshal(plaintext, &payload); err != nil {
+			return EditorApplySummary{}, fmt.Errorf("%w: invalid paste JSON payload", ErrInvalidApplyCode)
+		}
+		if strings.TrimSpace(actor) == "" {
+			actor = payload.Actor
+		}
+		summary, err := m.ApplyEditorPayload(actor, payload)
+		if err != nil {
+			return EditorApplySummary{}, err
+		}
+		st := m.getWebState()
+		select {
+		case st.deleteSem <- struct{}{}:
+			go func() {
+				defer func() { <-st.deleteSem }()
+				delCtx, delCancel := context.WithTimeout(st.deleteCtx, 3*time.Second)
+				defer delCancel()
+				client.DeleteApplyPaste(delCtx, id)
+			}()
+		default:
+			// Drop best-effort delete when max concurrent deletes are already in flight.
+		}
+		return summary, nil
+	}
 	if strings.HasPrefix(code, PortableCodePrefix) || strings.HasPrefix(code, DeltaCodePrefix) {
 		payload, err := DecodePortableApplyCode(code)
 		if err != nil {
@@ -1064,11 +1192,15 @@ func (m *Manager) CreateVerboseSession(rec engine.VerboseRecording, actor, comma
 		st.mu.Unlock()
 		webURL = joinWebPath(cfg.BaseURL, "/verbose?session="+token)
 	} else {
-		code, encodeErr := encodePortableJSON(session)
-		if encodeErr != nil {
-			return nil, encodeErr
+		if frag, ok := m.uploadSessionPaste(cfg.PasteURL, PastePurposeVerboseSession, session); ok {
+			webURL = joinWebPath(cfg.BaseURL, "/verbose"+frag)
+		} else {
+			code, encodeErr := encodePortableFallback(session, "verbose session")
+			if encodeErr != nil {
+				return nil, encodeErr
+			}
+			webURL = joinWebPath(cfg.BaseURL, "/verbose#data="+code)
 		}
-		webURL = joinWebPath(cfg.BaseURL, "/verbose#data="+code)
 	}
 
 	return &VerboseSessionCreated{
@@ -1243,11 +1375,15 @@ func (m *Manager) CreateTreeSessionForPlayer(
 		st.mu.Unlock()
 		webURL = joinWebPath(cfg.BaseURL, "/tree?session="+token)
 	} else {
-		code, encodeErr := encodePortableJSON(session)
-		if encodeErr != nil {
-			return nil, encodeErr
+		if frag, ok := m.uploadSessionPaste(cfg.PasteURL, PastePurposeTreeSession, session); ok {
+			webURL = joinWebPath(cfg.BaseURL, "/tree"+frag)
+		} else {
+			code, encodeErr := encodePortableFallback(session, "tree session")
+			if encodeErr != nil {
+				return nil, encodeErr
+			}
+			webURL = joinWebPath(cfg.BaseURL, "/tree#data="+code)
 		}
-		webURL = joinWebPath(cfg.BaseURL, "/tree#data="+code)
 	}
 
 	return &TreeSessionCreated{
@@ -1282,10 +1418,40 @@ func (m *Manager) GetTreeSession(token string) (*TreeSessionData, bool) {
 	return &cp, true
 }
 
-func encodePortableJSON(v any) (string, error) {
+func (m *Manager) uploadSessionPaste(pasteURL string, purpose byte, payload any) (string, bool) {
+	if strings.TrimSpace(pasteURL) == "" {
+		return "", false
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		log.Printf("[stonyperms] paste relay upload skipped (purpose=0x%02x): marshal failed: %v", purpose, err)
+		return "", false
+	}
+	client, err := m.getPasteRelayClient(pasteURL)
+	if err != nil {
+		log.Printf("[stonyperms] paste relay disabled/invalid (%s), falling back to #data=sp1_: %v", pasteURL, err)
+		return "", false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), pasteRelayTimeout)
+	defer cancel()
+	id, keyB64, err := client.Upload(ctx, purpose, raw)
+	if err != nil {
+		log.Printf("[stonyperms] paste relay upload failed (%s, purpose=0x%02x), falling back to #data=sp1_: %v", client.BaseURL(), purpose, err)
+		return "", false
+	}
+	return buildPasteFragment(id, keyB64, client.BaseURL()), true
+}
+
+func encodePortableFallback(v any, label string) (string, error) {
 	raw, err := json.Marshal(v)
 	if err != nil {
 		return "", err
+	}
+	if len(raw) > maxPortableCodeBytes {
+		return "", fmt.Errorf(
+			"%s payload is %d bytes (exceeds %d-byte #data=sp1_ portable link limit); check standalone.web_paste_url, enable http_api for live sessions, or narrow the filter",
+			label, len(raw), maxPortableCodeBytes,
+		)
 	}
 	var buf bytes.Buffer
 	gz, err := gzip.NewWriterLevel(&buf, gzip.BestCompression)

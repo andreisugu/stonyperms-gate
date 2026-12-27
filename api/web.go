@@ -252,6 +252,12 @@ func (s *Server) handleApplyEditsAPI(w http.ResponseWriter, r *http.Request) {
 	summary, err := s.mgr.ApplyEditCode(req.Actor, req.Code)
 	if err != nil {
 		switch {
+		case errors.Is(err, manager.ErrPasteNotFound):
+			writeError(w, http.StatusNotFound, "paste_not_found", err.Error())
+		case errors.Is(err, manager.ErrPasteRelayDisabled):
+			writeError(w, http.StatusBadRequest, "paste_relay_disabled", err.Error())
+		case errors.Is(err, manager.ErrPasteRelayError):
+			writeError(w, http.StatusBadGateway, "paste_relay_error", err.Error())
 		case errors.Is(err, manager.ErrInvalidApplyCode):
 			writeError(w, http.StatusBadRequest, "invalid_code", err.Error())
 		case errors.Is(err, manager.ErrCannotDeleteDefault):

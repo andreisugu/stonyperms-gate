@@ -109,7 +109,7 @@ Groups, weights, prefixes/suffixes, inheritance, regex \`r=\` rules, contexts, t
   - **SQLite** (\`modernc.org/sqlite ${SQLITE_VER}\`) — embedded single-file WAL database.
   - **MariaDB / MySQL** (\`go-sql-driver/mysql ${MYSQL_VER}\`) — InnoDB with case-preserving \`utf8mb4_bin\` meta keys.
   - **PostgreSQL** (\`jackc/pgx/v5 ${PGX_VER}\`) — transactional upserts and standard TLS modes.
-- **Embedded StonyPermsWeb Suite:** Built-in Web Permissions Editor (\`/sp editor\`), Verbose Viewer (\`/sp verbose record\` + \`paste\`), and Permission Tree (\`/sp tree\`) with one-click **Live Save** or portable \`sp1_\` \`/sp applyedits\` codes. Try the [interactive live demo](https://stonyperms.192015145.xyz/).
+- **Embedded StonyPermsWeb Suite:** Built-in Web Permissions Editor (\`/sp editor\`), Verbose Viewer (\`/sp verbose record\` + \`paste\`), and Permission Tree (\`/sp tree\`) with one-click **Live Save**, **SP1E zero-knowledge E2E-encrypted ephemeral pastes**, or portable \`sp1_\`/\`sp2_\` \`/sp applyedits\` codes. Try the [interactive live demo](https://stonyperms.192015145.xyz/).
 - **Scoped HTTP API & Live SSE (\`GET /v1/events\`):** Dual-tier read/write bearer auth with zero-downtime token rotation, per-IP rate limiting, \`ETag\` snapshot caching, idempotent audited writes (\`Idempotency-Key\`), and sub-second backend cache invalidation.
 
 ---

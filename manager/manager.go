@@ -178,6 +178,7 @@ func (m *Manager) Close() {
 		close(m.stopChan)
 	}
 	m.closeSubscribers()
+	m.closeWebState()
 	if closer, ok := m.storage.(io.Closer); ok {
 		_ = closer.Close()
 	}

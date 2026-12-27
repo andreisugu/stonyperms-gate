@@ -232,6 +232,7 @@ var Plugin = proxy.Plugin{
 				DefaultGroup:  c.DefaultGroup,
 				LiveSave:      apiStarted,
 				PluginVersion: Version(),
+				PasteURL:      c.WebPasteURL,
 			}
 		}
 		mgr.SetWebConfig(resolveWebConfig(cfg))
@@ -268,7 +269,7 @@ var Plugin = proxy.Plugin{
 				next.Database != startupCfg.Database {
 				restartNotes = append(restartNotes, "storage/database")
 			}
-			summary := "(applied: proxy hooks, default_group, primary_group_calculation, audit_log, stack, editor_public_url)"
+			summary := "(applied: proxy hooks, default_group, primary_group_calculation, audit_log, stack, editor_public_url, web_paste_url)"
 			if len(restartNotes) > 0 {
 				summary += " — restart required for: " + strings.Join(restartNotes, ", ")
 			}

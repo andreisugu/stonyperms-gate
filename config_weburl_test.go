@@ -83,3 +83,55 @@ func TestNormalizeEditorPublicURL(t *testing.T) {
 		})
 	}
 }
+
+func TestConfigWebPasteURL(t *testing.T) {
+	// Default when omitted.
+	cfg, err := decodeConfig([]byte("config_version = 5\n"))
+	if err != nil {
+		t.Fatalf("decodeConfig default: %v", err)
+	}
+	if cfg.WebPasteURL != manager.DefaultPublicPasteURL {
+		t.Fatalf("default WebPasteURL = %q, want %q", cfg.WebPasteURL, manager.DefaultPublicPasteURL)
+	}
+
+	// Nested [standalone].web_paste_url overrides legacy flat web_paste_url.
+	nested, err := decodeConfig([]byte("config_version = 5\nweb_paste_url = \"https://legacy.example.com\"\n[standalone]\nweb_paste_url = \"https://custom.example.com/\"\n"))
+	if err != nil {
+		t.Fatalf("decodeConfig nested: %v", err)
+	}
+	if nested.WebPasteURL != "https://custom.example.com" {
+		t.Fatalf("nested WebPasteURL = %q, want https://custom.example.com", nested.WebPasteURL)
+	}
+
+	// Legacy flat key works when nested is absent.
+	flat, err := decodeConfig([]byte("config_version = 5\nweb_paste_url = \"http://127.0.0.1:8787/\"\n"))
+	if err != nil {
+		t.Fatalf("decodeConfig flat: %v", err)
+	}
+	if flat.WebPasteURL != "http://127.0.0.1:8787" {
+		t.Fatalf("flat WebPasteURL = %q, want http://127.0.0.1:8787", flat.WebPasteURL)
+	}
+
+	// Opt-out disables paste relay.
+	for _, off := range []string{`""`, `"disabled"`, `"none"`, `"off"`} {
+		disabled, err := decodeConfig([]byte("config_version = 5\n[standalone]\nweb_paste_url = " + off + "\n"))
+		if err != nil {
+			t.Fatalf("decodeConfig disabled %s: %v", off, err)
+		}
+		if disabled.WebPasteURL != "" {
+			t.Fatalf("disabled WebPasteURL for %s = %q, want empty", off, disabled.WebPasteURL)
+		}
+	}
+
+	// Invalid URLs fail config decoding.
+	for _, bad := range []string{
+		`"http://paste.example.com"`,
+		`"https://user:pass@paste.example.com"`,
+		`"https://paste.example.com?x=1"`,
+		`"https://paste.example.com#frag"`,
+	} {
+		if _, err := decodeConfig([]byte("config_version = 5\n[standalone]\nweb_paste_url = " + bad + "\n")); err == nil {
+			t.Fatalf("expected error for invalid web_paste_url %s", bad)
+		}
+	}
+}

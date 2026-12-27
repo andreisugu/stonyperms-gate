@@ -469,7 +469,7 @@ When `http_api.enabled = true`, Gate embeds the full static **StonyPermsWeb** UI
 | Method & Path | Body | Response |
 | --- | --- | --- |
 | `POST /v1/editor/sessions` | `{"actor":"PaperBridge","commandAlias":"sp","targetType":"all\|user\|group","target":"","filter":"","extraPermissions":[],"extraContexts":{}}` | `201` `{token, url, expiresAt, liveSave}` |
-| `POST /v1/editor/applyedits` | `{"code":"sp1_... or sp2_... or sp_...","actor":"..."}` | `200` `{applied, revision, groupsUpdated, groupsDeleted, tracksUpdated, tracksDeleted, usersUpdated, usersDeleted}` |
+| `POST /v1/editor/applyedits` | `{"code":"p1_... or sp1_... or sp2_... or sp_...","actor":"..."}` | `200` `{applied, revision, groupsUpdated, groupsDeleted, tracksUpdated, tracksDeleted, usersUpdated, usersDeleted}` (errors: `404 paste_not_found`, `400 paste_relay_disabled`, `502 paste_relay_error`) |
 | `POST /v1/verbose/sessions` | `{"actor":"...","commandAlias":"sp"}` | `201` `{token, url, expiresAt, count}` |
 | `POST /v1/tree/sessions` | `{"actor":"...","commandAlias":"sp","root":".","extraPermissions":[]}` | `201` `{token, url, expiresAt, count}` |
 
@@ -485,3 +485,5 @@ Only these 4 browser session endpoints emit `Access-Control-Allow-Origin: *` (an
 | `GET /v1/tree/sessions/{token}` | Fetch sorted permission list and root metadata for Tree Viewer |
 
 Portable `sp1_` (full snapshot) and `sp2_` (delta diff) payloads are gzipped JSON encoded as `base64url` and strictly bounded to `64 KiB` decompressed bytes (`io.LimitReader`).
+
+When `http_api.enabled = false`, Gate/standalone servers use the **SP1E zero-knowledge E2E-encrypted ephemeral paste protocol** (`standalone.web_paste_url`, defaulting to `https://paste.stonyperms.192015145.xyz`) — AES-256-GCM ciphertext envelopes (`1 MiB` max on the wire) with keys kept strictly in URL `#fragments` (`#p=<id>.<key>`) or short `p1_<id>.<key>` apply codes. Automatic fallback to inline `#data=sp1_...` applies when the relay is disabled or unreachable. See [`spec/SPEC.md`](../spec/SPEC.md#11-zero-knowledge-e2e-encrypted-ephemeral-paste-protocol-sp1e) and [`relay/README.md`](../relay/README.md).

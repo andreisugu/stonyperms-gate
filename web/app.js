@@ -7,6 +7,10 @@
     mode: 'none', // 'none' | 'demo' | 'live' | 'portable'
     apiBase: '',
     sessionToken: '',
+    pasteRelay: '',
+    pasteMode: false,
+    lastPasteSavedDirtyCount: null,
+    sessionError: null, // { route, title, detail, recovery }
     editor: null,
     baseline: null,
     selected: null, // { type: 'group'|'user', id: string }
@@ -364,21 +368,45 @@
     return arr;
   }
 
-  async function encodePortableSp1(payloadObj, prefix = 'sp1_') {
-    const rawBytes = new TextEncoder().encode(JSON.stringify(payloadObj));
+  async function gzipBytes(rawBytes, missingMsg = 'Browser lacks CompressionStream(gzip).') {
     if (typeof CompressionStream === 'undefined') {
-      throw new Error('Browser lacks CompressionStream(gzip); use JSON export instead.');
+      throw new Error(missingMsg);
     }
+    const input = rawBytes instanceof Uint8Array ? rawBytes : new Uint8Array(rawBytes);
     const cs = new CompressionStream('gzip');
     const writer = cs.writable.getWriter();
-    await writer.write(rawBytes);
-    await writer.close();
-    const buf = await new Response(cs.readable).arrayBuffer();
-    return prefix + bytesToBase64Url(new Uint8Array(buf));
+    const CHUNK_SIZE = 16 * 1024;
+    const readPromise = new Response(cs.readable).arrayBuffer().catch(err => {
+      writer.abort().catch(() => {});
+      throw err;
+    });
+    const writePromise = (async () => {
+      try {
+        for (let off = 0; off < input.byteLength; off += CHUNK_SIZE) {
+          const end = Math.min(off + CHUNK_SIZE, input.byteLength);
+          await writer.write(input.subarray(off, end));
+        }
+        await writer.close();
+      } catch (err) {
+        writer.abort().catch(() => {});
+        throw err;
+      }
+    })();
+    const [buf] = await Promise.all([readPromise, writePromise]);
+    return new Uint8Array(buf);
+  }
+
+  async function encodePortableSp1(payloadObj, prefix = 'sp1_') {
+    const rawBytes = new TextEncoder().encode(JSON.stringify(payloadObj));
+    const gzBytes = await gzipBytes(rawBytes, 'Browser lacks CompressionStream(gzip); use JSON export instead.');
+    return prefix + bytesToBase64Url(gzBytes);
   }
 
   function validateStandaloneImportCode(code) {
     const trimmed = String(code || '').trim();
+    if (trimmed.startsWith('p1_')) {
+      throw new Error('Encrypted p1_ apply codes cannot be imported into the editor. Apply them in-game or console with /sp applyedits p1_...');
+    }
     if (trimmed.startsWith('sp2_')) {
       throw new Error('Delta-only sp2_ codes cannot be opened standalone without a base snapshot. Apply them in-game with /sp applyedits <code>.');
     }
@@ -445,6 +473,106 @@
     }
   }
 
+  async function gunzipBytesCapped(compressed, maxBytes, capErrorMsg) {
+    const input = compressed instanceof Uint8Array ? compressed : new Uint8Array(compressed);
+    const ds = new DecompressionStream('gzip');
+    const writer = ds.writable.getWriter();
+    const reader = ds.readable.getReader();
+    const CHUNK_SIZE = 16 * 1024;
+    let abortedForCap = false;
+    let writeErr = null;
+    const writePromise = (async () => {
+      try {
+        for (let off = 0; off < input.byteLength; off += CHUNK_SIZE) {
+          if (abortedForCap) break;
+          const end = Math.min(off + CHUNK_SIZE, input.byteLength);
+          await writer.write(input.subarray(off, end));
+        }
+        if (!abortedForCap) {
+          await writer.close();
+        }
+      } catch (err) {
+        if (!abortedForCap) {
+          writeErr = err;
+        }
+      }
+    })();
+
+    const chunks = [];
+    let total = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!value || value.byteLength === 0) continue;
+        total += value.byteLength;
+        if (total > maxBytes) {
+          abortedForCap = true;
+          reader.cancel().catch(() => {});
+          writer.abort().catch(() => {});
+          throw new Error(capErrorMsg);
+        }
+        chunks.push(value);
+      }
+    } catch (err) {
+      if (!abortedForCap) {
+        writer.abort().catch(() => {});
+      }
+      await writePromise;
+      throw err;
+    }
+    await writePromise;
+    if (writeErr && !abortedForCap) {
+      throw writeErr;
+    }
+    const buf = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      buf.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return buf;
+  }
+
+  async function readResponseBytesCapped(resp, maxBytes) {
+    const clHeader = resp && resp.headers && typeof resp.headers.get === 'function'
+      ? resp.headers.get('Content-Length')
+      : null;
+    if (clHeader !== null && clHeader !== undefined && String(clHeader).trim() !== '') {
+      const cl = Number(clHeader);
+      if (Number.isFinite(cl) && cl > maxBytes) {
+        if (resp.body && typeof resp.body.cancel === 'function') {
+          resp.body.cancel().catch(() => {});
+        }
+        throw new Error(`Response exceeds ${maxBytes} bytes.`);
+      }
+    }
+    if (!resp || !resp.body || typeof resp.body.getReader !== 'function') {
+      return new Uint8Array(0);
+    }
+    const reader = resp.body.getReader();
+    const chunks = [];
+    let total = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value || value.byteLength === 0) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        reader.cancel().catch(() => {});
+        throw new Error(`Response exceeds ${maxBytes} bytes.`);
+      }
+      chunks.push(value);
+    }
+    const out = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      out.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return out;
+  }
+
   async function decodePortableSp1(code) {
     const trimmed = String(code || '').trim();
     if (!trimmed.startsWith('sp1_') && !trimmed.startsWith('sp2_')) {
@@ -454,40 +582,18 @@
     if (typeof DecompressionStream === 'undefined') {
       throw new Error('Browser lacks DecompressionStream(gzip) to read sp1_ payloads.');
     }
-    const ds = new DecompressionStream('gzip');
-    const writer = ds.writable.getWriter();
-    const writePromise = writer.write(compressed).then(() => writer.close());
-    writePromise.catch(() => {});
-    const reader = ds.readable.getReader();
-    const chunks = [];
-    let total = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (!value) continue;
-      total += value.byteLength;
-      if (total > 64 * 1024) {
-        reader.cancel().catch(() => {});
-        writer.abort().catch(() => {});
-        throw new Error('Portable payload exceeds 64 KiB cap');
-      }
-      chunks.push(value);
-    }
-    try {
-      await writePromise;
-    } catch {}
-    const buf = new Uint8Array(total);
-    let offset = 0;
-    for (const chunk of chunks) {
-      buf.set(chunk, offset);
-      offset += chunk.byteLength;
-    }
+    const buf = await gunzipBytesCapped(compressed, 64 * 1024, 'Portable payload exceeds 64 KiB cap');
     return JSON.parse(new TextDecoder().decode(buf));
   }
 
   // Hosts that only serve this file tree: there is no API behind them, so the editor stays
   // on portable sp1_/sp2_ codes. Gate serving web/ from its own port is not one of these.
   const STATIC_APP_HOSTS = ['github.io', 'stonyperms.192015145.xyz'];
+  const DEFAULT_PASTE_RELAY = 'https://paste.stonyperms.192015145.xyz';
+  const SP1E_MIN_BYTES = 35;
+  const SP1E_MAX_BYTES = 1024 * 1024;
+  const SP1E_MAX_SESSION_JSON_BYTES = 4 * 1024 * 1024;
+  const SP1E_MAX_APPLY_JSON_BYTES = 1024 * 1024;
 
   function isStaticAppHost(hostname) {
     return STATIC_APP_HOSTS.some(suffix => hostname === suffix || hostname.endsWith(`.${suffix}`));
@@ -496,6 +602,255 @@
   function isLoopbackHost(hostname) {
     const host = String(hostname || '').toLowerCase();
     return host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1';
+  }
+
+  function decodeStrictPasteKey(keyB64) {
+    const s = String(keyB64 || '');
+    if (!/^[A-Za-z0-9_-]{43}$/.test(s)) {
+      throw new Error('SP1E key must be 43 unpadded base64url characters');
+    }
+    const bytes = base64UrlToBytes(s);
+    if (bytes.byteLength !== 32 || bytesToBase64Url(bytes) !== s) {
+      throw new Error('SP1E key must decode canonically to 32 bytes');
+    }
+    return bytes;
+  }
+
+  function validateRelayUrl(raw) {
+    const rawStr = raw == null ? '' : String(raw);
+    if (/[\x00-\x1f\x7f]/.test(rawStr)) return '';
+    const trimmed = rawStr.trim();
+    if (!trimmed) return '';
+    if (/\s/.test(trimmed) || trimmed.includes('\\')) return '';
+    if (trimmed.includes('?') || trimmed.includes('#')) return '';
+    const schemeSep = trimmed.indexOf('://');
+    if (schemeSep === -1) return '';
+    const afterScheme = trimmed.slice(schemeSep + 3);
+    const slashIdx = afterScheme.indexOf('/');
+    const authority = slashIdx === -1 ? afterScheme : afterScheme.slice(0, slashIdx);
+    if (!authority || authority.includes('@')) return '';
+    const ipv6Close = authority.startsWith('[') ? authority.indexOf(']') : -1;
+    if (authority.startsWith('[') && ipv6Close === -1) return '';
+    const portPartIdx = authority.startsWith('[')
+      ? (authority[ipv6Close + 1] === ':' ? ipv6Close + 1 : -1)
+      : authority.indexOf(':');
+    if (portPartIdx !== -1) {
+      const portStr = authority.slice(portPartIdx + 1);
+      if (!/^\d+$/.test(portStr)) return '';
+      const portNum = Number(portStr);
+      if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) return '';
+    }
+    const rawHost = (portPartIdx !== -1 ? authority.slice(0, portPartIdx) : authority).toLowerCase();
+    if (!rawHost) return '';
+    let parsed;
+    try {
+      parsed = new URL(trimmed);
+    } catch {
+      return '';
+    }
+    if (!parsed.host || parsed.username || parsed.password || parsed.search || parsed.hash) return '';
+    const proto = parsed.protocol.toLowerCase();
+    if (proto !== 'https:' && !(proto === 'http:' && isLoopbackHost(parsed.hostname) && isLoopbackHost(rawHost))) return '';
+    const normPath = parsed.pathname.replace(/\/+$/, '');
+    return parsed.origin + normPath;
+  }
+
+  function parsePasteFragment(hash) {
+    const raw = String(hash || '');
+    if (!raw) return null;
+    const stripped = raw.startsWith('#') ? raw.slice(1) : raw;
+    if (!stripped) return null;
+    const parts = stripped.split('&');
+    let pair = '';
+    let hasPairParam = false;
+    let rawRelay = '';
+    let hasRelayParam = false;
+    for (const part of parts) {
+      if (part.startsWith('p=')) {
+        if (hasPairParam) return null;
+        pair = part.slice(2);
+        hasPairParam = true;
+      } else if (part.startsWith('relay=')) {
+        if (hasRelayParam) return null;
+        rawRelay = part.slice(6);
+        hasRelayParam = true;
+      }
+    }
+    if (!pair) return null;
+    const match = pair.match(/^([A-Za-z0-9_-]{8,32})\.([A-Za-z0-9_-]{43})$/);
+    if (!match) return null;
+    let keyBytes;
+    try {
+      keyBytes = decodeStrictPasteKey(match[2]);
+    } catch {
+      return null;
+    }
+    let relay = DEFAULT_PASTE_RELAY;
+    if (hasRelayParam) {
+      let decodedRelay = '';
+      try {
+        decodedRelay = decodeURIComponent(rawRelay);
+      } catch {
+        return null;
+      }
+      relay = validateRelayUrl(decodedRelay);
+      if (!relay) return null;
+    }
+    return { id: match[1], keyBase64Url: match[2], keyBytes, relay };
+  }
+
+  async function sealSp1eEnvelope(purpose, keyBytes, plaintextJson, customNonce = null) {
+    if (![1, 2, 3, 4].includes(purpose)) {
+      throw new Error(`Invalid SP1E purpose: ${purpose}`);
+    }
+    if (!(keyBytes instanceof Uint8Array) || keyBytes.byteLength !== 32) {
+      throw new Error('SP1E key must be 32 bytes');
+    }
+    const maxJson = purpose === 2 ? SP1E_MAX_APPLY_JSON_BYTES : SP1E_MAX_SESSION_JSON_BYTES;
+    const rawBytes = typeof plaintextJson === 'string'
+      ? new TextEncoder().encode(plaintextJson)
+      : new TextEncoder().encode(JSON.stringify(plaintextJson));
+    if (rawBytes.byteLength > maxJson) {
+      throw new Error(`SP1E plaintext JSON exceeds ${maxJson} bytes`);
+    }
+    const gzBytes = await gzipBytes(rawBytes, 'Browser lacks CompressionStream(gzip) for E2E paste encryption.');
+
+    const header = new Uint8Array([0x53, 0x50, 0x31, 0x45, 0x01, purpose]);
+    const nonce = customNonce ? new Uint8Array(customNonce) : crypto.getRandomValues(new Uint8Array(12));
+    if (nonce.byteLength !== 12) {
+      throw new Error('SP1E nonce must be 12 bytes');
+    }
+
+    const cryptoKey = await crypto.subtle.importKey('raw', keyBytes, { name: 'AES-GCM' }, false, ['encrypt']);
+    const ctBuf = await crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv: nonce, additionalData: header, tagLength: 128 },
+      cryptoKey,
+      gzBytes
+    );
+    const ct = new Uint8Array(ctBuf);
+    const out = new Uint8Array(header.byteLength + nonce.byteLength + ct.byteLength);
+    out.set(header, 0);
+    out.set(nonce, header.byteLength);
+    out.set(ct, header.byteLength + nonce.byteLength);
+    if (out.byteLength < SP1E_MIN_BYTES || out.byteLength > SP1E_MAX_BYTES) {
+      throw new Error(`SP1E envelope size ${out.byteLength} out of bounds`);
+    }
+    return out;
+  }
+
+  async function openSp1eEnvelope(envelopeBytes, keyBytes, expectedPurpose, maxJsonBytes) {
+    if (![1, 2, 3, 4].includes(expectedPurpose)) {
+      throw new Error(`Invalid expected SP1E purpose: ${expectedPurpose}`);
+    }
+    if (!(keyBytes instanceof Uint8Array) || keyBytes.byteLength !== 32) {
+      throw new Error('SP1E key must be 32 bytes');
+    }
+    if (!maxJsonBytes || maxJsonBytes <= 0) {
+      throw new Error('Invalid SP1E maxJsonBytes cap');
+    }
+    const env = envelopeBytes instanceof Uint8Array ? envelopeBytes : new Uint8Array(envelopeBytes);
+    if (env.byteLength < SP1E_MIN_BYTES) {
+      throw new Error(`SP1E envelope too short (${env.byteLength} bytes)`);
+    }
+    if (env.byteLength > SP1E_MAX_BYTES) {
+      throw new Error(`SP1E envelope too large (${env.byteLength} bytes)`);
+    }
+    if (env[0] !== 0x53 || env[1] !== 0x50 || env[2] !== 0x31 || env[3] !== 0x45) {
+      throw new Error('Invalid SP1E magic header');
+    }
+    if (env[4] !== 0x01) {
+      throw new Error(`Unsupported SP1E version: ${env[4]}`);
+    }
+    if (env[5] !== expectedPurpose) {
+      throw new Error(`SP1E purpose mismatch: got 0x0${env[5]}, want 0x0${expectedPurpose}`);
+    }
+    const header = env.slice(0, 6);
+    const nonce = env.slice(6, 18);
+    const ct = env.slice(18);
+    const cryptoKey = await crypto.subtle.importKey('raw', keyBytes, { name: 'AES-GCM' }, false, ['decrypt']);
+    let gzBuf;
+    try {
+      gzBuf = await crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv: nonce, additionalData: header, tagLength: 128 },
+        cryptoKey,
+        ct
+      );
+    } catch {
+      throw new Error('Unable to decrypt paste — invalid key or tampered ciphertext (OperationError).');
+    }
+    if (typeof DecompressionStream === 'undefined') {
+      throw new Error('Browser lacks DecompressionStream(gzip) to read SP1E payloads.');
+    }
+    const buf = await gunzipBytesCapped(
+      new Uint8Array(gzBuf),
+      maxJsonBytes,
+      `SP1E decompressed JSON exceeds ${maxJsonBytes} byte cap`
+    );
+    return new TextDecoder('utf-8', { fatal: true }).decode(buf);
+  }
+
+  function relayHostLabel(relayUrl) {
+    try {
+      const u = new URL(relayUrl);
+      const path = (u.pathname || '').replace(/\/+$/, '');
+      return path && path !== '/' ? `${u.host}${path}` : u.host;
+    } catch {
+      return String(relayUrl || '').replace(/\/+$/, '');
+    }
+  }
+
+  function renderE2eBadge() {
+    if (!STATE.pasteMode || !STATE.pasteRelay) return '';
+    return `<span class="mode-pill e2e e2e-inline" title="Zero-knowledge AES-256-GCM encrypted via ${esc(STATE.pasteRelay)} — key never leaves your browser">E2E Encrypted · ${esc(relayHostLabel(STATE.pasteRelay))}</span>`;
+  }
+
+  function recoveryCommandForRoute(route) {
+    if (route === '/verbose') return '/sp verbose paste';
+    if (route === '/tree') return '/sp tree';
+    return '/sp editor';
+  }
+
+  function buildPasteError(err, route) {
+    const raw = String((err && err.message) || err || 'Unknown error');
+    const cmd = recoveryCommandForRoute(route);
+    if (/\b404\b|expired or was not found/i.test(raw)) {
+      return {
+        route,
+        title: 'Encrypted paste expired or not found',
+        detail: 'This ephemeral paste has passed its 1-hour TTL or was already deleted after being applied.',
+        recovery: `Run ${cmd} again in-game to generate a fresh link.`
+      };
+    }
+    if (/OperationError|invalid key|tampered|magic header|Unsupported SP1E|purpose mismatch|too short|too large|decompressed JSON|43 unpadded|canonical/i.test(raw)) {
+      return {
+        route,
+        title: 'Unable to decrypt encrypted paste',
+        detail: 'The key in the URL fragment does not match this paste, or the ciphertext was modified or corrupted.',
+        recovery: `Run ${cmd} again in-game to generate a fresh link.`
+      };
+    }
+    if (/disallowed relay|invalid encrypted paste link/i.test(raw)) {
+      return {
+        route,
+        title: 'Invalid encrypted paste link',
+        detail: 'The paste link is malformed or points to a disallowed (non-HTTPS) relay URL.',
+        recovery: `Run ${cmd} again in-game to generate a fresh link.`
+      };
+    }
+    if (/timed out/i.test(raw)) {
+      return {
+        route,
+        title: 'Encrypted paste relay timed out',
+        detail: raw,
+        recovery: `Check your connection or run ${cmd} again in-game to generate a fresh link.`
+      };
+    }
+    return {
+      route,
+      title: 'Failed to load session',
+      detail: raw,
+      recovery: `Run ${cmd} again in-game to generate a fresh link.`
+    };
   }
 
   function resolveApiOrigin(explicitApi) {
@@ -587,7 +942,7 @@
         route = '/wiki';
         const rawSlug = strippedPath === '/wiki' ? 'home' : strippedPath.slice(6);
         const querySection = params.get('section') || params.get('s') || '';
-        const rawHash = hash && !hash.startsWith('#data=') ? hash.slice(1) : '';
+        const rawHash = hash && !hash.startsWith('#data=') && !hash.startsWith('#p=') ? hash.slice(1) : '';
         let decodedHash = rawHash;
         try { decodedHash = decodeURIComponent(rawHash); } catch {}
         const parsed = parseWikiTarget(rawSlug);
@@ -603,15 +958,19 @@
     }
 
     const hashDataMatch = hash.match(/data=(sp1_[A-Za-z0-9_-]+)/);
+    const hasPasteParam = /(^|[#&])p=/.test(hash);
+    const paste = hasPasteParam ? parsePasteFragment(hash) : null;
     return {
       route,
       subSlug,
       subSection,
-      needsCanonicalize: needsCanonicalize && !hashDataMatch,
+      needsCanonicalize: needsCanonicalize && !hashDataMatch && !hasPasteParam,
       session: params.get('session') || params.get('token') || '',
       target: params.get('target') || '',
       api: params.get('api') || '',
-      dataCode: hashDataMatch ? hashDataMatch[1] : ''
+      dataCode: hashDataMatch ? hashDataMatch[1] : '',
+      hasPasteParam,
+      paste
     };
   }
 
@@ -666,6 +1025,7 @@
       window.location.hash = '#' + clean + extraQuery;
     }
     STATE.route = clean;
+    STATE.sessionError = null;
     document.getElementById('tools-dropdown').classList.remove('open');
     render();
   }
@@ -674,19 +1034,29 @@
     const pill = document.getElementById('session-mode-pill');
     if (STATE.route !== '/editor' && STATE.route !== '/verbose' && STATE.route !== '/tree') {
       pill.classList.add('hidden');
+      pill.removeAttribute('title');
       return;
     }
     if (STATE.mode === 'live') {
       pill.textContent = 'LIVE SESSION';
       pill.className = 'mode-pill';
+      pill.removeAttribute('title');
+    } else if (STATE.pasteMode && STATE.pasteRelay) {
+      const label = relayHostLabel(STATE.pasteRelay);
+      pill.innerHTML = `<span class="mode-pill-label-full">E2E Encrypted · ${esc(label)}</span><span class="mode-pill-label-short">E2E Encrypted</span>`;
+      pill.className = 'mode-pill e2e';
+      pill.title = `Zero-knowledge AES-256-GCM encrypted via ${STATE.pasteRelay}`;
     } else if (STATE.mode === 'portable') {
       pill.textContent = 'PORTABLE SNAPSHOT';
       pill.className = 'mode-pill portable';
+      pill.removeAttribute('title');
     } else if (STATE.mode === 'demo') {
       pill.textContent = 'DEMO';
       pill.className = 'mode-pill demo';
+      pill.removeAttribute('title');
     } else {
       pill.classList.add('hidden');
+      pill.removeAttribute('title');
     }
   }
 
@@ -753,6 +1123,12 @@
     ).join(' ');
   }
 
+  function clearPasteState() {
+    STATE.pasteRelay = '';
+    STATE.pasteMode = false;
+    STATE.lastPasteSavedDirtyCount = null;
+  }
+
   function loadEditorSession(sessionObj, mode, apiBase, token, targetHint = '') {
     const data = deepClone(sessionObj);
     data.groups = (data.groups || []).slice().sort((a, b) => (b.weight - a.weight) || a.name.localeCompare(b.name));
@@ -766,6 +1142,8 @@
     STATE.mode = mode;
     STATE.apiBase = apiBase;
     STATE.sessionToken = token;
+    clearPasteState();
+    STATE.sessionError = null;
     STATE.dirtyCount = 0;
     STATE.deletedGroups.clear();
     STATE.deletedTracks.clear();
@@ -1242,9 +1620,20 @@
   }
 
   function renderSessionPromptCard({ title, commands, onDemoId, extraButtonId, extraButtonLabel }) {
+    const err = STATE.sessionError && (!STATE.sessionError.route || STATE.sessionError.route === STATE.route)
+      ? STATE.sessionError
+      : null;
+    const errHtml = err ? `
+      <div class="session-error-banner" role="alert">
+        <div class="session-error-title">${esc(err.title)}</div>
+        <div class="session-error-detail">${esc(err.detail)}</div>
+        <div class="session-error-recovery">${esc(err.recovery)}</div>
+      </div>
+    ` : '';
     return `
       <div class="center-stage">
         <div class="session-card">
+          ${errHtml}
           <div class="session-card-head">
             <img src="/favicon.svg" alt="StonyPerms" class="session-card-logo">
             <div class="session-card-title">
@@ -1545,7 +1934,12 @@
             <div class="editor-topbar-left">
               <button type="button" class="btn btn-secondary btn-sm editor-mobile-menu-btn" id="btn-editor-sidebar-toggle">☰ ${showSidebarMobile ? 'Hide List' : 'Groups & Users'}</button>
               <span class="editor-topbar-title">Web Permissions Editor</span>
-              ${STATE.dirtyCount > 0 ? `<span class="mono-chip" style="color:var(--accent)">${STATE.dirtyCount} unsaved edit${STATE.dirtyCount === 1 ? '' : 's'} (Ctrl+S)</span>` : ''}
+              ${renderE2eBadge()}
+              ${STATE.dirtyCount > 0 ? (
+                STATE.pasteMode && STATE.lastPasteSavedDirtyCount === STATE.dirtyCount
+                  ? `<span class="mono-chip save-ready-chip">Saved (${STATE.dirtyCount} edit${STATE.dirtyCount === 1 ? '' : 's'}) — ready to paste in-game</span>`
+                  : `<span class="mono-chip" style="color:var(--accent)">${STATE.dirtyCount} unsaved edit${STATE.dirtyCount === 1 ? '' : 's'} (Ctrl+S)</span>`
+              ) : ''}
             </div>
             <div class="editor-topbar-actions">
               <button type="button" class="btn btn-secondary btn-sm" id="btn-open-import">Import / Export</button>
@@ -1680,7 +2074,10 @@
     return `
       <div class="viewer-layout">
         <aside class="viewer-aside">
-          <h2>Verbose viewer</h2>
+          <div class="viewer-aside-head">
+            <h2>Verbose viewer</h2>
+            ${renderE2eBadge()}
+          </div>
           <div class="meta-card">
             <span class="k">Uploaded by</span><span class="v">${esc(meta.uploadedBy || 'Console')}</span>
             <span class="k">Start time</span><span class="v">${esc(meta.startTime ? new Date(meta.startTime).toISOString().replace('T',' ').slice(0,19)+' UTC' : '-')}</span>
@@ -1867,7 +2264,10 @@
     return `
       <div class="viewer-layout">
         <aside class="viewer-aside">
-          <h2>Permission Tree Viewer</h2>
+          <div class="viewer-aside-head">
+            <h2>Permission Tree Viewer</h2>
+            ${renderE2eBadge()}
+          </div>
           <div class="meta-card">
             <span class="k">Uploaded by</span><span class="v">${esc(meta.uploadedBy || 'Console')}</span>
             ${meta.targetUsername ? `
@@ -2686,24 +3086,84 @@
     }
 
     const applyCode = (liveResult && liveResult.applyCode) || '';
-    let portableCode = '';
-    if (!liveResult) {
+    let pasteApplyCode = '';
+    let pasteErr = '';
+    if (!liveResult && STATE.mode !== 'demo' && STATE.pasteRelay) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 8000);
       try {
-        portableCode = await encodePortableSp1(payload, STATE.baseline ? 'sp2_' : 'sp1_');
-      } catch {
-        portableCode = '';
+        const keyBytes = crypto.getRandomValues(new Uint8Array(32));
+        const keyB64 = bytesToBase64Url(keyBytes);
+        const envelope = await sealSp1eEnvelope(0x02, keyBytes, JSON.stringify(payload));
+        const resp = await fetch(`${STATE.pasteRelay}/v1/pastes`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/octet-stream', 'Accept': 'application/json' },
+          credentials: 'omit',
+          redirect: 'error',
+          cache: 'no-store',
+          referrerPolicy: 'no-referrer',
+          signal: ctrl.signal,
+          body: envelope
+        });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const resBytes = await readResponseBytesCapped(resp, 64 * 1024);
+        const resJson = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(resBytes));
+        if (!resJson || !/^[A-Za-z0-9_-]{8,32}$/.test(String(resJson.id || ''))) {
+          throw new Error('Relay returned invalid paste id');
+        }
+        pasteApplyCode = `p1_${resJson.id}.${keyB64}`;
+        // Keep STATE.baseline intact so re-saves stay cumulative if this p1_ code is not applied yet.
+        STATE.lastPasteSavedDirtyCount = STATE.dirtyCount;
+        render();
+      } catch (e) {
+        pasteErr = e && e.name === 'AbortError' ? 'Request timed out (8s)' : (e.message || String(e));
+      } finally {
+        clearTimeout(timer);
       }
     }
-    const preferredCode = applyCode || portableCode;
-    const spCmd = preferredCode ? `/sp applyedits ${preferredCode}` : '';
-    const portableCodeOnly = preferredCode.startsWith('sp1_') || preferredCode.startsWith('sp2_');
-    const spbCmd = portableCodeOnly ? `/stonyperms applyedits ${preferredCode}` : '';
+
+    let portableCode = '';
+    let portableErr = '';
+    if (!liveResult && !pasteApplyCode) {
+      const serializedBytes = new TextEncoder().encode(JSON.stringify(payload)).byteLength;
+      if (serializedBytes > 64 * 1024) {
+        portableErr = `Payload is ${Math.ceil(serializedBytes / 1024)} KiB (over the 64 KiB portable code limit). Check your web_paste_url relay, use the live Gate/Velocity hub, or export a JSON backup.`;
+      } else {
+        try {
+          portableCode = await encodePortableSp1(payload, STATE.baseline ? 'sp2_' : 'sp1_');
+        } catch {
+          portableCode = '';
+        }
+      }
+    }
+    const preferredCode = applyCode || pasteApplyCode || portableCode;
+    const rawAlias = String((STATE.editor && STATE.editor.metadata && STATE.editor.metadata.commandAlias) || 'sp').trim().replace(/^\/+/, '').toLowerCase();
+    const primaryIsLong = rawAlias === 'stonyperms';
+    const primaryAlias = primaryIsLong ? 'stonyperms' : 'sp';
+    const secondaryAlias = primaryIsLong ? 'sp' : 'stonyperms';
+    const primaryLabel = primaryIsLong
+      ? 'Backend / Standalone Command (/stonyperms applyedits)'
+      : 'Gate / Proxy Command (/sp applyedits)';
+    const secondaryLabel = primaryIsLong
+      ? 'Short Alias Command (/sp applyedits)'
+      : 'Backend Server Command (/stonyperms applyedits)';
+    const primaryCmd = preferredCode ? `/${primaryAlias} applyedits ${preferredCode}` : '';
+    const portableCodeOnly = preferredCode.startsWith('sp1_') || preferredCode.startsWith('sp2_') || preferredCode.startsWith('p1_');
+    const secondaryCmd = portableCodeOnly ? `/${secondaryAlias} applyedits ${preferredCode}` : '';
     const tooLong = preferredCode.length > 256;
+    const isDeltaFallback = Boolean(!liveResult && !pasteApplyCode && portableCode && portableCode.startsWith('sp2_'));
 
     let banner = '';
     if (liveResult) {
       banner = `<div class="val-pill val-true" style="padding:10px 12px;width:100%;justify-content:flex-start">
         ✔ Applied live to Gate (Revision #${esc(liveResult.revision)}: ${esc(liveResult.groupsUpdated)} groups updated, ${esc(liveResult.tracksUpdated)} tracks, ${esc(liveResult.usersUpdated)} users)
+      </div>`;
+    } else if (pasteApplyCode) {
+      banner = `<div class="save-e2e-banner">
+        <div class="save-e2e-banner-title">✔ Encrypted locally in your browser (AES-256-GCM)</div>
+        <div class="save-e2e-banner-sub">
+          Zero-knowledge relay <code>${esc(relayHostLabel(STATE.pasteRelay))}</code> never sees plaintext or the key. Auto-expires in <strong>1 hour</strong> and is deleted immediately on apply.
+        </div>
       </div>`;
     } else if (STATE.mode === 'demo') {
       banner = `<div class="val-pill val-undefined" style="padding:10px 12px;width:100%;justify-content:flex-start">
@@ -2713,11 +3173,29 @@
       banner = `<div class="val-pill val-false" style="padding:10px 12px;width:100%;justify-content:flex-start">
         Live save failed (${esc(liveErr)}) — use the fallback code below.
       </div>`;
+    } else if (pasteErr && portableErr) {
+      banner = `<div class="val-pill val-false" style="padding:10px 12px;width:100%;justify-content:flex-start;white-space:normal">
+        Encrypted paste upload failed (${esc(pasteErr)}). ${esc(portableErr)}
+      </div>`;
+    } else if (pasteErr) {
+      banner = `<div class="val-pill val-false" style="padding:10px 12px;width:100%;justify-content:flex-start;white-space:normal">
+        Encrypted paste upload failed (${esc(pasteErr)}) — using offline portable code / .spedit fallback below.
+      </div>`;
+    } else if (portableErr) {
+      banner = `<div class="val-pill val-false" style="padding:10px 12px;width:100%;justify-content:flex-start;white-space:normal">
+        ${esc(portableErr)}
+      </div>`;
     } else {
       banner = `<div class="val-pill val-true" style="padding:10px 12px;width:100%;justify-content:flex-start">
         Run the short command below in Minecraft or Gate console to apply your changes:
       </div>`;
     }
+
+    const deltaFallbackNote = isDeltaFallback ? `
+      <div class="save-delta-note">
+        Note: <code>sp2_</code> is a delta-only code — apply it in-game with <code>/${esc(primaryAlias)} applyedits</code> (it cannot be opened standalone without the original base snapshot).
+      </div>
+    ` : '';
 
     const diff = (liveResult && Array.isArray(liveResult.diff)) ? liveResult.diff : [];
     const diffLine = line => {
@@ -2734,23 +3212,27 @@
       </div>
     ` : '';
 
+    const commandFieldsHtml = primaryCmd ? `
+      <div class="field-group">
+        <label>${esc(primaryLabel)}</label>
+        <div style="display:flex;gap:8px">
+          <input type="text" readonly class="field-input" style="font-family:var(--mono)" id="save-primary-cmd" value="${esc(primaryCmd)}">
+          <button type="button" class="btn btn-primary btn-sm" id="btn-copy-primary">Copy</button>
+        </div>
+      </div>
+      <div class="field-group" style="display:${secondaryCmd ? 'block' : 'none'}">
+        <label>${esc(secondaryLabel)}</label>
+        <div style="display:flex;gap:8px">
+          <input type="text" readonly class="field-input" style="font-family:var(--mono)" id="save-secondary-cmd" value="${esc(secondaryCmd)}">
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-secondary">Copy</button>
+        </div>
+      </div>
+    ` : '';
+
     const transferHtml = preferredCode ? `
       <details style="margin-top:6px">
         <summary style="cursor:pointer;color:var(--text-muted);font-size:12px">Transfer / apply on another server</summary>
-        <div class="field-group" style="margin-top:10px">
-          <label>Gate Command (/sp applyedits)</label>
-          <div style="display:flex;gap:8px">
-            <input type="text" readonly class="field-input" style="font-family:var(--mono)" id="save-sp-cmd" value="${esc(spCmd)}">
-            <button type="button" class="btn btn-primary btn-sm" id="btn-copy-sp">Copy</button>
-          </div>
-        </div>
-        <div class="field-group" style="display:${spbCmd ? 'block' : 'none'}">
-          <label>Backend Server Command (/stonyperms applyedits)</label>
-          <div style="display:flex;gap:8px">
-            <input type="text" readonly class="field-input" style="font-family:var(--mono)" id="save-spb-cmd" value="${esc(spbCmd)}">
-            <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-spb">Copy</button>
-          </div>
-        </div>
+        <div style="margin-top:10px">${commandFieldsHtml}</div>
       </details>
     ` : '';
 
@@ -2762,29 +3244,15 @@
 
     openModal('Save Web Editor Changes', `
       ${banner}
+      ${deltaFallbackNote}
       ${diffHtml}
       ${longWarning}
-      ${liveResult ? transferHtml : (spCmd ? `
-        <div class="field-group">
-          <label>Gate Command (/sp applyedits)</label>
-          <div style="display:flex;gap:8px">
-            <input type="text" readonly class="field-input" style="font-family:var(--mono)" id="save-sp-cmd" value="${esc(spCmd)}">
-            <button type="button" class="btn btn-primary btn-sm" id="btn-copy-sp">Copy</button>
-          </div>
-        </div>
-        <div class="field-group" style="display:${spbCmd ? 'block' : 'none'}">
-          <label>Backend Server Command (/stonyperms applyedits)</label>
-          <div style="display:flex;gap:8px">
-            <input type="text" readonly class="field-input" style="font-family:var(--mono)" id="save-spb-cmd" value="${esc(spbCmd)}">
-            <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-spb">Copy</button>
-          </div>
-        </div>
-      ` : '')}
+      ${liveResult ? transferHtml : commandFieldsHtml}
       <div class="field-group">
         <label>Backup / Transfer</label>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
+          ${preferredCode ? `<button type="button" class="btn btn-secondary btn-sm" id="btn-download-spedit">${pasteApplyCode ? 'Download .spedit Backup' : 'Download .spedit Code'}</button>` : ''}
           <button type="button" class="btn btn-secondary btn-sm" id="btn-download-json">Download Snapshot JSON</button>
-          ${preferredCode ? `<button type="button" class="btn btn-secondary btn-sm" id="btn-download-spedit">Download .spedit Code</button>` : ''}
         </div>
       </div>
     `);
@@ -2794,10 +3262,10 @@
       if (!el) return;
       navigator.clipboard.writeText(el.value).then(() => toast(msg)).catch(() => { el.select(); toast('Selected command'); });
     };
-    const btnSp = document.getElementById('btn-copy-sp');
-    if (btnSp) btnSp.onclick = () => copyText('save-sp-cmd', 'Copied /sp applyedits command!');
-    const btnSpb = document.getElementById('btn-copy-spb');
-    if (btnSpb) btnSpb.onclick = () => copyText('save-spb-cmd', 'Copied /stonyperms applyedits command!');
+    const btnPrimary = document.getElementById('btn-copy-primary');
+    if (btnPrimary) btnPrimary.onclick = () => copyText('save-primary-cmd', `Copied /${primaryAlias} applyedits command!`);
+    const btnSecondary = document.getElementById('btn-copy-secondary');
+    if (btnSecondary) btnSecondary.onclick = () => copyText('save-secondary-cmd', `Copied /${secondaryAlias} applyedits command!`);
     const btnJson = document.getElementById('btn-download-json');
     if (btnJson) btnJson.onclick = () => {
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
@@ -3236,11 +3704,11 @@
       if (btn) btn.onclick = openDownloadModal;
     });
     const edDemo = document.getElementById('btn-editor-demo');
-    if (edDemo) edDemo.onclick = () => { loadEditorSession(window.STONYPERMS_DEMO.editor, 'demo', '', ''); render(); };
+    if (edDemo) edDemo.onclick = () => { clearPasteState(); loadEditorSession(window.STONYPERMS_DEMO.editor, 'demo', '', ''); render(); };
     const vbDemo = document.getElementById('btn-verbose-demo');
-    if (vbDemo) vbDemo.onclick = () => { STATE.verbose = deepClone(window.STONYPERMS_DEMO.verbose); STATE.mode = 'demo'; render(); };
+    if (vbDemo) vbDemo.onclick = () => { clearPasteState(); STATE.verbose = deepClone(window.STONYPERMS_DEMO.verbose); STATE.mode = 'demo'; render(); };
     const trDemo = document.getElementById('btn-tree-demo');
-    if (trDemo) trDemo.onclick = () => { STATE.tree = deepClone(window.STONYPERMS_DEMO.tree); STATE.mode = 'demo'; render(); };
+    if (trDemo) trDemo.onclick = () => { clearPasteState(); STATE.tree = deepClone(window.STONYPERMS_DEMO.tree); STATE.mode = 'demo'; render(); };
 
     const impBtn = document.getElementById('btn-open-import');
     if (impBtn) impBtn.onclick = openImportExportModal;
@@ -3868,23 +4336,129 @@
         e.returnValue = '';
       }
     });
+    const pasteKeyForLoc = targetLoc => (
+      targetLoc && targetLoc.hasPasteParam
+        ? `${targetLoc.route}|${targetLoc.paste ? `${targetLoc.paste.relay}|${targetLoc.paste.id}|${targetLoc.paste.keyBase64Url}` : 'invalid'}`
+        : ''
+    );
+    let loadedPasteKey = '';
+    let pasteLoadSeq = 0;
+
+    const loadPasteFromLocation = async targetLoc => {
+      const seq = ++pasteLoadSeq;
+      if (!targetLoc.paste) {
+        clearPasteState();
+        throw new Error('Invalid encrypted paste link or disallowed relay URL.');
+      }
+      const expectedPurpose = targetLoc.route === '/verbose' ? 4 : targetLoc.route === '/tree' ? 3 : 1;
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 8000);
+      let rawBytes;
+      try {
+        const resp = await fetch(`${targetLoc.paste.relay}/v1/pastes/${encodeURIComponent(targetLoc.paste.id)}`, {
+          headers: { 'Accept': 'application/octet-stream' },
+          credentials: 'omit',
+          redirect: 'error',
+          cache: 'no-store',
+          referrerPolicy: 'no-referrer',
+          signal: ctrl.signal
+        });
+        if (resp.status === 404) {
+          throw new Error('This encrypted paste has expired or was not found (HTTP 404). Generate a new link from your server.');
+        }
+        if (!resp.ok) {
+          throw new Error(`Failed to fetch encrypted paste (HTTP ${resp.status}).`);
+        }
+        rawBytes = await readResponseBytesCapped(resp, SP1E_MAX_BYTES);
+      } catch (err) {
+        if (seq === pasteLoadSeq) clearPasteState();
+        if (err && err.name === 'AbortError') {
+          throw new Error('Encrypted paste fetch timed out (8s).');
+        }
+        throw err;
+      } finally {
+        clearTimeout(timer);
+      }
+      if (seq !== pasteLoadSeq) return;
+      try {
+        const jsonText = await openSp1eEnvelope(rawBytes, targetLoc.paste.keyBytes, expectedPurpose, SP1E_MAX_SESSION_JSON_BYTES);
+        if (seq !== pasteLoadSeq) return;
+        const decoded = JSON.parse(jsonText);
+        if (targetLoc.route === '/verbose') {
+          STATE.verbose = decoded;
+          STATE.mode = 'portable';
+        } else if (targetLoc.route === '/tree') {
+          STATE.tree = decoded;
+          STATE.mode = 'portable';
+        } else {
+          const wrapped = decoded.metadata ? decoded : {
+            token: 'portable',
+            metadata: { commandAlias: 'sp', actor: decoded.actor || 'Gate', defaultGroup: 'default', liveSave: false },
+            groups: decoded.groups || [],
+            tracks: decoded.tracks || [],
+            users: decoded.users || [],
+            knownPermissions: (window.STONYPERMS_DEMO.editor.knownPermissions || []),
+            potentialContexts: (window.STONYPERMS_DEMO.editor.potentialContexts || {})
+          };
+          loadEditorSession(wrapped, 'portable', '', '', targetLoc.target);
+        }
+        STATE.pasteRelay = targetLoc.paste.relay;
+        STATE.pasteMode = true;
+        STATE.sessionError = null;
+      } catch (err) {
+        if (seq === pasteLoadSeq) clearPasteState();
+        throw err;
+      }
+    };
+
     const syncFromLocation = () => {
       const next = parseRouteFromLocation();
       canonicalizeLocation(next);
       STATE.route = next.route;
       STATE.wikiSlug = resolveWikiSlug(next.subSlug || 'home');
       STATE.wikiSection = next.subSection || '';
+      const nextPasteKey = pasteKeyForLoc(next);
+      if (next.hasPasteParam && nextPasteKey !== loadedPasteKey && (next.route === '/editor' || next.route === '/verbose' || next.route === '/tree')) {
+        loadedPasteKey = nextPasteKey;
+        loadPasteFromLocation(next)
+          .then(() => render())
+          .catch(err => {
+            if (next.route === '/editor') {
+              STATE.editor = null;
+              STATE.baseline = null;
+              STATE.selected = null;
+              STATE.dirtyCount = 0;
+            } else if (next.route === '/verbose') {
+              STATE.verbose = null;
+            } else if (next.route === '/tree') {
+              STATE.tree = null;
+            }
+            STATE.mode = 'none';
+            STATE.sessionError = buildPasteError(err, next.route);
+            toast(STATE.sessionError.title, true);
+            render();
+          });
+        return;
+      }
+      if (!next.hasPasteParam) {
+        loadedPasteKey = '';
+        clearPasteState();
+        STATE.sessionError = null;
+      }
       render();
     };
     window.addEventListener('popstate', syncFromLocation);
     window.addEventListener('hashchange', syncFromLocation);
 
     try {
-      if (loc.dataCode && (loc.route === '/editor' || loc.route === '/verbose' || loc.route === '/tree')) {
+      if (loc.hasPasteParam && (loc.route === '/editor' || loc.route === '/verbose' || loc.route === '/tree')) {
+        loadedPasteKey = pasteKeyForLoc(loc);
+        await loadPasteFromLocation(loc);
+      } else if (loc.dataCode && (loc.route === '/editor' || loc.route === '/verbose' || loc.route === '/tree')) {
         const checkedCode = validateStandaloneImportCode(loc.dataCode);
         const decoded = await decodePortableSp1(checkedCode);
-        if (loc.route === '/verbose') { STATE.verbose = decoded; STATE.mode = 'portable'; }
-        else if (loc.route === '/tree') { STATE.tree = decoded; STATE.mode = 'portable'; }
+        if (loc.route === '/verbose') { STATE.verbose = decoded; STATE.mode = 'portable'; STATE.sessionError = null; }
+        else if (loc.route === '/tree') { STATE.tree = decoded; STATE.mode = 'portable'; STATE.sessionError = null; }
         else {
           const wrapped = decoded.metadata ? decoded : {
             token: 'portable',
@@ -3902,16 +4476,17 @@
         const resp = await fetch(`${apiBase}/v1/${kind}/sessions/${encodeURIComponent(loc.session)}`);
         if (!resp.ok) throw new Error(`Session expired or not found (HTTP ${resp.status})`);
         const payload = await resp.json();
-        if (kind === 'verbose') { STATE.verbose = payload; STATE.mode = 'live'; }
-        else if (kind === 'tree') { STATE.tree = payload; STATE.mode = 'live'; }
+        if (kind === 'verbose') { STATE.verbose = payload; STATE.mode = 'live'; STATE.sessionError = null; }
+        else if (kind === 'tree') { STATE.tree = payload; STATE.mode = 'live'; STATE.sessionError = null; }
         else { loadEditorSession(payload, 'live', apiBase, loc.session, loc.target); }
       } else if (new URLSearchParams(window.location.search).get('demo') === '1' && window.STONYPERMS_DEMO) {
-        if (loc.route === '/verbose') { STATE.verbose = window.STONYPERMS_DEMO.verbose; STATE.mode = 'demo'; }
-        else if (loc.route === '/tree') { STATE.tree = window.STONYPERMS_DEMO.tree; STATE.mode = 'demo'; }
+        if (loc.route === '/verbose') { STATE.verbose = window.STONYPERMS_DEMO.verbose; STATE.mode = 'demo'; STATE.sessionError = null; }
+        else if (loc.route === '/tree') { STATE.tree = window.STONYPERMS_DEMO.tree; STATE.mode = 'demo'; STATE.sessionError = null; }
         else if (loc.route === '/editor') { loadEditorSession(window.STONYPERMS_DEMO.editor, 'demo', '', ''); }
       }
     } catch (err) {
-      toast(err.message || 'Failed to load session', true);
+      STATE.sessionError = buildPasteError(err, loc.route);
+      toast(STATE.sessionError.title, true);
     }
 
     render();
