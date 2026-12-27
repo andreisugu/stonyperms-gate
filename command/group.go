@@ -18,6 +18,11 @@ func HandleGroupDispatch(mgr *manager.Manager, src command.Source, args []string
 		return src.SendMessage(Msg(Prefix + "&cUsage: /spg group <group> <info|permission|parent|meta|setweight|setdisplayname|rename|clone|listmembers|clear>&r"))
 	}
 
+	// Parity with Java & Pumpkin: "group list" lists all groups.
+	if len(args) == 1 && strings.EqualFold(strings.TrimSpace(args[0]), "list") {
+		return HandleListGroups(mgr, src)
+	}
+
 	groupName := strings.ToLower(strings.TrimSpace(args[0]))
 	if !entityNamePattern.MatchString(groupName) {
 		return src.SendMessage(Msg(Prefix + "&cGroup name must match ^[a-z0-9_+-]{1,64}$.&r"))

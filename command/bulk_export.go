@@ -158,7 +158,11 @@ func HandleSearch(mgr *manager.Manager, src command.Source, args []string) error
 			}
 			exp := ""
 			if h.Expiry > 0 {
-				exp = fmt.Sprintf(" &e(expires in %s)&r", FormatDuration(time.Until(time.Unix(h.Expiry, 0))))
+				if remaining := FormatDuration(time.Until(time.Unix(h.Expiry, 0))); remaining == "expired" {
+					exp = " &e(expired)&r"
+				} else {
+					exp = fmt.Sprintf(" &e(expires in %s)&r", remaining)
+				}
 			}
 			lines = append(lines, fmt.Sprintf("  %s&r &8->&r %s &f%s&r%s %s", tag, sign, h.NodeKey, exp, FormatContexts(h.Contexts)))
 		}
@@ -169,12 +173,7 @@ func HandleSearch(mgr *manager.Manager, src command.Source, args []string) error
 	}
 
 	if totalPages > 1 {
-		if page > 1 {
-			_ = src.SendMessage(PageButton("&8[&b◀ Prev Search Page&8]&r", fmt.Sprintf("/spg search %s %d", res.Query, page-1), "&eView previous search page"))
-		}
-		if page < totalPages {
-			_ = src.SendMessage(PageButton("&8[&bNext Search Page ▶&8]&r", fmt.Sprintf("/spg search %s %d", res.Query, page+1), "&eView next search page"))
-		}
+		_ = src.SendMessage(PaginationForAudience(isPlayerSource(src), "/spg search "+res.Query, page, totalPages))
 	}
 	return nil
 }
@@ -223,7 +222,10 @@ func HandleBulkUpdate(mgr *manager.Manager, src command.Source, args []string) e
 	constraintTokens := filtered
 	if action == "update" {
 		if len(filtered) < 2 {
-			return src.SendMessage(Msg(Prefix + "&cUsage: /spg bulkupdate <all|users|groups> update <field> <value> [constraints...] [--confirm]&r"))
+			return SendErrorWithHint(src,
+				"Usage: /spg bulkupdate <all|users|groups> update <field> <value> [constraints...] [--confirm]",
+				"bulkupdate",
+				bulkUpdateHintExamples())
 		}
 		field = filtered[0]
 		value = filtered[1]
@@ -232,7 +234,7 @@ func HandleBulkUpdate(mgr *manager.Manager, src command.Source, args []string) e
 
 	constraints, err := parseBulkConstraints(constraintTokens)
 	if err != nil {
-		return src.SendMessage(Msg(Prefix+"&c%v&r", err))
+		return SendErrorWithHint(src, err.Error(), "bulkupdate", bulkUpdateHintExamples())
 	}
 
 	opts := manager.BulkUpdateOptions{
@@ -261,16 +263,50 @@ func HandleBulkUpdate(mgr *manager.Manager, src command.Source, args []string) e
 
 	code := storePendingBulk(opts, preview, getActorName(src))
 	_ = src.SendMessage(Msg(Prefix+"&eBulk update preview (expires in 60s): &b%d&e groups, &b%d&e users, &a%d&e nodes matched.&r", preview.GroupsChanged, preview.UsersChanged, preview.NodesAffected))
-	_ = src.SendMessage(ClickableRunCmd(fmt.Sprintf("&8[&aConfirm Bulk Update: &f/spg bulkupdate confirm %s&8]&r", code), "/spg bulkupdate confirm "+code, "&eClick to apply this bulk update"))
+
+	// Audience-aware confirm prompt: players get a clickable RunCommand button
+	// (with the literal confirm command visible in the prefix), console senders
+	// get the clean plain "Run /spg bulkupdate confirm <code> ..." line.
+	confirmCmd := "/spg bulkupdate confirm " + code
+	_ = src.SendMessage(ButtonRowForAudience(isPlayerSource(src),
+		fmt.Sprintf("&7Run &f%s &7within 60s to apply, or click:", confirmCmd),
+		[]ChatButton{{
+			Label:      "Confirm Bulk Update",
+			Command:    confirmCmd,
+			Hover:      "&aClick to apply this bulk update now (expires in 60s)",
+			RunOnClick: true,
+		}},
+		fmt.Sprintf("Run %s within 60s to apply.", confirmCmd)))
 	return nil
 }
 
+func bulkUpdateHintExamples() []CommandExample {
+	return []CommandExample{
+		{Command: "/spg bulkupdate groups update server survival where server == lobby", Description: "Mass-update a field with a where constraint"},
+		{Command: "/spg bulkupdate all delete where permission ~~ oldplugin.*", Description: "Delete nodes matching a contains constraint"},
+		{Command: "/spg bulkupdate users update world creative --confirm", Description: "Apply immediately without a confirmation code"},
+	}
+}
+
 func sendBulkUsage(src command.Source) error {
-	return src.SendMessage(Msg(Prefix + "&cUsage: /spg bulkupdate <all|users|groups> <update <field> <value>|delete> [where] [\"<field> <==|!=|~~|!~> <pattern>\"...] [--confirm] | confirm <code>&r"))
+	return SendErrorWithHint(src,
+		`Usage: /spg bulkupdate <all|users|groups> <update <field> <value>|delete> [where] ["<field> <==|!=|~~|!~> <pattern>"...] [--confirm] | confirm <code>`,
+		"bulkupdate",
+		bulkUpdateHintExamples())
 }
 
 func sendBulkSummary(src command.Source, s manager.BulkUpdateSummary) error {
 	return src.SendMessage(Msg(Prefix+"&aBulk update complete: &e%d&a groups, &e%d&a users, &b%d&a nodes updated &7(rev=%d)&a.&r", s.GroupsChanged, s.UsersChanged, s.NodesAffected, s.Revision))
+}
+
+func sendImportUsage(src command.Source) error {
+	return SendErrorWithHint(src,
+		"Usage: /spg import [luckperms] <filename> [--replace]",
+		"general",
+		[]CommandExample{
+			{Command: "/spg import backup.json", Description: "Import a StonyPerms snapshot"},
+			{Command: "/spg import luckperms lp-export.json.gz --replace", Description: "Import a LuckPerms export, replacing existing data"},
+		})
 }
 
 func parseBulkConstraints(tokens []string) ([]manager.BulkConstraint, error) {
@@ -282,6 +318,13 @@ func parseBulkConstraints(tokens []string) ([]manager.BulkConstraint, error) {
 	}
 	var out []manager.BulkConstraint
 	for i := 0; i < len(tokens); {
+		// Skip optional clause keywords between constraints ("and" chains
+		// constraints, a repeated "where" is tolerated) for parity with the
+		// Java and Pumpkin implementations.
+		if tok := strings.TrimSpace(tokens[i]); strings.EqualFold(tok, "and") || strings.EqualFold(tok, "where") {
+			i++
+			continue
+		}
 		parts := strings.Fields(tokens[i])
 		if i == 0 && len(parts) == 4 && strings.EqualFold(parts[0], "where") {
 			parts = parts[1:]
@@ -312,7 +355,13 @@ func parseBulkConstraints(tokens []string) ([]manager.BulkConstraint, error) {
 // HandleExport executes /spg export <filename>.
 func HandleExport(mgr *manager.Manager, src command.Source, args []string) error {
 	if len(args) < 1 {
-		return src.SendMessage(Msg(Prefix + "&cUsage: /spg export <filename.json|filename.json.gz>&r"))
+		return SendErrorWithHint(src,
+			"Usage: /spg export <filename.json|filename.json.gz>",
+			"editor",
+			[]CommandExample{
+				{Command: "/spg export backup.json", Description: "Export a plain JSON snapshot"},
+				{Command: "/spg export backup.json.gz", Description: "Export a compressed snapshot"},
+			})
 	}
 	path, bundle, err := mgr.ExportToFile(args[0], getActorName(src))
 	if err != nil {
@@ -324,7 +373,7 @@ func HandleExport(mgr *manager.Manager, src command.Source, args []string) error
 // HandleImport executes /spg import [luckperms] <filename> [--replace].
 func HandleImport(mgr *manager.Manager, src command.Source, args []string) error {
 	if len(args) < 1 {
-		return src.SendMessage(Msg(Prefix + "&cUsage: /spg import [luckperms] <filename> [--replace]&r"))
+		return sendImportUsage(src)
 	}
 	replace := false
 	forceLuckPerms := false
@@ -343,7 +392,7 @@ func HandleImport(mgr *manager.Manager, src command.Source, args []string) error
 		}
 	}
 	if filename == "" {
-		return src.SendMessage(Msg(Prefix + "&cUsage: /spg import [luckperms] <filename> [--replace]&r"))
+		return sendImportUsage(src)
 	}
 	var (
 		summary manager.ImportSummary

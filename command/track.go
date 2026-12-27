@@ -16,6 +16,11 @@ func HandleTrackDispatch(mgr *manager.Manager, src command.Source, args []string
 		return src.SendMessage(Msg(Prefix + "&cUsage: /spg track <track> <info|append|insert|remove|clear|rename|clone|editor>&r"))
 	}
 
+	// Parity with Java & Pumpkin: "track list" lists all tracks.
+	if len(args) == 1 && strings.EqualFold(strings.TrimSpace(args[0]), "list") {
+		return HandleListTracks(mgr, src)
+	}
+
 	trackName := strings.ToLower(strings.TrimSpace(args[0]))
 	if !entityNamePattern.MatchString(trackName) {
 		return src.SendMessage(Msg(Prefix + "&cTrack name must match ^[a-z0-9_+-]{1,64}$.&r"))

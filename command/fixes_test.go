@@ -9,6 +9,9 @@ import (
 
 	"github.com/google/uuid"
 
+	"go.minekube.com/brigodier"
+	c "go.minekube.com/common/minecraft/component"
+
 	"github.com/andreisugu/stonyperms-gate/manager"
 	"github.com/andreisugu/stonyperms-gate/model"
 	"github.com/andreisugu/stonyperms-gate/storage"
@@ -453,5 +456,179 @@ func TestReloadConfigHookWithSummary(t *testing.T) {
 	joined := strings.Join(src.messages, "\n")
 	if !strings.Contains(joined, "restart required for: HTTP listener/TLS/mode") {
 		t.Fatalf("expected reloadconfig summary in output, got %q", joined)
+	}
+}
+
+// TestHelpMetaExamplesPreserveLiteralColorCodes verifies that the meta help
+// topic renders example commands containing typed color codes ("&a[VIP] ")
+// as literal text for both player and console audiences, instead of the
+// legacy codec consuming the "&a" sequences as color formatting.
+func TestHelpMetaExamplesPreserveLiteralColorCodes(t *testing.T) {
+	mgr, cleanup := setupTestManager(t)
+	defer cleanup()
+
+	wants := []string{`"&a[VIP] "`, `"&e[EVENT] "`, `"&b[Builder] "`}
+
+	player := &qolPlayerSource{}
+	if err := Dispatch(mgr, player, []string{"help", "meta"}); err != nil {
+		t.Fatalf("help meta (player): %v", err)
+	}
+	for _, want := range wants {
+		if !strings.Contains(player.joined(), want) {
+			t.Fatalf("player meta help lost literal %s, got:\n%s", want, player.joined())
+		}
+	}
+
+	console := &qolConsoleSource{}
+	if err := Dispatch(mgr, console, []string{"help", "meta"}); err != nil {
+		t.Fatalf("help meta (console): %v", err)
+	}
+	for _, want := range wants {
+		if !strings.Contains(console.joined(), want) {
+			t.Fatalf("console meta help lost literal %s, got:\n%s", want, console.joined())
+		}
+	}
+}
+
+// TestAffixErrorHintPreservesLiteralColorCodes verifies that affix (prefix /
+// suffix) error hints keep literal "&a[Tag] "-style sequences in their
+// example commands for both audiences.
+func TestAffixErrorHintPreservesLiteralColorCodes(t *testing.T) {
+	mgr, cleanup := setupTestManager(t)
+	defer cleanup()
+	if _, err := mgr.CreateGroup("vip", 10, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	// An invalid trailing context key routes the removeprefix parse error
+	// through affixHintExamples.
+	args := []string{"group", "vip", "meta", "removeprefix", "100", "my key=x"}
+
+	player := &qolPlayerSource{}
+	if err := Dispatch(mgr, player, args); err != nil {
+		t.Fatalf("affix hint (player): %v", err)
+	}
+	for _, want := range []string{`"&a[Tag] "`, `"&e[EVENT] "`} {
+		if !strings.Contains(player.joined(), want) {
+			t.Fatalf("player affix hint lost literal %s, got:\n%s", want, player.joined())
+		}
+	}
+
+	console := &qolConsoleSource{}
+	if err := Dispatch(mgr, console, args); err != nil {
+		t.Fatalf("affix hint (console): %v", err)
+	}
+	for _, want := range []string{`"&a[Tag] "`, `"&e[EVENT] "`} {
+		if !strings.Contains(console.joined(), want) {
+			t.Fatalf("console affix hint lost literal %s, got:\n%s", want, console.joined())
+		}
+	}
+}
+
+// TestAffixRemoveHintDoesNotDoubleRemoveVerb verifies the affix-remove usage
+// hint never renders a doubled "removeremove" verb and shows the correct
+// contextual remove examples for both audiences.
+func TestAffixRemoveHintDoesNotDoubleRemoveVerb(t *testing.T) {
+	mgr, cleanup := setupTestManager(t)
+	defer cleanup()
+	if _, err := mgr.CreateGroup("vip", 10, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, verb := range []string{"removeprefix", "removesuffix"} {
+		player := &qolPlayerSource{}
+		console := &qolConsoleSource{}
+		if err := Dispatch(mgr, player, []string{"group", "vip", "meta", verb}); err != nil {
+			t.Fatalf("affix remove usage (%s, player): %v", verb, err)
+		}
+		if err := Dispatch(mgr, console, []string{"group", "vip", "meta", verb}); err != nil {
+			t.Fatalf("affix remove usage (%s, console): %v", verb, err)
+		}
+		for _, joined := range []string{player.joined(), console.joined()} {
+			if strings.Contains(joined, "removeremove") {
+				t.Fatalf("affix remove hint (%s) doubled the remove verb:\n%s", verb, joined)
+			}
+			if !strings.Contains(joined, "meta "+verb+" 200 server=lobby") {
+				t.Fatalf("affix remove hint (%s) missing contextual example:\n%s", verb, joined)
+			}
+		}
+	}
+}
+
+// TestSuggestionsUnclosedQuoteTrailingSpace verifies that a trailing space
+// inside an unclosed quote (e.g. setprefix 100 "&a[VIP] ) does not start a
+// new argument: completion stays at the quoted prefix value position.
+func TestSuggestionsUnclosedQuoteTrailingSpace(t *testing.T) {
+	mgr, cleanup := setupTestManager(t)
+	defer cleanup()
+
+	suggester := buildSuggestions(nil, mgr)
+
+	// Inside an unclosed quote the trailing space is part of the quoted
+	// argument, so the meta setprefix value templates must be offered.
+	unclosed := `user Steve meta setprefix 100 "&a[VIP] `
+	unclosedInput := "/spg " + unclosed
+	res := suggester(nil, &brigodier.SuggestionsBuilder{
+		Input:          unclosedInput,
+		InputLowerCase: strings.ToLower(unclosedInput),
+		Start:          4,
+		Remaining:      unclosed,
+	})
+	found := false
+	for _, s := range res.Suggestions {
+		if s.Text == `"&a[VIP] "` {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("expected literal \"&a[VIP] \" prefix template while inside an unclosed quote, got %d suggestions", len(res.Suggestions))
+	}
+
+	// Once the quote is closed, the trailing space is a real argument
+	// boundary and completion must advance past the quoted value instead.
+	closed := `user Steve meta setprefix 100 "&a[VIP] " `
+	closedInput := "/spg " + closed
+	closedRes := suggester(nil, &brigodier.SuggestionsBuilder{
+		Input:          closedInput,
+		InputLowerCase: strings.ToLower(closedInput),
+		Start:          4,
+		Remaining:      closed,
+	})
+	if len(closedRes.Suggestions) != 0 {
+		t.Fatalf("closed quote with trailing space must advance to the next argument, got %v", closedRes.Suggestions)
+	}
+}
+
+// clickablesWithTrailingSpace reports whether any clickable component in the
+// tree renders text ending with a space (a clickable space).
+func clickablesWithTrailingSpace(comp c.Component) bool {
+	if t, ok := comp.(*c.Text); ok {
+		if st := t.Style(); st != nil && st.ClickEvent != nil && strings.HasSuffix(t.Content, " ") {
+			return true
+		}
+	}
+	for _, child := range comp.Children() {
+		if clickablesWithTrailingSpace(child) {
+			return true
+		}
+	}
+	return false
+}
+
+// TestPaginationNoClickableSpaceOrDoubleSpace verifies the pagination footer
+// never renders a clickable trailing space inside a page button and never
+// produces a double space (e.g. before the [Next ▶] button).
+func TestPaginationNoClickableSpaceOrDoubleSpace(t *testing.T) {
+	cases := []struct{ page, total int }{
+		{1, 1}, {2, 4}, {4, 4}, {5, 10}, {10, 10},
+	}
+	for _, tc := range cases {
+		comp := PaginationForAudience(true, "/spg help", tc.page, tc.total)
+		if clickablesWithTrailingSpace(comp) {
+			t.Fatalf("page %d/%d: clickable pagination component ends with a space", tc.page, tc.total)
+		}
+		if rendered := fmtComponent(comp); strings.Contains(rendered, "  ") {
+			t.Fatalf("page %d/%d: double space in pagination footer: %q", tc.page, tc.total, rendered)
+		}
 	}
 }

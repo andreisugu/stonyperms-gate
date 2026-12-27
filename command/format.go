@@ -9,8 +9,10 @@ import (
 	"strings"
 	"time"
 
+	"go.minekube.com/common/minecraft/color"
 	c "go.minekube.com/common/minecraft/component"
 	"go.minekube.com/common/minecraft/component/codec/legacy"
+	"go.minekube.com/gate/pkg/command"
 )
 
 var (
@@ -53,10 +55,30 @@ func Msgf(msg string, a ...any) c.Component {
 	return Msg(msg, a...)
 }
 
+// LiteralCmd renders text as a literal Component without interpreting legacy
+// color codes, so example commands containing sequences like "&a[VIP] " keep
+// showing the literal characters to the user instead of colored output.
+func LiteralCmd(content string, clr color.Color) c.Component {
+	return &c.Text{Content: content, S: c.Style{Color: clr}}
+}
+
 // ClickableCmd creates a text component with a hover tooltip and click event to insert the command into chat.
 func ClickableCmd(displayCmd, insertCmd, description string) c.Component {
-	cmdComp := MsgPlain(displayCmd)
-	hoverText := MsgPlain(fmt.Sprintf("&eClick to insert into chat:\n&b%s\n&7%s", insertCmd, description))
+	return ClickableCmdComponent(MsgPlain(displayCmd), insertCmd, description)
+}
+
+// ClickableCmdComponent is ClickableCmd for a pre-built display component.
+// The command text is never passed through the legacy codec, so example
+// commands containing literal "&" sequences (like "&a[VIP] ") are preserved
+// verbatim in both the rendered line and the hover tooltip.
+func ClickableCmdComponent(displayComp c.Component, insertCmd, description string) c.Component {
+	hoverText := &c.Text{Extra: []c.Component{
+		MsgPlain("&eClick to insert into chat:\n&b"),
+		LiteralCmd(insertCmd, color.Aqua),
+		MsgPlain("&r\n&7"),
+		LiteralCmd(description, color.Gray),
+		MsgPlain("&r"),
+	}}
 
 	applyStyle := func(target c.Component) {
 		if st := target.Style(); st != nil {
@@ -65,15 +87,15 @@ func ClickableCmd(displayCmd, insertCmd, description string) c.Component {
 		}
 	}
 
-	applyStyle(cmdComp)
-	for _, child := range cmdComp.Children() {
+	applyStyle(displayComp)
+	for _, child := range displayComp.Children() {
 		applyStyle(child)
 	}
 
 	return &c.Text{
 		Extra: []c.Component{
 			MsgPlain("  "),
-			cmdComp,
+			displayComp,
 			MsgPlain("&7 - " + description + "&r"),
 		},
 	}
@@ -430,4 +452,241 @@ func FormatContexts(contexts map[string]string) string {
 		pairs = append(pairs, fmt.Sprintf("%s=%s", k, contexts[k]))
 	}
 	return "&8[" + strings.Join(pairs, ", ") + "]&r"
+}
+
+// ChatButton describes one clickable button in an interactive chat row such as
+// a topic strip, pagination footer, or error help chip. When Command is blank
+// the button renders as disabled; when Active is set it renders as the current
+// (non-clickable) selection.
+type ChatButton struct {
+	Label      string
+	Command    string
+	Hover      string
+	RunOnClick bool
+	Active     bool
+}
+
+// CommandExample is a concrete runnable example command paired with a short
+// description, used by help topic pages and inline error hints.
+type CommandExample struct {
+	Command     string
+	Description string
+}
+
+// plainCommandLine renders a command entry for console senders: indented plain
+// text with no clickable brackets of any kind.
+func plainCommandLine(displayCmd, description string) c.Component {
+	if strings.TrimSpace(description) == "" {
+		return MsgPlain("  " + displayCmd)
+	}
+	return MsgPlain("  " + displayCmd + " &7- " + description + "&r")
+}
+
+// ClickableCmdForAudience renders a SuggestCommand example line for in-game
+// players and clean bracket-free plain text for console senders.
+func ClickableCmdForAudience(isPlayer bool, displayCmd, insertCmd, description string) c.Component {
+	if !isPlayer {
+		return plainCommandLine(displayCmd, description)
+	}
+	return ClickableCmd(displayCmd, insertCmd, description)
+}
+
+// ClickableRunCmdForAudience renders a RunCommand line for in-game players and
+// clean bracket-free plain text for console senders.
+func ClickableRunCmdForAudience(isPlayer bool, displayCmd, runCmd, description string) c.Component {
+	if !isPlayer {
+		return plainCommandLine(displayCmd, description)
+	}
+	return ClickableRunCmd(displayCmd, runCmd, description)
+}
+
+// chatButtonComponent renders a single button of a ButtonRowForAudience row.
+func chatButtonComponent(btn ChatButton) c.Component {
+	if btn.Active {
+		return MsgPlain("&e&l[" + btn.Label + "]&r")
+	}
+	if strings.TrimSpace(btn.Command) == "" {
+		return MsgPlain("&8[" + btn.Label + "]&r")
+	}
+	if btn.RunOnClick {
+		return PageButton("&b["+btn.Label+"]&r", btn.Command, btn.Hover)
+	}
+
+	comp := MsgPlain("&b[" + btn.Label + "]&r")
+	applyStyle := func(target c.Component) {
+		if st := target.Style(); st != nil {
+			st.ClickEvent = c.SuggestCommand(btn.Command)
+			if strings.TrimSpace(btn.Hover) != "" {
+				st.HoverEvent = c.ShowText(MsgPlain(btn.Hover))
+			}
+		}
+	}
+	applyStyle(comp)
+	for _, child := range comp.Children() {
+		applyStyle(child)
+	}
+	return comp
+}
+
+// ButtonRowForAudience renders an inline row of buttons for in-game players and
+// falls back to clean consoleFallback plain text (never bracket spam) for
+// console senders. When consoleFallback is blank the prefix is emitted instead.
+func ButtonRowForAudience(isPlayer bool, prefix string, buttons []ChatButton, consoleFallback string) c.Component {
+	if !isPlayer {
+		if strings.TrimSpace(consoleFallback) != "" {
+			return MsgPlain(consoleFallback)
+		}
+		if strings.TrimSpace(prefix) != "" {
+			return MsgPlain(prefix)
+		}
+		return MsgPlain("")
+	}
+
+	extra := make([]c.Component, 0, len(buttons)+1)
+	if strings.TrimSpace(prefix) != "" {
+		extra = append(extra, MsgPlain(prefix))
+	}
+	for i, btn := range buttons {
+		if i > 0 {
+			extra = append(extra, MsgPlain(" "))
+		}
+		extra = append(extra, chatButtonComponent(btn))
+	}
+	return &c.Text{Extra: extra}
+}
+
+// paginationPageWindow returns the page numbers to render in a pagination
+// footer. When more than 7 pages exist it returns a compact window
+// (1, ..., page-1, page, page+1, ..., totalPages); otherwise every page.
+func paginationPageWindow(currentPage, totalPages int) []int {
+	if totalPages <= 7 {
+		pages := make([]int, 0, totalPages)
+		for p := 1; p <= totalPages; p++ {
+			pages = append(pages, p)
+		}
+		return pages
+	}
+	wanted := map[int]bool{
+		1:               true,
+		totalPages:      true,
+		currentPage - 1: true,
+		currentPage:     true,
+		currentPage + 1: true,
+	}
+	pages := make([]int, 0, 7)
+	for p := 1; p <= totalPages; p++ {
+		if wanted[p] {
+			pages = append(pages, p)
+		}
+	}
+	return pages
+}
+
+// PaginationForAudience renders a single inline pagination bar
+// ([◀ Prev] [1] [2] ... [Next ▶], windowed when totalPages > 7) for in-game
+// players. Console senders receive one clean plain hint line with zero
+// bracketed buttons.
+func PaginationForAudience(isPlayer bool, baseCmd string, currentPage, totalPages int) c.Component {
+	if totalPages < 1 {
+		totalPages = 1
+	}
+	if currentPage < 1 {
+		currentPage = 1
+	}
+	if currentPage > totalPages {
+		currentPage = totalPages
+	}
+
+	if !isPlayer {
+		if totalPages <= 1 {
+			return MsgPlain("")
+		}
+		hint := fmt.Sprintf("Page %d/%d", currentPage, totalPages)
+		if currentPage < totalPages {
+			hint += fmt.Sprintf(" - run %s %d for more.", baseCmd, currentPage+1)
+		}
+		return MsgPlain("&7" + hint + "&r")
+	}
+
+	extra := make([]c.Component, 0, totalPages*2+6)
+	if currentPage > 1 {
+		extra = append(extra,
+			PageButton("&8[&b◀ Prev&8]&r", fmt.Sprintf("%s %d", baseCmd, currentPage-1), fmt.Sprintf("&eClick to go to page %d", currentPage-1)),
+			MsgPlain(" "))
+	} else {
+		extra = append(extra, MsgPlain("&8[◀ Prev]&r "))
+	}
+
+	pages := paginationPageWindow(currentPage, totalPages)
+	prev := 0
+	for _, p := range pages {
+		// Separator spaces live outside the clickable button components so no
+		// clickable space or double space renders before the next button.
+		if prev > 0 {
+			extra = append(extra, MsgPlain(" "))
+			if p-prev > 1 {
+				extra = append(extra, MsgPlain("&8...&r"), MsgPlain(" "))
+			}
+		}
+		if p == currentPage {
+			extra = append(extra, MsgPlain(fmt.Sprintf("&e&l[%d]&r", p)))
+		} else {
+			extra = append(extra, PageButton(fmt.Sprintf("&b[%d]&r", p), fmt.Sprintf("%s %d", baseCmd, p), fmt.Sprintf("&eClick to open page %d", p)))
+		}
+		prev = p
+	}
+
+	if currentPage < totalPages {
+		extra = append(extra,
+			MsgPlain(" "),
+			PageButton("&8[&bNext ▶&8]&r", fmt.Sprintf("%s %d", baseCmd, currentPage+1), fmt.Sprintf("&eClick to go to page %d", currentPage+1)))
+	} else {
+		extra = append(extra, MsgPlain(" &8[Next ▶]&r"))
+	}
+
+	return &c.Text{Extra: extra}
+}
+
+// SendErrorWithHint emits the primary error line first, then audience-aware
+// recovery hints: in-game players receive clickable SuggestCommand example
+// lines plus a [Help: <topic>] chip, while console senders receive clean
+// "Try:" / "See:" plain text lines with zero bracketed buttons.
+func SendErrorWithHint(src command.Source, errMsg, helpTopic string, examples []CommandExample) error {
+	if err := src.SendMessage(Msg(Prefix + "&c" + errMsg + "&r")); err != nil {
+		return err
+	}
+
+	if isPlayerSource(src) {
+		for _, ex := range examples {
+			// Keep the example command literal: example.Command may contain
+			// typed color codes like "&a[VIP] " that must not be decoded.
+			if err := src.SendMessage(ClickableCmdComponent(LiteralCmd(ex.Command, color.Aqua), ex.Command, ex.Description)); err != nil {
+				return err
+			}
+		}
+		if strings.TrimSpace(helpTopic) != "" {
+			return src.SendMessage(ButtonRowForAudience(true, "", []ChatButton{{
+				Label:      "Help: " + helpTopic,
+				Command:    "/spg help " + helpTopic,
+				Hover:      "&eClick to open the &b" + helpTopic + "&e help topic",
+				RunOnClick: true,
+			}}, ""))
+		}
+		return nil
+	}
+
+	for _, ex := range examples {
+		// Keep the example command literal: example.Command may contain
+		// typed color codes like "&a[VIP] " that must not be decoded.
+		if err := src.SendMessage(&c.Text{Extra: []c.Component{
+			MsgPlain("&7  Try: "),
+			LiteralCmd(ex.Command, color.Aqua),
+		}}); err != nil {
+			return err
+		}
+	}
+	if strings.TrimSpace(helpTopic) != "" {
+		return src.SendMessage(MsgPlain(fmt.Sprintf("&7  See: &b/spg help %s&r", helpTopic)))
+	}
+	return nil
 }

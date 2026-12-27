@@ -56,10 +56,12 @@ func HandleUserDispatch(mgr *manager.Manager, src command.Source, args []string)
 	}
 
 	switch subCmd {
-	case "permission", "perm", "p":
+	case "permission", "perm", "permissions", "perms", "p":
 		return handleUserPermission(mgr, src, user, rest)
 	case "parent", "parents", "group", "groups":
 		return handleUserParent(mgr, src, user, rest)
+	case "primarygroup", "setprimarygroup":
+		return handleUserParent(mgr, src, user, append([]string{"switchprimarygroup"}, rest...))
 	case "meta", "m":
 		return handleUserMeta(mgr, src, user, rest)
 	case "promote":
@@ -105,7 +107,7 @@ func HandleUserDispatch(mgr *manager.Manager, src command.Source, args []string)
 		mgr.LogAction(getActorName(src), "user", targetLabel, fmt.Sprintf("Cloned data from %s", user.Username))
 		return src.SendMessage(Msg(Prefix+"&aSuccessfully cloned data from &e%s&a to &e%s&a!&r", user.Username, targetLabel))
 	default:
-		return src.SendMessage(Msg(Prefix+"&cUnknown user subcommand '&e%s&c'. Available: info, permission, parent, meta, promote, demote, editor, clear, clone.&r", subCmd))
+		return src.SendMessage(Msg(Prefix+"&cUnknown user subcommand '&e%s&c'. Available: info, permission, parent, meta, promote, demote, showtracks, primarygroup, editor, clear, clone.&r", subCmd))
 	}
 }
 
@@ -115,7 +117,7 @@ func isReadOnlyUserSubcommand(subCmd string, rest []string) bool {
 	switch subCmd {
 	case "", "info", "showtracks":
 		return true
-	case "permission", "perm", "p":
+	case "permission", "perm", "permissions", "perms", "p":
 		if len(rest) == 0 {
 			return true
 		}
@@ -126,6 +128,9 @@ func isReadOnlyUserSubcommand(subCmd string, rest []string) bool {
 			return true
 		}
 		return strings.EqualFold(rest[0], "info")
+	case "primarygroup", "setprimarygroup":
+		// Without a target group this only prints usage, so never auto-provision.
+		return len(rest) == 0
 	case "meta", "m":
 		if len(rest) == 0 {
 			return true
@@ -225,11 +230,32 @@ func handleUserDemote(mgr *manager.Manager, src command.Source, u *model.User, a
 }
 
 func handleUserShowTracks(mgr *manager.Manager, src command.Source, u *model.User) error {
+	now := time.Now()
+
+	// A user belongs to a track when its primary group or any ACTIVE (non-
+	// expired) inherited parent appears in the track's group chain.
+	belongsTo := func(gName string) bool {
+		if strings.EqualFold(u.PrimaryGroup, gName) {
+			return true
+		}
+		for _, p := range u.Parents {
+			if !strings.EqualFold(p.Group, gName) {
+				continue
+			}
+			if p.Expiry > 0 && p.Expiry <= now.Unix() {
+				continue
+			}
+			return true
+		}
+		return false
+	}
+
 	tracks := mgr.GetTracks()
 	lines := []string{
 		Header(fmt.Sprintf("Tracks for User: %s", u.Username)),
 	}
 
+	shown := 0
 	for _, t := range tracks {
 		pos := -1
 		for idx, gName := range t.Groups {
@@ -238,6 +264,18 @@ func handleUserShowTracks(mgr *manager.Manager, src command.Source, u *model.Use
 				break
 			}
 		}
+		if pos < 0 {
+			for idx, gName := range t.Groups {
+				if belongsTo(gName) {
+					pos = idx
+					break
+				}
+			}
+		}
+		if pos < 0 {
+			continue
+		}
+		shown++
 		var parts []string
 		for idx, gName := range t.Groups {
 			if idx == pos {
@@ -248,6 +286,10 @@ func handleUserShowTracks(mgr *manager.Manager, src command.Source, u *model.Use
 		}
 		chain := strings.Join(parts, " &8-> ")
 		lines = append(lines, fmt.Sprintf("  &6• &b%s&7: %s", t.Name, chain))
+	}
+
+	if shown == 0 {
+		lines = append(lines, "  &7(user does not belong to any track)&r")
 	}
 
 	lines = append(lines, Separator())

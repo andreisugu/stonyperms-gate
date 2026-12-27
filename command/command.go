@@ -246,14 +246,43 @@ func ParseCommandLine(line string) []string {
 	return args
 }
 
+// endsInsideUnclosedQuote reports whether a command line ends while still
+// inside an unclosed quote. Trailing spaces in that state belong to the
+// quoted argument being typed (e.g. setprefix 100 "&a[VIP] "), not to a new
+// argument, so tab completion must keep completing the quoted token.
+func endsInsideUnclosedQuote(line string) bool {
+	inQuotes := false
+	var quoteChar rune
+	for _, r := range line {
+		if !inQuotes && (r == '"' || r == '\'') {
+			inQuotes = true
+			quoteChar = r
+			continue
+		}
+		if inQuotes && r == quoteChar {
+			inQuotes = false
+		}
+	}
+	return inQuotes
+}
+
 func buildSuggestions(p *proxy.Proxy, mgr *manager.Manager) SuggestionFunc {
 	return func(ctx *brigodier.CommandContext, builder *brigodier.SuggestionsBuilder) *brigodier.Suggestions {
 		input := builder.Input
 		remaining := builder.Remaining
-		args := strings.Fields(remaining)
+		// Quote-aware splitting keeps argument index offsets aligned with
+		// ParseCommandLine (used at dispatch), so quoted strings such as
+		// "&a[VIP] " never shift the action/field positions.
+		args := ParseCommandLine(remaining)
 
 		// Check if input ends with a space (meaning user finished a token and wants suggestions for next token)
 		trailingSpace := strings.HasSuffix(input, " ") || strings.HasSuffix(remaining, " ")
+		// A trailing space inside an unclosed quote is part of the quoted
+		// argument being typed (e.g. setprefix 100 "&a[VIP] "), so keep
+		// completing that token instead of starting the next argument.
+		if trailingSpace && endsInsideUnclosedQuote(remaining) {
+			trailingSpace = false
+		}
 
 		var wordStart int
 		var currentWordPrefix string
@@ -294,8 +323,9 @@ func buildSuggestions(p *proxy.Proxy, mgr *manager.Manager) SuggestionFunc {
 				}
 			}
 			if len(list) == 0 {
-				list = append(list, "server=lobby", "server=survival", "world=hub")
+				list = append(list, "server=lobby", "server=survival")
 			}
+			list = append(list, "world=hub", "world=survival", "gamemode=survival", "gamemode=creative")
 			return list
 		}
 
@@ -416,7 +446,7 @@ func buildSuggestions(p *proxy.Proxy, mgr *manager.Manager) SuggestionFunc {
 			"*",
 		}
 
-		durations := []string{"10m", "30m", "1h", "6h", "12h", "1d", "3d", "7d", "14d", "30d", "90d", "1y"}
+		durations := []string{"10m", "30m", "1h", "6h", "12h", "1d", "3d", "7d", "14d", "30d", "90d", "1y", "permanent"}
 		priorities := []string{"10", "25", "50", "100", "500", "1000"}
 
 		switch argCount {
@@ -431,14 +461,24 @@ func buildSuggestions(p *proxy.Proxy, mgr *manager.Manager) SuggestionFunc {
 			root := strings.ToLower(args[0])
 			switch root {
 			case "help", "?":
-				candidates = []string{"1", "2", "3", "4"}
+				candidates = []string{"1", "2", "3", "4", "general", "user", "group", "track", "meta", "bulkupdate", "editor", "log", "contexts"}
 			case "user", "u", "check":
 				candidates = collectKnownUsers("")
-			case "group", "g", "deletegroup":
+			case "group", "g":
+				candidates = append(candidates, "list")
 				for _, g := range mgr.GetGroups() {
 					candidates = append(candidates, g.Name)
 				}
-			case "track", "t", "deletetrack":
+			case "deletegroup":
+				for _, g := range mgr.GetGroups() {
+					candidates = append(candidates, g.Name)
+				}
+			case "track", "t":
+				candidates = append(candidates, "list")
+				for _, t := range mgr.GetTracks() {
+					candidates = append(candidates, t.Name)
+				}
+			case "deletetrack":
 				for _, t := range mgr.GetTracks() {
 					candidates = append(candidates, t.Name)
 				}
@@ -448,7 +488,7 @@ func buildSuggestions(p *proxy.Proxy, mgr *manager.Manager) SuggestionFunc {
 				candidates = []string{".", "gate", "stonyperms", "bettertab", "simplewhitelist", "smartlimbo", "skinschanger", "discord4gate"}
 			case "import":
 				candidates = []string{"luckperms"}
-			case "log", "logs":
+			case "log", "logs", "history":
 				candidates = []string{"recent", "search", "userhistory", "grouphistory", "trackhistory", "notify"}
 			case "search":
 				candidates = append(candidates, commonPermNodes...)
@@ -465,11 +505,11 @@ func buildSuggestions(p *proxy.Proxy, mgr *manager.Manager) SuggestionFunc {
 			root := strings.ToLower(args[0])
 			switch root {
 			case "user", "u":
-				candidates = []string{"info", "permission", "parent", "meta", "promote", "demote", "showtracks", "editor", "clone", "clear"}
+				candidates = []string{"info", "permission", "perm", "permissions", "perms", "p", "parent", "parents", "meta", "m", "promote", "demote", "showtracks", "primarygroup", "setprimarygroup", "editor", "ed", "clone", "clear"}
 			case "group", "g":
-				candidates = []string{"info", "setweight", "setdisplayname", "permission", "parent", "meta", "rename", "clone", "listmembers", "showtracks", "editor", "clear"}
+				candidates = []string{"info", "setweight", "setdisplayname", "permission", "perm", "permissions", "perms", "p", "parent", "parents", "meta", "m", "rename", "clone", "listmembers", "showtracks", "editor", "ed", "clear"}
 			case "track", "t":
-				candidates = []string{"info", "append", "insert", "remove", "rename", "clone", "editor", "clear"}
+				candidates = []string{"info", "append", "insert", "remove", "rename", "clone", "editor", "ed", "clear"}
 			case "check":
 				candidates = commonPermNodes
 			case "creategroup":
@@ -484,7 +524,7 @@ func buildSuggestions(p *proxy.Proxy, mgr *manager.Manager) SuggestionFunc {
 				candidates = collectKnownUsers("")
 			case "search":
 				candidates = []string{"1", "2", "3"}
-			case "log", "logs":
+			case "log", "logs", "history":
 				sub := strings.ToLower(args[1])
 				switch sub {
 				case "recent":
@@ -511,12 +551,16 @@ func buildSuggestions(p *proxy.Proxy, mgr *manager.Manager) SuggestionFunc {
 
 			if root == "user" || root == "u" {
 				switch sub {
-				case "permission", "perm", "p":
+				case "permission", "perm", "permissions", "perms", "p":
 					candidates = []string{"set", "unset", "settemp", "unsettemp", "check", "info", "clear"}
 				case "parent", "parents":
 					candidates = []string{"info", "add", "set", "remove", "switchprimarygroup", "addtemp", "removetemp", "settrack", "cleartrack", "clear"}
 				case "meta", "m":
 					candidates = []string{"info", "set", "unset", "settemp", "unsettemp", "addprefix", "setprefix", "addtempprefix", "settempprefix", "removeprefix", "removetempprefix", "addsuffix", "setsuffix", "addtempsuffix", "settempsuffix", "removesuffix", "removetempsuffix", "clear"}
+				case "primarygroup", "setprimarygroup":
+					for _, g := range mgr.GetGroups() {
+						candidates = append(candidates, g.Name)
+					}
 				case "promote", "demote":
 					for _, t := range mgr.GetTracks() {
 						candidates = append(candidates, t.Name)
@@ -526,7 +570,7 @@ func buildSuggestions(p *proxy.Proxy, mgr *manager.Manager) SuggestionFunc {
 				}
 			} else if root == "group" || root == "g" {
 				switch sub {
-				case "permission", "perm", "p":
+				case "permission", "perm", "permissions", "perms", "p":
 					candidates = []string{"set", "unset", "settemp", "unsettemp", "check", "info", "clear"}
 				case "parent", "parents":
 					candidates = []string{"info", "add", "set", "remove", "addtemp", "removetemp", "settrack", "cleartrack", "clear"}
@@ -553,7 +597,7 @@ func buildSuggestions(p *proxy.Proxy, mgr *manager.Manager) SuggestionFunc {
 				candidates = serverContextSuggestions()
 			} else if root == "bulkupdate" && strings.EqualFold(args[2], "update") {
 				candidates = []string{"permission", "server", "world"}
-			} else if root == "log" || root == "logs" {
+			} else if root == "log" || root == "logs" || root == "history" {
 				candidates = []string{"1", "2", "3", "4", "5"}
 			}
 
@@ -565,7 +609,7 @@ func buildSuggestions(p *proxy.Proxy, mgr *manager.Manager) SuggestionFunc {
 
 			if root == "user" || root == "u" {
 				u := mgr.GetUserByName(target)
-				if sub == "permission" || sub == "perm" || sub == "p" {
+				if sub == "permission" || sub == "perm" || sub == "permissions" || sub == "perms" || sub == "p" {
 					switch action {
 					case "set", "settemp", "check":
 						candidates = commonPermNodes
@@ -631,7 +675,7 @@ func buildSuggestions(p *proxy.Proxy, mgr *manager.Manager) SuggestionFunc {
 				}
 			} else if root == "group" || root == "g" {
 				grp := mgr.GetGroup(target)
-				if sub == "permission" || sub == "perm" || sub == "p" {
+				if sub == "permission" || sub == "perm" || sub == "permissions" || sub == "perms" || sub == "p" {
 					switch action {
 					case "set", "settemp", "check":
 						candidates = commonPermNodes
@@ -699,9 +743,11 @@ func buildSuggestions(p *proxy.Proxy, mgr *manager.Manager) SuggestionFunc {
 			sub := strings.ToLower(args[2])
 			action := strings.ToLower(args[3])
 
-			if (root == "user" || root == "u" || root == "group" || root == "g") && (sub == "permission" || sub == "perm" || sub == "p") {
-				if action == "set" || action == "settemp" {
+			if (root == "user" || root == "u" || root == "group" || root == "g") && (sub == "permission" || sub == "perm" || sub == "permissions" || sub == "perms" || sub == "p") {
+				if action == "set" {
 					candidates = []string{"true", "false"}
+				} else if action == "settemp" {
+					candidates = append([]string{"true", "false"}, durations...)
 				} else if action == "unset" || action == "unsettemp" {
 					candidates = serverContextSuggestions()
 				}
@@ -724,9 +770,16 @@ func buildSuggestions(p *proxy.Proxy, mgr *manager.Manager) SuggestionFunc {
 			sub := strings.ToLower(args[2])
 			action := strings.ToLower(args[3])
 
-			if (root == "user" || root == "u" || root == "group" || root == "g") && (sub == "permission" || sub == "perm" || sub == "p") {
+			if (root == "user" || root == "u" || root == "group" || root == "g") && (sub == "permission" || sub == "perm" || sub == "permissions" || sub == "perms" || sub == "p") {
 				if action == "settemp" {
-					candidates = durations
+					// When the optional [true|false] value is omitted, the token
+					// after the node already is the duration, so the next token is
+					// a temp modifier or context rather than another duration.
+					if len(args) >= 6 && (strings.EqualFold(args[5], "true") || strings.EqualFold(args[5], "false")) {
+						candidates = durations
+					} else {
+						candidates = append([]string{"accumulate", "replace", "deny"}, serverContextSuggestions()...)
+					}
 				} else if action == "set" {
 					candidates = serverContextSuggestions()
 				}
@@ -741,7 +794,7 @@ func buildSuggestions(p *proxy.Proxy, mgr *manager.Manager) SuggestionFunc {
 			sub := strings.ToLower(args[2])
 			action := strings.ToLower(args[3])
 
-			if (root == "user" || root == "u" || root == "group" || root == "g") && (sub == "permission" || sub == "perm" || sub == "p") {
+			if (root == "user" || root == "u" || root == "group" || root == "g") && (sub == "permission" || sub == "perm" || sub == "permissions" || sub == "perms" || sub == "p") {
 				if action == "settemp" {
 					candidates = append([]string{"accumulate", "replace", "deny"}, serverContextSuggestions()...)
 				}
@@ -749,6 +802,31 @@ func buildSuggestions(p *proxy.Proxy, mgr *manager.Manager) SuggestionFunc {
 				if action == "addtemp" {
 					candidates = append([]string{"accumulate", "replace", "deny"}, serverContextSuggestions()...)
 				}
+			}
+		}
+
+		// Deep bulkupdate constraint completion: where/and clauses, constraint
+		// fields, operators, and --confirm at deeper argument positions.
+		if len(args) >= 3 && strings.EqualFold(args[0], "bulkupdate") && !strings.EqualFold(args[1], "confirm") {
+			action := strings.ToLower(args[2])
+			constraintStart := -1
+			minPosition := 0
+			switch action {
+			case "delete":
+				// bulkupdate <scope> delete <constraint tokens...>
+				constraintStart = 3
+				minPosition = 4
+			case "update":
+				// bulkupdate <scope> update <field> <value> <constraint tokens...>
+				constraintStart = 5
+				minPosition = 6
+			}
+			if constraintStart > 0 && argCount >= minPosition {
+				completed := args[constraintStart:]
+				if !trailingSpace && len(completed) > 0 {
+					completed = completed[:len(completed)-1]
+				}
+				candidates = bulkConstraintCandidates(completed)
 			}
 		}
 
@@ -782,4 +860,50 @@ func containsStr(slice []string, val string) bool {
 		}
 	}
 	return false
+}
+
+func isBulkConstraintField(tok string) bool {
+	switch tok {
+	case "permission", "value", "server", "world":
+		return true
+	}
+	return false
+}
+
+func isBulkConstraintOperator(tok string) bool {
+	switch tok {
+	case "==", "!=", "~~", "!~":
+		return true
+	}
+	return false
+}
+
+// bulkConstraintCandidates returns the next-token suggestions for a bulkupdate
+// where/and constraint clause based on the already-completed constraint tokens.
+func bulkConstraintCandidates(completed []string) []string {
+	if len(completed) == 0 {
+		return []string{"where", "--confirm", "permission", "value", "server", "world"}
+	}
+
+	// A completed <field> <operator> <pattern> triple means the next token
+	// starts a new clause (or --confirm), regardless of the pattern text.
+	if len(completed) >= 3 {
+		prev2 := strings.ToLower(strings.TrimSpace(completed[len(completed)-3]))
+		prev1 := strings.ToLower(strings.TrimSpace(completed[len(completed)-2]))
+		if isBulkConstraintField(prev2) && isBulkConstraintOperator(prev1) {
+			return []string{"where", "and", "--confirm"}
+		}
+	}
+
+	last := strings.ToLower(strings.TrimSpace(completed[len(completed)-1]))
+	switch last {
+	case "where", "and":
+		return []string{"permission", "value", "server", "world", "--confirm"}
+	case "permission", "value", "server", "world":
+		return []string{"==", "!=", "~~", "!~"}
+	case "==", "!=", "~~", "!~":
+		return nil
+	default:
+		return []string{"where", "and", "--confirm"}
+	}
 }

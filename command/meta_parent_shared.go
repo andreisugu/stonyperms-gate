@@ -326,6 +326,60 @@ func parseTempDurationAndMod(tokens []string, idx int) (time.Duration, model.Tem
 	return dur, mod, rem, nil
 }
 
+// settempHintExamples returns concrete runnable examples for temporary
+// permission errors, tailored to the current user/group subject.
+func settempHintExamples(subj permSubject) []CommandExample {
+	return []CommandExample{
+		{
+			Command:     fmt.Sprintf("/spg %s %s permission settemp fly.use true 1h", subj.Kind(), subj.Name()),
+			Description: "Grant a temporary permission for 1 hour",
+		},
+		{
+			Command:     fmt.Sprintf("/spg %s %s permission settemp kit.vip true 7d accumulate server=survival", subj.Kind(), subj.Name()),
+			Description: "Accumulate a contextual 7-day temporary permission",
+		},
+	}
+}
+
+// addtempHintExamples returns concrete runnable examples for temporary parent
+// errors, tailored to the current user/group subject.
+func addtempHintExamples(subj permSubject) []CommandExample {
+	return []CommandExample{
+		{
+			Command:     fmt.Sprintf("/spg %s %s parent addtemp vip 30d", subj.Kind(), subj.Name()),
+			Description: "Inherit vip for 30 days",
+		},
+		{
+			Command:     fmt.Sprintf("/spg %s %s parent addtemp vip 7d accumulate server=lobby", subj.Kind(), subj.Name()),
+			Description: "Accumulate a contextual temporary parent",
+		},
+	}
+}
+
+// affixHintExamples returns concrete runnable examples for affix (prefix /
+// suffix) usage and parse errors, tailored to the current subject.
+func affixHintExamples(subj permSubject, affixName string) []CommandExample {
+	isSuffix := affixName == "suffix"
+	setVerb, addTempVerb, removeTempVerb := "setprefix", "addtempprefix", "removetempprefix"
+	if isSuffix {
+		setVerb, addTempVerb, removeTempVerb = "setsuffix", "addtempsuffix", "removetempsuffix"
+	}
+	return []CommandExample{
+		{
+			Command:     fmt.Sprintf("/spg %s %s meta %s 100 \"&a[Tag] \"", subj.Kind(), subj.Name(), setVerb),
+			Description: "Set a " + affixName + " at priority 100",
+		},
+		{
+			Command:     fmt.Sprintf("/spg %s %s meta %s 200 \"&e[EVENT] \" 2h replace", subj.Kind(), subj.Name(), addTempVerb),
+			Description: "Stack a temporary " + affixName + " for 2 hours",
+		},
+		{
+			Command:     fmt.Sprintf("/spg %s %s meta %s 200", subj.Kind(), subj.Name(), removeTempVerb),
+			Description: "Remove a temporary " + affixName + " by priority",
+		},
+	}
+}
+
 func handleSubjectPermission(mgr *manager.Manager, src command.Source, subj permSubject, args []string) error {
 	if len(args) < 1 {
 		return src.SendMessage(Msg(Prefix+"&cUsage: /spg %s <%s> permission <info|set|unset|settemp|unsettemp|check|clear> [args...]&r", subj.Kind(), subj.Kind()))
@@ -378,6 +432,10 @@ func handleSubjectPermission(mgr *manager.Manager, src command.Source, subj perm
 		lines = append(lines, Separator())
 		for _, l := range lines {
 			_ = src.SendMessage(MsgPlain(l))
+		}
+		if totalPages > 1 {
+			baseCmd := fmt.Sprintf("/spg %s %s permission info", subj.Kind(), subj.Name())
+			_ = src.SendMessage(PaginationForAudience(isPlayerSource(src), baseCmd, page, totalPages))
 		}
 		return nil
 
@@ -441,7 +499,10 @@ func handleSubjectPermission(mgr *manager.Manager, src command.Source, subj perm
 
 	case "settemp":
 		if len(rest) < 2 {
-			return src.SendMessage(Msg(Prefix+"&cUsage: /spg %s <%s> permission settemp <node> [true/false] <duration> [accumulate|replace|deny] [context...]&r", subj.Kind(), subj.Kind()))
+			return SendErrorWithHint(src,
+				fmt.Sprintf("Usage: /spg %s <%s> permission settemp <node> [true/false] <duration> [accumulate|replace|deny] [context...]", subj.Kind(), subj.Kind()),
+				"contexts",
+				settempHintExamples(subj))
 		}
 		nodeKey := rest[0]
 		valIdx := 1
@@ -452,7 +513,7 @@ func handleSubjectPermission(mgr *manager.Manager, src command.Source, subj perm
 		}
 		dur, mod, ctxRem, err := parseTempDurationAndMod(rest, valIdx)
 		if err != nil {
-			return src.SendMessage(Msg(Prefix+"&c%v&r", err))
+			return SendErrorWithHint(src, err.Error(), "contexts", settempHintExamples(subj))
 		}
 		contexts, ok := parseContextsOrError(src, ctxRem)
 		if !ok {
@@ -680,7 +741,10 @@ func handleSubjectParent(mgr *manager.Manager, src command.Source, subj permSubj
 
 	case "addtemp":
 		if len(rest) < 2 {
-			return src.SendMessage(Msg(Prefix+"&cUsage: /spg %s <%s> parent addtemp <group> <duration> [accumulate|replace|deny] [context...]&r", subj.Kind(), subj.Kind()))
+			return SendErrorWithHint(src,
+				fmt.Sprintf("Usage: /spg %s <%s> parent addtemp <group> <duration> [accumulate|replace|deny] [context...]", subj.Kind(), subj.Kind()),
+				"contexts",
+				addtempHintExamples(subj))
 		}
 		groupName := strings.ToLower(rest[0])
 		if mgr.GetGroup(groupName) == nil {
@@ -691,7 +755,7 @@ func handleSubjectParent(mgr *manager.Manager, src command.Source, subj permSubj
 		}
 		dur, mod, ctxRem, err := parseTempDurationAndMod(rest, 1)
 		if err != nil {
-			return src.SendMessage(Msg(Prefix+"&c%v&r", err))
+			return SendErrorWithHint(src, err.Error(), "contexts", addtempHintExamples(subj))
 		}
 		contexts, ok := parseContextsOrError(src, ctxRem)
 		if !ok {
@@ -740,7 +804,19 @@ func handleSubjectParent(mgr *manager.Manager, src command.Source, subj permSubj
 
 	case "settrack":
 		if len(rest) < 2 {
-			return src.SendMessage(Msg(Prefix+"&cUsage: /spg %s <%s> parent settrack <track> <group> [context...]&r", subj.Kind(), subj.Kind()))
+			return SendErrorWithHint(src,
+				fmt.Sprintf("Usage: /spg %s <%s> parent settrack <track> <group> [context...]", subj.Kind(), subj.Kind()),
+				"track",
+				[]CommandExample{
+					{
+						Command:     fmt.Sprintf("/spg %s %s parent settrack staff mod", subj.Kind(), subj.Name()),
+						Description: "Set the sole parent group on a promotion track",
+					},
+					{
+						Command:     fmt.Sprintf("/spg %s %s parent settrack donors vip server=survival", subj.Kind(), subj.Name()),
+						Description: "Set a contextual track parent",
+					},
+				})
 		}
 		trackName := rest[0]
 		targetGroup := rest[1]
@@ -755,7 +831,19 @@ func handleSubjectParent(mgr *manager.Manager, src command.Source, subj permSubj
 
 	case "cleartrack":
 		if len(rest) < 1 {
-			return src.SendMessage(Msg(Prefix+"&cUsage: /spg %s <%s> parent cleartrack <track> [context...]&r", subj.Kind(), subj.Kind()))
+			return SendErrorWithHint(src,
+				fmt.Sprintf("Usage: /spg %s <%s> parent cleartrack <track> [context...]", subj.Kind(), subj.Kind()),
+				"track",
+				[]CommandExample{
+					{
+						Command:     fmt.Sprintf("/spg %s %s parent cleartrack staff", subj.Kind(), subj.Name()),
+						Description: "Remove all parent groups on a promotion track",
+					},
+					{
+						Command:     fmt.Sprintf("/spg %s %s parent cleartrack staff server=lobby", subj.Kind(), subj.Name()),
+						Description: "Clear contextual track parents only",
+					},
+				})
 		}
 		trackName := rest[0]
 		contexts, ok := parseContextsOrError(src, rest[1:])
@@ -1025,12 +1113,15 @@ func handleSubjectAffixSet(mgr *manager.Manager, src command.Source, subj permSu
 		affixName = "suffix"
 	}
 	if len(rest) < 1 {
-		return src.SendMessage(Msg(Prefix+"&cUsage: /spg %s <%s> meta %s [priority] <%s> ...&r", subj.Kind(), subj.Kind(), affixName, affixName))
+		return SendErrorWithHint(src,
+			fmt.Sprintf("Usage: /spg %s <%s> meta %s [priority] <%s> ...", subj.Kind(), subj.Kind(), affixName, affixName),
+			"meta",
+			affixHintExamples(subj, affixName))
 	}
 
 	contexts, core, err := splitTrailingContexts(rest)
 	if err != nil {
-		return src.SendMessage(Msg(Prefix+"&c%v&r", err))
+		return SendErrorWithHint(src, err.Error(), "meta", affixHintExamples(subj, affixName))
 	}
 	var dur time.Duration
 	mod := model.TempModifierReplace
@@ -1042,18 +1133,18 @@ func handleSubjectAffixSet(mgr *manager.Manager, src command.Source, subj permSu
 			}
 		}
 		if len(core) < 2 {
-			return src.SendMessage(Msg(Prefix+"&cDuration and %s are required.&r", affixName))
+			return SendErrorWithHint(src, fmt.Sprintf("Duration and %s are required.", affixName), "meta", affixHintExamples(subj, affixName))
 		}
 		parsedDur, err := ParseDuration(core[len(core)-1])
 		if err != nil {
-			return src.SendMessage(Msg(Prefix+"&cInvalid duration '%s': %v&r", core[len(core)-1], err))
+			return SendErrorWithHint(src, fmt.Sprintf("Invalid duration '%s': %v", core[len(core)-1], err), "meta", affixHintExamples(subj, affixName))
 		}
 		dur = parsedDur
 		core = core[:len(core)-1]
 	}
 
 	if len(core) == 0 {
-		return src.SendMessage(Msg(Prefix+"&cMissing %s value.&r", affixName))
+		return SendErrorWithHint(src, fmt.Sprintf("Missing %s value.", affixName), "meta", affixHintExamples(subj, affixName))
 	}
 
 	priority := 100
@@ -1134,11 +1225,27 @@ func handleSubjectAffixRemove(mgr *manager.Manager, src command.Source, subj per
 		affixName = "suffix"
 	}
 	if len(rest) < 1 {
-		return src.SendMessage(Msg(Prefix+"&cUsage: /spg %s <%s> meta remove%s <priority> [value] [context...]&r", subj.Kind(), subj.Kind(), affixName))
+		removeVerb := "removeprefix"
+		if isSuffix {
+			removeVerb = "removesuffix"
+		}
+		return SendErrorWithHint(src,
+			fmt.Sprintf("Usage: /spg %s <%s> meta remove%s <priority> [value] [context...]", subj.Kind(), subj.Kind(), affixName),
+			"meta",
+			[]CommandExample{
+				{
+					Command:     fmt.Sprintf("/spg %s %s meta %s 100", subj.Kind(), subj.Name(), removeVerb),
+					Description: "Remove a " + affixName + " by priority",
+				},
+				{
+					Command:     fmt.Sprintf("/spg %s %s meta %s 200 server=lobby", subj.Kind(), subj.Name(), removeVerb),
+					Description: "Remove a contextual " + affixName + " only",
+				},
+			})
 	}
 	contexts, core, err := splitTrailingContexts(rest)
 	if err != nil {
-		return src.SendMessage(Msg(Prefix+"&c%v&r", err))
+		return SendErrorWithHint(src, err.Error(), "meta", affixHintExamples(subj, affixName))
 	}
 	if len(core) < 1 {
 		return src.SendMessage(Msg(Prefix + "&cPriority must be an integer.&r"))

@@ -44,7 +44,7 @@ func HandleLogDispatch(mgr *manager.Manager, src command.Source, args []string) 
 				page = p
 			}
 		}
-		return renderLogEntries(src, "Recent Action Log", mgr.GetLogs(100), page)
+		return renderLogEntries(src, "Recent Action Log", mgr.GetLogs(100), page, "/spg log recent")
 	}
 
 	subCmd := strings.ToLower(args[0])
@@ -55,20 +55,24 @@ func HandleLogDispatch(mgr *manager.Manager, src command.Source, args []string) 
 		if len(rest) < 1 {
 			return src.SendMessage(Msg(Prefix + "&cUsage: /spg log search <query> [page]&r"))
 		}
-		query := strings.ToLower(rest[0])
+		// Multi-word query support: everything except a trailing positive
+		// page number forms the search query.
+		queryParts := rest
 		page := 1
 		if len(rest) > 1 {
-			if p, err := strconv.Atoi(rest[1]); err == nil && p > 0 {
+			if p, err := strconv.Atoi(rest[len(rest)-1]); err == nil && p > 0 {
 				page = p
+				queryParts = rest[:len(rest)-1]
 			}
 		}
+		query := strings.ToLower(strings.TrimSpace(strings.Join(queryParts, " ")))
 		var filtered []model.LogEntry
 		for _, l := range mgr.GetLogs(500) {
 			if strings.Contains(strings.ToLower(l.Action), query) || strings.Contains(strings.ToLower(l.Actor), query) || strings.Contains(strings.ToLower(l.Target), query) {
 				filtered = append(filtered, l)
 			}
 		}
-		return renderLogEntries(src, fmt.Sprintf("Search Log: '%s'", query), filtered, page)
+		return renderLogEntries(src, fmt.Sprintf("Search Log: '%s'", query), filtered, page, "/spg log search "+query)
 
 	case "userhistory", "user":
 		if len(rest) < 1 {
@@ -87,7 +91,7 @@ func HandleLogDispatch(mgr *manager.Manager, src command.Source, args []string) 
 				filtered = append(filtered, l)
 			}
 		}
-		return renderLogEntries(src, fmt.Sprintf("User History: %s", userQuery), filtered, page)
+		return renderLogEntries(src, fmt.Sprintf("User History: %s", userQuery), filtered, page, "/spg log userhistory "+userQuery)
 
 	case "grouphistory", "group":
 		if len(rest) < 1 {
@@ -106,7 +110,7 @@ func HandleLogDispatch(mgr *manager.Manager, src command.Source, args []string) 
 				filtered = append(filtered, l)
 			}
 		}
-		return renderLogEntries(src, fmt.Sprintf("Group History: %s", groupQuery), filtered, page)
+		return renderLogEntries(src, fmt.Sprintf("Group History: %s", groupQuery), filtered, page, "/spg log grouphistory "+groupQuery)
 
 	case "trackhistory", "track":
 		if len(rest) < 1 {
@@ -125,14 +129,14 @@ func HandleLogDispatch(mgr *manager.Manager, src command.Source, args []string) 
 				filtered = append(filtered, l)
 			}
 		}
-		return renderLogEntries(src, fmt.Sprintf("Track History: %s", trackQuery), filtered, page)
+		return renderLogEntries(src, fmt.Sprintf("Track History: %s", trackQuery), filtered, page, "/spg log trackhistory "+trackQuery)
 
 	default:
 		return src.SendMessage(Msg(Prefix + "&cUnknown log subcommand. Available: recent, search, userhistory, grouphistory, trackhistory.&r"))
 	}
 }
 
-func renderLogEntries(src command.Source, title string, logs []model.LogEntry, page int) error {
+func renderLogEntries(src command.Source, title string, logs []model.LogEntry, page int, baseCmd string) error {
 	if len(logs) == 0 {
 		return src.SendMessage(Msg(Prefix + "&7No audit logs recorded.&r"))
 	}
@@ -169,6 +173,9 @@ func renderLogEntries(src command.Source, title string, logs []model.LogEntry, p
 	lines = append(lines, Separator())
 	for _, l := range lines {
 		_ = src.SendMessage(MsgPlain(l))
+	}
+	if totalPages > 1 {
+		_ = src.SendMessage(PaginationForAudience(isPlayerSource(src), baseCmd, page, totalPages))
 	}
 	return nil
 }
