@@ -135,7 +135,7 @@ function extract(name) {
         if (ch === q) q = "";
         continue;
       }
-      if (ch === "'" || ch === '"' || ch === "` + "`" + `") { q = ch; continue; }
+      if (ch === "'" || ch === '"' || ch === "`+"`"+`") { q = ch; continue; }
       if (ch === "/" && appJs[i + 1] === "/") { i = appJs.indexOf("\n", i); continue; }
       if (ch === "/" && appJs[i + 1] === "*") { i = appJs.indexOf("*/", i + 2) + 1; continue; }
       if (ch === "{") depth++;

@@ -35,14 +35,14 @@ const (
 	// ShortApplyPrefix identifies Gate-hosted short apply codes.
 	ShortApplyPrefix = "sp_"
 
-	webSessionTTL        = 2 * time.Hour
-	applyCodeTTL         = 1 * time.Hour
-	maxWebSessions       = 128
-	maxApplyCodes        = 128
-	maxPortableCodeBytes = 64 << 10
-	maxEditorUsers       = 500
-	maxKnownPermissions  = 5000
-	maxEditorContexts    = 16
+	webSessionTTL             = 2 * time.Hour
+	applyCodeTTL              = 1 * time.Hour
+	maxWebSessions            = 128
+	maxApplyCodes             = 128
+	maxPortableCodeBytes      = 64 << 10
+	maxEditorUsers            = 500
+	maxKnownPermissions       = 5000
+	maxEditorContexts         = 16
 	maxEditorTextLen          = 128
 	maxAffixValueLen          = 256
 	maxEditorPermLen          = 256
