@@ -1548,7 +1548,7 @@
                   <a href="${esc(routeHref('/editor'))}" class="bento-link" data-route="/editor">Open tool ${icoArrow}</a>
                 </div>
                 <h3>Web Permissions Editor</h3>
-                <p>Visual browser editor for groups, users, tracks, contexts, and expiry — with one-click Live Save over HTTP or portable offline edit codes.</p>
+                <p>Visual browser editor for groups, users, tracks, contexts, and expiry — with one-click Live Save over HTTP, zero-knowledge AES-256-GCM encrypted links, or offline portable codes.</p>
                 <div class="bento-cmd">/sp editor [filter]</div>
               </div>
 
