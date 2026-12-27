@@ -268,7 +268,13 @@ func (e *Engine) PermissionValueAt(user *model.User, groups map[string]*model.Gr
 	if user != nil {
 		subject = user.Username
 	}
+	e.RecordCheck(subject, targetPerm, res, now)
+	return res.Result
+}
 
+// RecordCheck emits a completed check result to any active verbose chat logger
+// and/or recording buffer. Callers should invoke this without holding manager locks.
+func (e *Engine) RecordCheck(subject, targetPerm string, res CheckResult, now time.Time) {
 	e.mu.RLock()
 	needChat := e.verboseActive && e.verboseLog != nil && matchesFilter(e.verboseFilter, subject, targetPerm)
 	chatLogger := e.verboseLog
@@ -304,8 +310,6 @@ func (e *Engine) PermissionValueAt(user *model.User, groups map[string]*model.Gr
 		}
 		e.mu.Unlock()
 	}
-
-	return res.Result
 }
 
 // Evaluate runs full permission evaluation and returns the detailed CheckResult.

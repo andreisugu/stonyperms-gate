@@ -1078,28 +1078,6 @@ func (s *Server) handleUserTrackAction(promote bool) http.HandlerFunc {
 			writeError(w, http.StatusBadRequest, "invalid_track", "track name must match ^[a-z0-9_+-]{1,64}$")
 			return
 		}
-		if createIfMissing {
-			tr, found, _ := s.mgr.TrackSnapshot(trackName)
-			if !found {
-				writeError(w, http.StatusNotFound, "track_not_found", "track does not exist")
-				return
-			}
-			if len(tr.Groups) == 0 {
-				writeError(w, http.StatusConflict, "track_conflict", manager.ErrTrackEmpty.Error())
-				return
-			}
-			if _, userExists, _ := s.mgr.UserSnapshot(uid); !userExists {
-				if !promote {
-					writeError(w, http.StatusNotFound, "user_not_found", "user does not exist")
-					return
-				}
-				if _, _, _, err := s.mgr.ResolveOrCreateUser(uid, "", s.opts.DefaultGroup, ""); err != nil {
-					s.writeAPIError(w, err)
-					return
-				}
-			}
-		}
-
 		var (
 			user *model.User
 			from string
@@ -1108,7 +1086,11 @@ func (s *Server) handleUserTrackAction(promote bool) http.HandlerFunc {
 			err  error
 		)
 		if promote {
-			user, from, to, rev, err = s.mgr.PromoteUserByID(uid, trackName, actor)
+			if createIfMissing {
+				user, from, to, rev, err = s.mgr.PromoteUserByIDOrCreate(uid, trackName, s.opts.DefaultGroup, actor)
+			} else {
+				user, from, to, rev, err = s.mgr.PromoteUserByID(uid, trackName, actor)
+			}
 		} else {
 			user, from, to, rev, err = s.mgr.DemoteUserByID(uid, trackName, actor)
 		}
@@ -1888,13 +1870,20 @@ func (s *Server) handleUserTrackSet(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	var (
+		u   *model.User
+		err error
+	)
 	if createIfMissing {
-		if _, found, _ := s.mgr.UserSnapshot(uid); !found {
-			_ = s.mgr.GetOrCreateUser(uid, "")
-		}
+		u, err = s.mgr.SetUserTrackGroupOrCreate(uid, trackName, targetGroup, contexts, s.opts.DefaultGroup, actor)
+	} else {
+		u, err = s.mgr.SetUserTrackGroup(uid, trackName, targetGroup, contexts, actor)
 	}
-	u, err := s.mgr.SetUserTrackGroup(uid, trackName, targetGroup, contexts, actor)
 	if err != nil {
+		if strings.Contains(err.Error(), "is not part of track") {
+			writeError(w, http.StatusConflict, "track_conflict", err.Error())
+			return
+		}
 		s.writeAPIError(w, err)
 		return
 	}

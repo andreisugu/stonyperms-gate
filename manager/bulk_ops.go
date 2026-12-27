@@ -780,6 +780,18 @@ func (m *Manager) importFromFileWithFormat(filename, forcedFormat string, replac
 		nextGroups[defGroup] = def
 	}
 
+	candidateParents := make(map[string][]model.Inheritance, len(nextGroups))
+	for name, g := range nextGroups {
+		if g == nil {
+			continue
+		}
+		candidateParents[name] = g.Parents
+	}
+	if hasGroupInheritanceCycle(candidateParents) {
+		m.mu.Unlock()
+		return ImportSummary{}, ErrInheritanceCycle
+	}
+
 	finalGroupSet := make(map[string]struct{}, len(nextGroups))
 	for name := range nextGroups {
 		finalGroupSet[name] = struct{}{}
@@ -848,20 +860,33 @@ func (m *Manager) importFromFileWithFormat(filename, forcedFormat string, replac
 
 // SetUserTrackGroup replaces any existing parent group on trackName (within contexts) with targetGroup.
 func (m *Manager) SetUserTrackGroup(id uuid.UUID, trackName, targetGroup string, contexts map[string]string, actor string) (*model.User, error) {
-	track := m.GetTrack(trackName)
-	if track == nil {
-		return nil, ErrTrackNotFound
-	}
+	return m.setUserTrackGroup(id, trackName, targetGroup, contexts, false, "", actor)
+}
+
+// SetUserTrackGroupOrCreate atomically validates the track/group and updates the user,
+// creating a missing UUID record only if validation and mutation succeed.
+func (m *Manager) SetUserTrackGroupOrCreate(id uuid.UUID, trackName, targetGroup string, contexts map[string]string, defaultGroup, actor string) (*model.User, error) {
+	return m.setUserTrackGroup(id, trackName, targetGroup, contexts, true, defaultGroup, actor)
+}
+
+func (m *Manager) setUserTrackGroup(id uuid.UUID, trackName, targetGroup string, contexts map[string]string, createIfMissing bool, defaultGroup, actor string) (*model.User, error) {
+	trackKey := strings.ToLower(strings.TrimSpace(trackName))
 	targetGroup = strings.ToLower(strings.TrimSpace(targetGroup))
-	if _, ok := track.IndexOf(targetGroup); !ok {
-		return nil, fmt.Errorf("group %q is not part of track %q", targetGroup, track.Name)
-	}
-	if m.GetGroup(targetGroup) == nil {
-		return nil, ErrGroupNotFound
+	if defaultGroup == "" {
+		defaultGroup = m.DefaultGroup()
 	}
 
-	defGroup := m.DefaultGroup()
-	updated, _, err := m.MutateUser(id, "", false, defGroup, actor, func(u *model.User) (bool, string, error) {
+	updated, _, err := m.MutateUser(id, "", createIfMissing, defaultGroup, actor, func(u *model.User) (bool, string, error) {
+		track := m.tracks[trackKey]
+		if track == nil {
+			return false, "", ErrTrackNotFound
+		}
+		if _, ok := track.IndexOf(targetGroup); !ok {
+			return false, "", fmt.Errorf("group %q is not part of track %q", targetGroup, track.Name)
+		}
+		if m.groups[targetGroup] == nil {
+			return false, "", ErrGroupNotFound
+		}
 		trackSet := trackGroupSet(track)
 		kept := make([]model.Inheritance, 0, len(u.Parents)+1)
 		for _, p := range u.Parents {
@@ -874,7 +899,7 @@ func (m *Manager) SetUserTrackGroup(id uuid.UUID, trackName, targetGroup string,
 		inh := model.NewInheritance(targetGroup)
 		inh.Contexts = cloneContextsLocal(contexts)
 		u.AddParent(inh)
-		if len(contexts) == 0 && (u.PrimaryGroup == "" || u.PrimaryGroup == "default" || strings.EqualFold(u.PrimaryGroup, defGroup) || trackSet[strings.ToLower(u.PrimaryGroup)]) {
+		if len(contexts) == 0 && (u.PrimaryGroup == "" || u.PrimaryGroup == "default" || strings.EqualFold(u.PrimaryGroup, defaultGroup) || trackSet[strings.ToLower(u.PrimaryGroup)]) {
 			u.PrimaryGroup = targetGroup
 		}
 		return true, fmt.Sprintf("Set track '%s' group to '%s'", track.Name, targetGroup), nil

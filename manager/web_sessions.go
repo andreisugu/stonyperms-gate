@@ -42,6 +42,7 @@ const (
 	maxKnownPermissions  = 5000
 	maxEditorContexts    = 16
 	maxEditorTextLen     = 128
+	maxAffixValueLen     = 256
 	maxEditorPermLen     = 256
 )
 
@@ -848,6 +849,103 @@ func (m *Manager) ApplyEditorPayload(actor string, payload EditorSavePayload) (E
 		summary.UsersDeleted++
 	}
 
+	// Cascade removal of deletedGroups references from remaining groups, tracks, and users.
+	if len(delGroupSet) > 0 {
+		savedGroups := make(map[string]int, len(changes.SaveGroups))
+		for i, g := range changes.SaveGroups {
+			savedGroups[g.Name] = i
+		}
+		gNames := make([]string, 0, len(nextGroups))
+		for gName := range nextGroups {
+			gNames = append(gNames, gName)
+		}
+		sort.Strings(gNames)
+		for _, gName := range gNames {
+			g := nextGroups[gName]
+			if g == nil || !hasAnyInheritanceRef(g.Parents, delGroupSet) {
+				continue
+			}
+			cp := copyGroup(g)
+			cp.Parents = filterAnyInheritanceRefs(cp.Parents, delGroupSet)
+			nextGroups[gName] = cp
+			if idx, exists := savedGroups[gName]; exists {
+				changes.SaveGroups[idx] = cp
+			} else {
+				changes.SaveGroups = append(changes.SaveGroups, cp)
+				savedGroups[gName] = len(changes.SaveGroups) - 1
+				summary.GroupsUpdated++
+			}
+		}
+
+		savedTracks := make(map[string]int, len(changes.SaveTracks))
+		for i, t := range changes.SaveTracks {
+			savedTracks[t.Name] = i
+		}
+		tNames := make([]string, 0, len(nextTracks))
+		for tName := range nextTracks {
+			tNames = append(tNames, tName)
+		}
+		sort.Strings(tNames)
+		for _, tName := range tNames {
+			t := nextTracks[tName]
+			if t == nil || !hasAnyTrackGroupRef(t.Groups, delGroupSet) {
+				continue
+			}
+			cp := copyTrack(t)
+			kept := make([]string, 0, len(cp.Groups))
+			for _, tg := range cp.Groups {
+				if _, del := delGroupSet[strings.ToLower(strings.TrimSpace(tg))]; !del {
+					kept = append(kept, tg)
+				}
+			}
+			cp.Groups = kept
+			nextTracks[tName] = cp
+			if idx, exists := savedTracks[tName]; exists {
+				changes.SaveTracks[idx] = cp
+			} else {
+				changes.SaveTracks = append(changes.SaveTracks, cp)
+				savedTracks[tName] = len(changes.SaveTracks) - 1
+				summary.TracksUpdated++
+			}
+		}
+
+		savedUsers := make(map[uuid.UUID]int, len(changes.SaveUsers))
+		for i, u := range changes.SaveUsers {
+			savedUsers[u.UUID] = i
+		}
+		uIDs := make([]uuid.UUID, 0, len(nextUsers))
+		for id := range nextUsers {
+			uIDs = append(uIDs, id)
+		}
+		sort.Slice(uIDs, func(i, j int) bool { return uIDs[i].String() < uIDs[j].String() })
+		for _, id := range uIDs {
+			u := nextUsers[id]
+			if u == nil {
+				continue
+			}
+			_, primaryDel := delGroupSet[strings.ToLower(strings.TrimSpace(u.PrimaryGroup))]
+			parentDel := hasAnyInheritanceRef(u.Parents, delGroupSet)
+			if !primaryDel && !parentDel {
+				continue
+			}
+			cp := copyUser(u)
+			if primaryDel {
+				cp.PrimaryGroup = defGroup
+			}
+			if parentDel {
+				cp.Parents = filterAnyInheritanceRefs(cp.Parents, delGroupSet)
+			}
+			nextUsers[id] = cp
+			if idx, exists := savedUsers[id]; exists {
+				changes.SaveUsers[idx] = cp
+			} else {
+				changes.SaveUsers = append(changes.SaveUsers, cp)
+				savedUsers[id] = len(changes.SaveUsers) - 1
+				summary.UsersUpdated++
+			}
+		}
+	}
+
 	if len(changes.SaveGroups)+len(changes.DeleteGroups)+
 		len(changes.SaveTracks)+len(changes.DeleteTracks)+
 		len(changes.SaveUsers)+len(changes.DeleteUsers) > 0 {
@@ -1489,7 +1587,7 @@ func sanitizeEditorPriorityMeta(in []model.PriorityMeta) ([]model.PriorityMeta, 
 	}
 	out := make([]model.PriorityMeta, 0, len(in))
 	for _, pm := range in {
-		if err := validateEditorText(pm.Value); err != nil {
+		if err := validateBoundedText(pm.Value, maxAffixValueLen); err != nil {
 			return nil, err
 		}
 		ctxs, err := sanitizeEditorContexts(pm.Contexts)
@@ -1535,13 +1633,46 @@ func sanitizeEditorContexts(in map[string]string) (map[string]string, error) {
 }
 
 func validateEditorText(s string) error {
-	if len(s) > maxEditorTextLen {
-		return fmt.Errorf("exceeds %d bytes", maxEditorTextLen)
+	return validateBoundedText(s, maxEditorTextLen)
+}
+
+func validateBoundedText(s string, maxBytes int) error {
+	if len(s) > maxBytes {
+		return fmt.Errorf("exceeds %d bytes", maxBytes)
 	}
 	if hasControlChars(s) {
 		return errors.New("contains control characters")
 	}
 	return nil
+}
+
+func hasAnyInheritanceRef(parents []model.Inheritance, targets map[string]struct{}) bool {
+	for _, p := range parents {
+		if _, match := targets[strings.ToLower(strings.TrimSpace(p.Group))]; match {
+			return true
+		}
+	}
+	return false
+}
+
+func filterAnyInheritanceRefs(parents []model.Inheritance, targets map[string]struct{}) []model.Inheritance {
+	kept := make([]model.Inheritance, 0, len(parents))
+	for _, p := range parents {
+		if _, match := targets[strings.ToLower(strings.TrimSpace(p.Group))]; match {
+			continue
+		}
+		kept = append(kept, p)
+	}
+	return kept
+}
+
+func hasAnyTrackGroupRef(groups []string, targets map[string]struct{}) bool {
+	for _, g := range groups {
+		if _, match := targets[strings.ToLower(strings.TrimSpace(g))]; match {
+			return true
+		}
+	}
+	return false
 }
 
 func hasControlChars(s string) bool {

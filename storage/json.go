@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -122,6 +123,9 @@ func readJSONFile(filePath string, dst any) error {
 			return nil
 		}
 		return fmt.Errorf("read %s: %w", filepath.Base(filePath), err)
+	}
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return fmt.Errorf("parse %s: unexpected JSON null", filepath.Base(filePath))
 	}
 	if err := json.Unmarshal(data, dst); err != nil {
 		return fmt.Errorf("parse %s: %w", filepath.Base(filePath), err)

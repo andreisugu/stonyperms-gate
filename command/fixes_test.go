@@ -398,3 +398,60 @@ func TestGroupAndTrackNameValidationAndSaveErrors(t *testing.T) {
 		t.Fatalf("expected SaveTrack error message, got %v", src.messages)
 	}
 }
+
+func TestSetTempAffixProtectsPermanentAffix(t *testing.T) {
+	mgr, cleanup := setupTestManager(t)
+	defer cleanup()
+	src := &dummySource{}
+
+	if err := Dispatch(mgr, src, []string{"group", "default", "meta", "setprefix", "100", "[Perm]"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := Dispatch(mgr, src, []string{"group", "default", "meta", "setsuffix", "100", "[SufPerm]"}); err != nil {
+		t.Fatal(err)
+	}
+
+	// deny must reject overwriting permanent prefix/suffix
+	src.messages = nil
+	if err := Dispatch(mgr, src, []string{"group", "default", "meta", "settempprefix", "100", "[Temp]", "1h", "deny"}); err != nil {
+		t.Fatal(err)
+	}
+	if g := mgr.GetGroup("default"); len(g.Prefixes) != 1 || g.Prefixes[0].Value != "[Perm]" || g.Prefixes[0].Expiry != 0 {
+		t.Fatalf("deny failed to protect permanent prefix: %+v", g.Prefixes)
+	}
+	if len(src.messages) == 0 || !strings.Contains(src.messages[0], "Cannot set temp prefix") {
+		t.Fatalf("expected deny error message, got %v", src.messages)
+	}
+
+	// replace must keep permanent expiry (0)
+	if err := Dispatch(mgr, src, []string{"group", "default", "meta", "settempprefix", "100", "[NewVal]", "1h", "replace"}); err != nil {
+		t.Fatal(err)
+	}
+	if g := mgr.GetGroup("default"); len(g.Prefixes) != 1 || g.Prefixes[0].Expiry != 0 {
+		t.Fatalf("expected permanent prefix expiry preserved (0), got %+v", g.Prefixes)
+	}
+	if err := Dispatch(mgr, src, []string{"group", "default", "meta", "settempsuffix", "100", "[NewSuf]", "1h", "replace"}); err != nil {
+		t.Fatal(err)
+	}
+	if g := mgr.GetGroup("default"); len(g.Suffixes) != 1 || g.Suffixes[0].Expiry != 0 {
+		t.Fatalf("expected permanent suffix expiry preserved (0), got %+v", g.Suffixes)
+	}
+}
+
+func TestReloadConfigHookWithSummary(t *testing.T) {
+	mgr, cleanup := setupTestManager(t)
+	defer cleanup()
+	SetConfigReloadHookWithSummary(func() (string, error) {
+		return "(restart required for: HTTP listener/TLS/mode)", nil
+	})
+	defer SetConfigReloadHook(nil)
+
+	src := &dummySource{}
+	if err := Dispatch(mgr, src, []string{"reloadconfig"}); err != nil {
+		t.Fatal(err)
+	}
+	joined := strings.Join(src.messages, "\n")
+	if !strings.Contains(joined, "restart required for: HTTP listener/TLS/mode") {
+		t.Fatalf("expected reloadconfig summary in output, got %q", joined)
+	}
+}

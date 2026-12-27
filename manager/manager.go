@@ -1052,7 +1052,7 @@ func (m *Manager) PromoteUser(user *model.User, trackName string, actor string) 
 	if user == nil {
 		return "", "", ErrUserNotFound
 	}
-	_, from, to, _, err := m.stepUserOnTrack(user.UUID, trackName, actor, true)
+	_, from, to, _, err := m.stepUserOnTrack(user.UUID, trackName, actor, true, false, "")
 	return from, to, err
 }
 
@@ -1061,21 +1061,27 @@ func (m *Manager) DemoteUser(user *model.User, trackName string, actor string) (
 	if user == nil {
 		return "", "", ErrUserNotFound
 	}
-	_, from, to, _, err := m.stepUserOnTrack(user.UUID, trackName, actor, false)
+	_, from, to, _, err := m.stepUserOnTrack(user.UUID, trackName, actor, false, false, "")
 	return from, to, err
 }
 
 // PromoteUserByID promotes a user by UUID and returns a deep copy plus the new revision.
 func (m *Manager) PromoteUserByID(id uuid.UUID, trackName string, actor string) (*model.User, string, string, uint64, error) {
-	return m.stepUserOnTrack(id, trackName, actor, true)
+	return m.stepUserOnTrack(id, trackName, actor, true, false, "")
+}
+
+// PromoteUserByIDOrCreate promotes a user by UUID, synthesizing the user with
+// defaultGroup in memory only after track validation passes and persisting once.
+func (m *Manager) PromoteUserByIDOrCreate(id uuid.UUID, trackName, defaultGroup, actor string) (*model.User, string, string, uint64, error) {
+	return m.stepUserOnTrack(id, trackName, actor, true, true, defaultGroup)
 }
 
 // DemoteUserByID demotes a user by UUID and returns a deep copy plus the new revision.
 func (m *Manager) DemoteUserByID(id uuid.UUID, trackName string, actor string) (*model.User, string, string, uint64, error) {
-	return m.stepUserOnTrack(id, trackName, actor, false)
+	return m.stepUserOnTrack(id, trackName, actor, false, false, "")
 }
 
-func (m *Manager) stepUserOnTrack(id uuid.UUID, trackName string, actor string, promote bool) (*model.User, string, string, uint64, error) {
+func (m *Manager) stepUserOnTrack(id uuid.UUID, trackName string, actor string, promote bool, createIfMissing bool, defaultGroup string) (*model.User, string, string, uint64, error) {
 	trackKey := strings.ToLower(strings.TrimSpace(trackName))
 
 	m.mu.Lock()
@@ -1092,12 +1098,24 @@ func (m *Manager) stepUserOnTrack(id uuid.UUID, trackName string, actor string, 
 	}
 
 	target, ok := m.users[id]
+	var updated *model.User
 	if !ok || target == nil {
-		rev := m.revision.Load()
-		m.mu.Unlock()
-		return nil, "", "", rev, ErrUserNotFound
+		if !createIfMissing || !promote {
+			rev := m.revision.Load()
+			m.mu.Unlock()
+			return nil, "", "", rev, ErrUserNotFound
+		}
+		if defaultGroup == "" {
+			defaultGroup = m.defaultGroup
+		}
+		if defaultGroup == "" {
+			defaultGroup = "default"
+		}
+		updated = model.NewUser(id, "")
+		updated.PrimaryGroup = defaultGroup
+	} else {
+		updated = copyUser(target)
 	}
-	updated := copyUser(target)
 	now := time.Now()
 
 	currentGroup := ""
@@ -1236,64 +1254,88 @@ func (m *Manager) GatePermissionFunc(userID uuid.UUID, contextProvider func() ma
 			ctxs = contextProvider()
 		}
 
-		user := m.GetUser(userID)
-		if user == nil {
-			return permission.Undefined
+		now := time.Now()
+		m.mu.RLock()
+		defGroup := m.defaultGroup
+		if defGroup == "" {
+			defGroup = "default"
 		}
+		user, found := m.users[userID]
+		if !found || user == nil {
+			user = model.NewUser(userID, "")
+			user.PrimaryGroup = defGroup
+		}
+		res := m.engine.EvaluateAt(user, m.groups, perm, ctxs, now)
+		if res.Result == model.Undefined {
+			if synVal, synSrc := m.syntheticGroupResultLocked(user, perm, ctxs, defGroup, now, true); synVal == model.True {
+				res = engine.CheckResult{Result: synVal, Source: synSrc}
+			}
+		}
+		subject := user.Username
+		if subject == "" {
+			subject = userID.String()
+		}
+		m.mu.RUnlock()
 
-		res := m.PermissionValue(user, perm, ctxs)
-		switch res {
+		m.engine.RecordCheck(subject, perm, res, now)
+		switch res.Result {
 		case model.True:
 			return permission.True
 		case model.False:
 			return permission.False
 		default:
-			return m.syntheticGroupPermission(userID, perm, ctxs)
+			return permission.Undefined
 		}
 	}
 }
 
-func (m *Manager) syntheticGroupPermission(userID uuid.UUID, perm string, ctxs map[string]string) permission.TriState {
+func (m *Manager) syntheticGroupResultLocked(
+	user *model.User,
+	perm string,
+	ctxs map[string]string,
+	defaultGroup string,
+	now time.Time,
+	includeBetterTab bool,
+) (model.Tristate, string) {
 	clean := strings.ToLower(strings.TrimSpace(perm))
+	var target string
+	var primaryOnly bool
 	switch {
 	case strings.HasPrefix(clean, "stonyperms.primarygroup."):
-		return m.matchesEffectiveGroup(userID, strings.TrimPrefix(clean, "stonyperms.primarygroup."), ctxs, true)
-	case strings.HasPrefix(clean, "bettertab.role."):
-		return m.matchesEffectiveGroup(userID, strings.TrimPrefix(clean, "bettertab.role."), ctxs, true)
+		target = strings.TrimPrefix(clean, "stonyperms.primarygroup.")
+		primaryOnly = true
+	case includeBetterTab && strings.HasPrefix(clean, "bettertab.role."):
+		target = strings.TrimPrefix(clean, "bettertab.role.")
+		primaryOnly = true
 	case strings.HasPrefix(clean, "group."):
-		return m.matchesEffectiveGroup(userID, strings.TrimPrefix(clean, "group."), ctxs, false)
+		target = strings.TrimPrefix(clean, "group.")
 	case strings.HasPrefix(clean, "stonyperms.group."):
-		return m.matchesEffectiveGroup(userID, strings.TrimPrefix(clean, "stonyperms.group."), ctxs, false)
+		target = strings.TrimPrefix(clean, "stonyperms.group.")
 	default:
-		return permission.Undefined
+		return model.Undefined, ""
 	}
-}
-
-func (m *Manager) matchesEffectiveGroup(userID uuid.UUID, target string, ctxs map[string]string, primaryOnly bool) permission.TriState {
 	if target == "" {
-		return permission.Undefined
+		return model.Undefined, ""
 	}
-	defGroup := m.DefaultGroup()
-	eff, ok, _ := m.EffectiveUser(userID, ctxs, defGroup)
-	if !ok || eff == nil {
-		return permission.Undefined
-	}
-	primary := strings.ToLower(strings.TrimSpace(eff.PrimaryGroup))
+	primary := strings.ToLower(strings.TrimSpace(m.engine.ResolvePrimaryGroupAt(user, m.groups, ctxs, defaultGroup, now)))
 	if primary == "" {
-		primary = defGroup
+		primary = defaultGroup
 	}
 	if primary == target {
-		return permission.True
+		if primaryOnly {
+			return model.True, "synthetic:primarygroup:" + target
+		}
+		return model.True, "synthetic:group:" + target
 	}
 	if primaryOnly {
-		return permission.Undefined
+		return model.Undefined, ""
 	}
-	for _, g := range eff.Groups {
+	for _, g := range m.engine.ResolveInheritedGroups(user, m.groups, ctxs, now) {
 		if strings.EqualFold(g.Name, target) {
-			return permission.True
+			return model.True, "synthetic:group:" + target
 		}
 	}
-	return permission.Undefined
+	return model.Undefined, ""
 }
 
 // GetPrefix gets the active prefix for a user.
@@ -1448,6 +1490,7 @@ func (m *Manager) EvaluateUser(id uuid.UUID, permission string, contexts map[str
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	revision := m.revision.Load()
+	now := time.Now()
 
 	user, found := m.users[id]
 	if !found {
@@ -1455,7 +1498,12 @@ func (m *Manager) EvaluateUser(id uuid.UUID, permission string, contexts map[str
 		user.PrimaryGroup = defaultGroup
 	}
 
-	res := m.engine.Evaluate(user, m.groups, permission, contexts)
+	res := m.engine.EvaluateAt(user, m.groups, permission, contexts, now)
+	if res.Result == model.Undefined {
+		if synVal, synSrc := m.syntheticGroupResultLocked(user, permission, contexts, defaultGroup, now, false); synVal == model.True {
+			return synVal, synSrc, revision
+		}
+	}
 	return res.Result, res.Source, revision
 }
 

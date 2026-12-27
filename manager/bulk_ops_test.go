@@ -1,7 +1,10 @@
 package manager
 
 import (
+	"errors"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -102,5 +105,109 @@ func TestSearchBulkUpdateExportImportAndTracks(t *testing.T) {
 	}
 	if got := mgr.GetUser(uid); got.PrimaryGroup != "default" {
 		t.Fatalf("expected primary group reset to default, got %q", got.PrimaryGroup)
+	}
+}
+
+func TestImportBundleRejectsTransitiveCycle(t *testing.T) {
+	dir := t.TempDir()
+	store, err := storage.NewJSONStorage(dir)
+	if err != nil {
+		t.Fatalf("NewJSONStorage: %v", err)
+	}
+	mgr, err := New(store)
+	if err != nil {
+		t.Fatalf("manager.New: %v", err)
+	}
+	defer mgr.Close()
+
+	exportDir := filepath.Join(dir, "exports")
+	if err := os.MkdirAll(exportDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	mgr.SetExportDir(exportDir)
+
+	cyclicBundle := `{
+  "schemaVersion": 1,
+  "groups": [
+    { "name": "a", "parents": [{ "group": "b" }] },
+    { "name": "b", "parents": [{ "group": "c" }] },
+    { "name": "c", "parents": [{ "group": "a" }] }
+  ],
+  "tracks": [],
+  "users": []
+}`
+	if err := os.WriteFile(filepath.Join(exportDir, "cycle.json"), []byte(cyclicBundle), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mgr.ImportFromFile("cycle.json", false, "tester"); !errors.Is(err, ErrInheritanceCycle) {
+		t.Fatalf("expected ErrInheritanceCycle, got %v", err)
+	}
+}
+
+func TestImportLuckPermsOmittedPrimaryGroupAndLongAffix(t *testing.T) {
+	dir := t.TempDir()
+	store, err := storage.NewJSONStorage(dir)
+	if err != nil {
+		t.Fatalf("NewJSONStorage: %v", err)
+	}
+	mgr, err := New(store)
+	if err != nil {
+		t.Fatalf("manager.New: %v", err)
+	}
+	defer mgr.Close()
+
+	mgr.SetDefaultGroup("member")
+	exportDir := filepath.Join(dir, "exports")
+	if err := os.MkdirAll(exportDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	mgr.SetExportDir(exportDir)
+
+	longPrefix := strings.Repeat("x", 200)
+	lpJSON := `{
+  "metadata": { "generatedBy": "Console" },
+  "groups": {
+    "member": { "nodes": [{ "type": "weight", "key": "weight.1", "value": true }] },
+    "grad": {
+      "nodes": [
+        { "type": "weight", "key": "weight.20", "value": true },
+        { "type": "prefix", "key": "prefix.20.` + longPrefix + `", "value": true }
+      ]
+    }
+  },
+  "tracks": { "ladder": { "groups": ["member", "grad"] } },
+  "users": {
+    "11111111-2222-3333-4444-555555555555": {
+      "username": "NoPrimary",
+      "nodes": [{ "type": "permission", "key": "test.ok", "value": true }]
+    }
+  }
+}`
+	if err := os.WriteFile(filepath.Join(exportDir, "lp-long.json"), []byte(lpJSON), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	summary, err := mgr.ImportFromFile("lp-long.json", true, "tester")
+	if err != nil {
+		t.Fatalf("ImportFromFile lp-long.json: %v", err)
+	}
+	if summary.Tracks != 1 || mgr.GetTrack("ladder") == nil || len(mgr.GetTrack("ladder").Groups) != 2 {
+		t.Fatalf("expected track ladder preserved, got %+v", mgr.GetTrack("ladder"))
+	}
+	grad := mgr.GetGroup("grad")
+	if grad == nil || len(grad.Prefixes) != 1 || len(grad.Prefixes[0].Value) != 200 {
+		t.Fatalf("expected 200-byte prefix preserved, got %+v", grad)
+	}
+	u := mgr.GetUser(uuid.MustParse("11111111-2222-3333-4444-555555555555"))
+	if u == nil || u.PrimaryGroup != "member" {
+		t.Fatalf("expected omitted primaryGroup to default to configured 'member', got %+v", u)
+	}
+
+	tooLongPrefix := strings.Repeat("y", 257)
+	lpTooLong := strings.Replace(lpJSON, longPrefix, tooLongPrefix, 1)
+	if err := os.WriteFile(filepath.Join(exportDir, "lp-toolong.json"), []byte(lpTooLong), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mgr.ImportFromFile("lp-toolong.json", false, "tester"); err == nil {
+		t.Fatal("expected 257-byte prefix to be rejected")
 	}
 }

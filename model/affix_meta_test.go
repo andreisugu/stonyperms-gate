@@ -210,3 +210,47 @@ func TestRegexCacheAndDeepCloneContextIsolation(t *testing.T) {
 		t.Fatal("User.Clone mutated context maps on original user")
 	}
 }
+
+func TestMetaDualityCaseVariantsAndTempPermanentProtection(t *testing.T) {
+	now := time.Unix(1_700_000_000, 0)
+	u := NewUser(uuid.New(), "MetaCase")
+
+	// 1. Writing permanent global meta with different casing removes old case-variant key in Meta.
+	if _, err := u.SetMetaEntry(MetaEntry{Key: "Theme", Value: "dark"}, TempModifierReplace, now); err != nil {
+		t.Fatalf("first SetMetaEntry: %v", err)
+	}
+	if _, err := u.SetMetaEntry(MetaEntry{Key: "theme", Value: "light"}, TempModifierReplace, now); err != nil {
+		t.Fatalf("second SetMetaEntry: %v", err)
+	}
+	if _, dup := u.Meta["Theme"]; dup {
+		t.Fatalf("stale case-variant key 'Theme' remained in Meta: %+v", u.Meta)
+	}
+	if u.Meta["theme"] != "light" {
+		t.Fatalf("Meta[theme] = %q, want light", u.Meta["theme"])
+	}
+
+	// 2. Temp global write hitting active permanent global entry keeps expiry == 0 and syncs Meta.
+	res, err := u.SetMetaEntry(MetaEntry{Key: "THEME", Value: "solarized", Expiry: now.Add(time.Hour).Unix()}, TempModifierReplace, now)
+	if err != nil {
+		t.Fatalf("temp overwrite permanent SetMetaEntry: %v", err)
+	}
+	if res.Expiry != 0 {
+		t.Fatalf("expected permanent expiry 0 preserved, got %d", res.Expiry)
+	}
+	if len(u.Meta) != 1 || u.Meta["THEME"] != "solarized" {
+		t.Fatalf("expected Meta synced with stored value and old casing removed, got %+v", u.Meta)
+	}
+
+	// 3. Unsetting a meta key removes ALL case-variant keys from Meta.
+	u.Meta["Theme"] = "dup1"
+	u.Meta["theme"] = "dup2"
+	if !u.UnsetMetaEntry("tHeMe", nil, false) {
+		t.Fatal("expected UnsetMetaEntry to return true")
+	}
+	if len(u.Meta) != 0 {
+		t.Fatalf("expected all case-variant keys removed from Meta, got %+v", u.Meta)
+	}
+	if len(u.MetaEntries) != 0 {
+		t.Fatalf("expected MetaEntries cleared, got %+v", u.MetaEntries)
+	}
+}

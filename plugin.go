@@ -235,18 +235,44 @@ var Plugin = proxy.Plugin{
 			}
 		}
 		mgr.SetWebConfig(resolveWebConfig(cfg))
-		command.SetConfigReloadHook(func() error {
+		startupCfg := cfg
+		command.SetConfigReloadHookWithSummary(func() (string, error) {
 			next, loadErr := LoadConfig(configPath)
 			if loadErr != nil {
-				return loadErr
+				return "", loadErr
 			}
 			if next.MigrationBackup != "" {
 				log.Info("Migrated StonyPerms config", "fromVersion", next.MigratedFrom, "toVersion", CurrentConfigVersion, "backup", next.MigrationBackup)
 			}
+			if next.APIEnabled && !api.IsLoopbackListen(next.APIListen) && (strings.TrimSpace(next.APITLSCert) == "" || strings.TrimSpace(next.APITLSKey) == "") {
+				log.Info("WARNING: HTTP API config specifies plain HTTP on a non-loopback address; enable TLS or restrict to a private tailnet/WireGuard interface",
+					"addr", next.APIListen,
+				)
+			}
 			cfgPtr.Store(next)
 			applyConfigToManager(next, mgr)
 			mgr.SetWebConfig(resolveWebConfig(next))
-			return nil
+
+			var restartNotes []string
+			if next.APIEnabled != startupCfg.APIEnabled ||
+				next.APIListen != startupCfg.APIListen ||
+				next.APIAllowRemote != startupCfg.APIAllowRemote ||
+				next.APITLSCert != startupCfg.APITLSCert ||
+				next.APITLSKey != startupCfg.APITLSKey ||
+				next.APIWriteEnabled != startupCfg.APIWriteEnabled ||
+				next.APISSEEnabled != startupCfg.APISSEEnabled {
+				restartNotes = append(restartNotes, "HTTP listener/TLS/mode")
+			}
+			if next.StorageType != startupCfg.StorageType ||
+				next.StorageDir != startupCfg.StorageDir ||
+				next.Database != startupCfg.Database {
+				restartNotes = append(restartNotes, "storage/database")
+			}
+			summary := "(applied: proxy hooks, default_group, primary_group_calculation, audit_log, stack, editor_public_url)"
+			if len(restartNotes) > 0 {
+				summary += " — restart required for: " + strings.Join(restartNotes, ", ")
+			}
+			return summary, nil
 		})
 
 		var serverNames []string

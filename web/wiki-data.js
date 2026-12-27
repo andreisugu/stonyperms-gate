@@ -665,8 +665,10 @@ allowed_plugins = []         # Explicit allowlist of Pumpkin plugin IDs</code></
         </div>
         <div class="wiki-tab-panel" data-tab="sqlite">
           <p>Zero setup — SQLite creates <code>stonyperms.db</code> inside your storage directory automatically:</p>
-          <pre data-lang="toml" data-title="Gate / Velocity SQLite"><code>storage_type = "sqlite"
-[database]
+          <pre data-lang="toml" data-title="Gate v5 / Velocity SQLite"><code>[standalone]
+storage_type = "sqlite"
+
+[standalone.database]
 file = ""                    # Optional path override; defaults to &lt;storage_dir&gt;/stonyperms.db
 table_prefix = "stonyperms_"</code></pre>
           <div class="wiki-callout warning">
@@ -675,8 +677,10 @@ table_prefix = "stonyperms_"</code></pre>
           </div>
         </div>
         <div class="wiki-tab-panel" data-tab="mariadb">
-          <pre data-lang="toml" data-title="Gate / Velocity MariaDB"><code>storage_type = "mariadb"
-[database]
+          <pre data-lang="toml" data-title="Gate v5 / Velocity MariaDB"><code>[standalone]
+storage_type = "mariadb"
+
+[standalone.database]
 host = "127.0.0.1"
 port = 3306
 database = "stonyperms"
@@ -686,8 +690,10 @@ table_prefix = "stonyperms_"
 ssl_mode = "prefer"</code></pre>
         </div>
         <div class="wiki-tab-panel" data-tab="postgres">
-          <pre data-lang="toml" data-title="Gate / Velocity PostgreSQL"><code>storage_type = "postgresql"
-[database]
+          <pre data-lang="toml" data-title="Gate v5 / Velocity PostgreSQL"><code>[standalone]
+storage_type = "postgresql"
+
+[standalone.database]
 host = "127.0.0.1"
 port = 5432
 database = "stonyperms"
@@ -702,7 +708,7 @@ ssl_mode = "require"</code></pre>
       <p>Because Gate, Java, and Pumpkin share the exact same <code>ExportBundle</code> format (<code>.json</code> or gzipped <code>.json.gz</code>), you can move data between any backend or platform cleanly:</p>
       <ol class="wiki-steps">
         <li><span class="wiki-step-title">Export your current dataset</span>Run <code>/sp export migration-backup.json.gz</code> (saves under <code>&lt;storage_dir&gt;/exports/</code>).</li>
-        <li><span class="wiki-step-title">Switch storage backend</span>Change <code>storage_type</code> and <code>[database]</code> in your config, then restart the server/proxy.</li>
+        <li><span class="wiki-step-title">Switch storage backend</span>Change <code>storage_type</code> and <code>[standalone.database]</code> in your config, then restart the server/proxy.</li>
         <li><span class="wiki-step-title">Restore into the new backend</span>Run <code>/sp import migration-backup.json.gz --replace</code> and verify with <code>/sp info</code>.</li>
       </ol>
     `
@@ -779,9 +785,9 @@ sse_enabled = true
       <h2>Remote Backends, TLS &amp; Reverse Proxies</h2>
       <div class="wiki-callout warning">
         <div class="wiki-callout-title">Security · Never expose plaintext HTTP on a public interface</div>
-        <p>Keep <code>api_listen = "127.0.0.1:8737"</code> on a single host. Across machines, bind over a private tailnet/WireGuard interface (<code>api_allow_remote = true</code>) and enable TLS (<code>api_tls_cert</code> / <code>api_tls_key</code>) or terminate HTTPS with Caddy/Nginx.</p>
+        <p>Keep <code>[http_api] listen = "127.0.0.1:8737"</code> on a single host. Across machines, bind over a private tailnet/WireGuard interface (<code>allow_remote = true</code>) and enable TLS (<code>tls_cert</code> / <code>tls_key</code>) or terminate HTTPS with Caddy/Nginx.</p>
       </div>
-      <p>If admins click <code>/sp editor</code> links from outside localhost, set <code>api_editor_public_url = "https://perms.example.com"</code> (or <code>editor_public_url</code> on Velocity) so generated links use your public HTTPS origin.</p>
+      <p>If admins click <code>/sp editor</code> links from outside localhost, set <code>[http_api] editor_public_url = "https://perms.example.com"</code> so generated links use your public HTTPS origin.</p>
     `
   },
   {
@@ -1260,7 +1266,7 @@ allowed_permissions = ["http.outbound", "fs.read.data", "fs.write.data"]</code><
         </div>
         <div class="wiki-tab-panel" data-tab="live">
           <p>When Gate or Velocity's HTTP API is enabled, clicking <strong>Save</strong> (or pressing <kbd>Ctrl</kbd>+<kbd>S</kbd>) posts your diff directly to <code>POST /v1/editor/sessions/{token}/save</code>, commits atomically, logs an audit entry, and pushes an SSE event to every connected backend immediately.</p>
-          <p>Behind an HTTPS reverse proxy? Set <code>api_editor_public_url</code> (Gate) or <code>editor_public_url</code> (Velocity) so the clicked chat link opens your public domain.</p>
+          <p>Behind an HTTPS reverse proxy? Set <code>[http_api] editor_public_url</code> (Gate / Velocity) so the clicked chat link opens your public domain.</p>
         </div>
         <div class="wiki-tab-panel" data-tab="portable">
           <p>Even with no HTTP server running (such as standalone Paper/Fabric/NeoForge or Gate with <code>[http_api] enabled = false</code>), <code>/sp editor</code> encodes a compressed snapshot URL pointing to <code>stonyperms.192015145.xyz</code>. When you click <strong>Save</strong>, StonyPermsWeb generates a compact delta code (<code>sp2_...</code> or <code>sp1_...</code>) you paste right back into chat or console:</p>
@@ -1449,7 +1455,7 @@ allowed_plugins = ["speedcontrol", "my-chat-plugin"]</code></pre>
       <h2>Authentication &amp; Rate Limits</h2>
       <ul>
         <li><strong>Read Tier (<span class="http-badge tier-read">READ</span>):</strong> <code>Authorization: Bearer &lt;read-token&gt;</code> — 60 req/s (burst 120) per IP.</li>
-        <li><strong>Write Tier (<span class="http-badge tier-write">WRITE</span>):</strong> Requires <code>api_write_enabled = true</code> and a <strong>distinct</strong> write token — 15 req/s (burst 30) per IP. Sending a read token returns <code>403 insufficient_scope</code>.</li>
+        <li><strong>Write Tier (<span class="http-badge tier-write">WRITE</span>):</strong> Requires <code>[http_api] write_enabled = true</code> and a <strong>distinct</strong> write token — 15 req/s (burst 30) per IP. Sending a read token returns <code>403 insufficient_scope</code>.</li>
         <li><strong>Audit &amp; Idempotency Headers:</strong> Pass <code>X-StonyPerms-Actor: store:tebex</code> for audit attribution and <code>Idempotency-Key: order-12345</code> on writes for safe retries (payload mismatch returns <code>409 idempotency_conflict</code>).</li>
       </ul>
 

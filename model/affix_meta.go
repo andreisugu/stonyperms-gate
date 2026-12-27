@@ -274,6 +274,11 @@ func setMetaEntry(
 	}
 
 	if entry.Expiry <= 0 && len(entry.Contexts) == 0 {
+		for k := range *metaMap {
+			if k != entry.Key && strings.EqualFold(k, entry.Key) {
+				delete(*metaMap, k)
+			}
+		}
 		(*metaMap)[entry.Key] = entry.Value
 		// Keep any permanent global entry aligned or updated inside entries too.
 		for i, existing := range *entries {
@@ -300,6 +305,14 @@ func setMetaEntry(
 				entry.Expiry = exp
 			}
 			(*entries)[i] = entry
+			if entry.Expiry <= 0 && len(entry.Contexts) == 0 {
+				for k := range *metaMap {
+					if k != entry.Key && strings.EqualFold(k, entry.Key) {
+						delete(*metaMap, k)
+					}
+				}
+				(*metaMap)[entry.Key] = entry.Value
+			}
 			return entry, nil
 		}
 	}
@@ -312,16 +325,10 @@ func unsetMetaEntry(metaMap *map[string]string, entries *[]MetaEntry, key string
 	removed := false
 
 	if !tempOnly && len(contexts) == 0 && *metaMap != nil {
-		if _, ok := (*metaMap)[key]; ok {
-			delete(*metaMap, key)
-			removed = true
-		} else {
-			for k := range *metaMap {
-				if strings.EqualFold(k, key) {
-					delete(*metaMap, k)
-					removed = true
-					break
-				}
+		for k := range *metaMap {
+			if strings.EqualFold(k, key) {
+				delete(*metaMap, k)
+				removed = true
 			}
 		}
 	}

@@ -121,12 +121,17 @@ function loadAppHelpers(locationUrl = "https://stonyperms.github.io/editor") {
     extractFunction(APP_JS, "offlinePlayerUuid"),
     extractFunction(APP_JS, "bytesToBase64Url"),
     extractFunction(APP_JS, "base64UrlToBytes"),
+    extractFunction(APP_JS, "deleteMetaKeyCaseInsensitive"),
+    extractFunction(APP_JS, "validateStandaloneImportCode"),
+    extractFunction(APP_JS, "resolveNewUserEntry"),
+    extractFunction(APP_JS, "applyMetaDockEntry"),
+    extractFunction(APP_JS, "parseExpiryInput"),
     extractFunction(APP_JS, "encodePortableSp1"),
     extractFunction(APP_JS, "decodePortableSp1"),
     extractFunction(APP_JS, "isStaticAppHost"),
     extractFunction(APP_JS, "isLoopbackHost"),
     extractFunction(APP_JS, "resolveApiOrigin"),
-    "({ esc, md5Bytes, offlinePlayerUuid, bytesToBase64Url, base64UrlToBytes, encodePortableSp1, decodePortableSp1, isStaticAppHost, isLoopbackHost, resolveApiOrigin })",
+    "({ esc, md5Bytes, offlinePlayerUuid, bytesToBase64Url, base64UrlToBytes, deleteMetaKeyCaseInsensitive, validateStandaloneImportCode, resolveNewUserEntry, applyMetaDockEntry, parseExpiryInput, encodePortableSp1, decodePortableSp1, isStaticAppHost, isLoopbackHost, resolveApiOrigin })",
   ].join("\n;\n");
 
   const sandbox = {
@@ -232,4 +237,66 @@ test("decodePortableSp1 round-trips valid payloads and enforces 64 KiB gzip cap"
 test("save modal .spedit hint documents both Gate and Java import directories", () => {
   assert.match(APP_JS, /config\/stonyperms\/imports\//);
   assert.match(APP_JS, /data\/imports\//);
+});
+
+test("resolveNewUserEntry checks username and UUID case-insensitively", () => {
+  const { resolveNewUserEntry } = loadAppHelpers();
+  const users = [
+    { uuid: "5627DD98-E6BE-3C21-B8A8-E92344183641", username: "Steve" },
+  ];
+
+  // Different-case username matches existing user before offline UUID derivation.
+  const dupName = resolveNewUserEntry(users, "steve", "", "member");
+  assert.equal(dupName.error, "User already exists");
+
+  // Case-insensitive UUID duplicate detection.
+  const dupUuid = resolveNewUserEntry(users, "Other", "5627dd98-e6be-3c21-b8a8-e92344183641", "member");
+  assert.equal(dupUuid.error, "User already exists");
+
+  const fresh = resolveNewUserEntry(users, "Alex", "", "member");
+  assert.equal(fresh.error, undefined);
+  assert.equal(fresh.user.primaryGroup, "member");
+  assert.equal(fresh.user.uuid, "36532b5e-c442-3dbb-a24c-c7e55d0f979a");
+});
+
+test("applyMetaDockEntry preserves permanent global meta when adding temp global meta", () => {
+  const { applyMetaDockEntry } = loadAppHelpers();
+  const entity = {
+    meta: { theme: "dark" },
+    metaEntries: [{ key: "theme", value: "dark" }],
+  };
+
+  // Adding a temp global entry must NOT delete entity.meta.theme or permanent metaEntry.
+  applyMetaDockEntry(entity, "Theme", "event", 1900000000, undefined);
+  assert.equal(entity.meta.theme, "dark");
+  assert.equal(entity.metaEntries.length, 2);
+  assert.equal(entity.metaEntries[0].value, "dark");
+  assert.equal(entity.metaEntries[1].value, "event");
+  assert.equal(entity.metaEntries[1].expiry, 1900000000);
+
+  // Adding a permanent global entry replaces case-variant key in entity.meta.
+  applyMetaDockEntry(entity, "THEME", "light", 0, undefined);
+  assert.equal(entity.meta.theme, undefined);
+  assert.equal(entity.meta.THEME, "light");
+});
+
+test("parseExpiryInput rejects malformed non-empty strings", () => {
+  const { parseExpiryInput } = loadAppHelpers();
+  assert.equal(parseExpiryInput(""), 0);
+  assert.equal(parseExpiryInput("never"), 0);
+  assert.equal(parseExpiryInput("0"), 0);
+  assert.equal(parseExpiryInput("1700000000"), 1700000000);
+  assert.ok(parseExpiryInput("2h") > Math.floor(Date.now() / 1000));
+  assert.equal(parseExpiryInput("not-a-duration"), null);
+  assert.equal(parseExpiryInput("12x"), null);
+  assert.equal(parseExpiryInput("-5d"), null);
+});
+
+test("validateStandaloneImportCode rejects sp2_ delta codes with clear error", () => {
+  const { validateStandaloneImportCode } = loadAppHelpers();
+  assert.equal(validateStandaloneImportCode("  sp1_abc  "), "sp1_abc");
+  assert.throws(
+    () => validateStandaloneImportCode("sp2_delta"),
+    /Delta-only sp2_ codes cannot be opened standalone/,
+  );
 });

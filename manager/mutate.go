@@ -122,10 +122,13 @@ func (m *Manager) MutateUser(
 	}
 
 	renamed := found && username != "" && existing.Username != cp.Username
-	effectiveChanged := changed || !found || renamed
+	effectiveChanged := changed || renamed
 	if !effectiveChanged {
 		rev := m.revision.Load()
-		ret := copyUser(existing)
+		var ret *model.User
+		if found {
+			ret = copyUser(existing)
+		}
 		m.mu.Unlock()
 		return ret, rev, nil
 	}

@@ -3,7 +3,7 @@
 `stonyperms-gate`, `stonyperms-pumpkin` and `stonyperms-java` ship as one family: one release
 names the same version in all three repositories. The tag is that number, and nothing else is:
 no `VERSION` file, no constant to edit, no copy that can fall out of step. The current release
-is the tag `v0.4.0`.
+is the tag `v0.5.5`.
 
 ## The tag is the source of truth
 
@@ -11,8 +11,8 @@ Every build asks git what it is:
 
 | Checkout | Version |
 | :--- | :--- |
-| exactly on a tag `v0.4.0` | `0.4.0` |
-| 3 commits after `v0.4.0` | `0.4.0-dev.3+gabc1234` |
+| exactly on a tag `v0.5.5` | `0.5.5` |
+| 3 commits after `v0.5.5` | `0.5.5-dev.3+gabc1234` |
 | no reachable tag at all | `0.0.0-dev+gabc1234` |
 | any of the above with uncommitted changes | `…-dirty` |
 
@@ -50,11 +50,11 @@ So the number comes from the build itself. A consumer pins this module in `go.mo
 toolchain records that pin in the binary's build info, and [`Version()`](../version.go) reads
 it back with `debug.ReadBuildInfo()`:
 
-- pinned at `github.com/andreisugu/stonyperms-gate v0.4.0` → `0.4.0`, the tag the consumer
+- pinned at `github.com/andreisugu/stonyperms-gate v0.5.5` → `0.5.5`, the tag the consumer
   chose. That is exactly why this is the honest source: it reports the version of the code
   actually linked, not the version of the code we tagged.
 - pinned at a commit → the Go pseudo-version for it, for example
-  `0.4.1-0.20260105123000-abcdef123456`. Go does not record how many commits a pin is past the
+  `0.5.6-0.20260105123000-abcdef123456`. Go does not record how many commits a pin is past the
   last tag, so that form is reported as Go spells it instead of being rewritten.
 - replaced by a directory → `(devel)`, because the linked code is not the published module.
 - a test binary, a working copy, or a build with `-mod=vendor` and no module info →
@@ -64,7 +64,7 @@ it back with `debug.ReadBuildInfo()`:
 
 ```bash
 go build -ldflags \
-  '-X github.com/andreisugu/stonyperms-gate.versionOverride=0.4.0-dev.3+gabc1234'
+  '-X github.com/andreisugu/stonyperms-gate.versionOverride=0.5.5-dev.3+gabc1234'
 ```
 
 It is deliberately not the default, and it is not how a release is identified.
@@ -94,29 +94,29 @@ The version is not bumped; it is tagged, in all three repositories, identically:
 
 ```bash
 # in each of stonyperms-gate, stonyperms-pumpkin, stonyperms-java
-git tag -a v0.4.0 -m 'StonyPerms v0.4.0'
-git push origin v0.4.0
+git tag -a v0.5.5 -m 'StonyPerms v0.5.5'
+git push origin v0.5.5
 ```
 
 Then verify the family agrees:
 
 ```bash
-scripts/check-release-parity.sh --local v0.4.0   # before the pushes, from any of the three
-scripts/check-release-parity.sh v0.4.0           # after them, against GitHub
+scripts/check-release-parity.sh --local v0.5.5   # before the pushes, from any of the three
+scripts/check-release-parity.sh v0.5.5           # after them, against GitHub
 ```
 
 A missing tag exits non-zero and names the repository. An unreachable GitHub API is skipped
 with exit 0, so an offline workstation is not a failed release.
 
 Nothing is committed to change the version, so there is no window in which two repositories
-announce `0.4.0` and the third still says `0.3.0`: either the three tags exist or the release
+announce `0.5.5` and the third still says `0.5.4`: either the three tags exist or the release
 is not cut. If a tag is pushed by mistake, delete it and delete its release before cutting the
 next one — a tag is now the only record of a version.
 
 [`release.yml`](../.github/workflows/release.yml) runs on the tag, or by dispatch against an
 existing one. It re-verifies `spec/SHA256SUMS`, asserts the tag against the derived version,
 runs `go vet ./...` and `go test -race -count=1 ./...`, and publishes one GitHub Release titled
-`StonyPerms Gate v0.4.0`. Re-running it on the same tag replaces the notes instead of failing on
+`StonyPerms Gate v0.5.5`. Re-running it on the same tag replaces the notes instead of failing on
 the release the previous run published.
 
 Every StonyPerms release body has the same shape in all three repositories: the commit and its
@@ -129,17 +129,17 @@ wasm components.
 
 | Repository | Versioned tag | Versioned title | Nightly tag | Assets |
 | :--- | :--- | :--- | :--- | :--- |
-| `stonyperms-gate` | `v0.4.0` | `StonyPerms Gate v0.4.0` | none | none |
-| `stonyperms-java` | `v0.4.0` | `StonyPerms Java v0.4.0` | `nightly` | one jar per Gradle module, plus `SHA256SUMS` |
-| `stonyperms-pumpkin` | `v0.4.0` | `StonyPerms Pumpkin v0.4.0` | `nightly` | the wasm component, plus `SHA256SUMS` |
+| `stonyperms-gate` | `v0.5.5` | `StonyPerms Gate v0.5.5` | none | none |
+| `stonyperms-java` | `v0.5.5` | `StonyPerms Java v0.5.5` | `nightly` | one jar per Gradle module, plus `SHA256SUMS` |
+| `stonyperms-pumpkin` | `v0.5.5` | `StonyPerms Pumpkin v0.5.5` | `nightly` | the wasm component, plus `SHA256SUMS` |
 
 ## Two numbers that are not this one
 
 The **spec schema** (`spec/SPEC.md`, `schemaVersion = 1`, [`api.SchemaVersion`](../api/server.go))
-and the **config schema** ([`CurrentConfigVersion`](../config.go), `4`, in `stonyperms.toml`)
+and the **config schema** ([`CurrentConfigVersion`](../config.go), `5`, in `stonyperms.toml`)
 are data-contract versions. They move when the wire format or the config file changes, on
-their own schedule, and no build or check compares them with the product version. A `0.4.0`
-release still speaks schema `1` and reads config schema `4`.
+their own schedule, and no build or check compares them with the product version. A `0.5.5`
+release still speaks schema `1` and reads config schema `5`.
 
 ### There is no asset, and the release is complete anyway
 

@@ -377,6 +377,74 @@
     return prefix + bytesToBase64Url(new Uint8Array(buf));
   }
 
+  function validateStandaloneImportCode(code) {
+    const trimmed = String(code || '').trim();
+    if (trimmed.startsWith('sp2_')) {
+      throw new Error('Delta-only sp2_ codes cannot be opened standalone without a base snapshot. Apply them in-game with /sp applyedits <code>.');
+    }
+    return trimmed;
+  }
+
+  function resolveNewUserEntry(users, rawUsername, rawUuid, defaultGroup) {
+    const username = String(rawUsername || '').trim();
+    const trimmedUuid = String(rawUuid || '').trim();
+    if (!username && !trimmedUuid) return { error: 'Provide username or UUID' };
+    const list = Array.isArray(users) ? users : [];
+    if (username && !trimmedUuid) {
+      const nameLower = username.toLowerCase();
+      if (list.some(u => String(u.username || '').toLowerCase() === nameLower)) {
+        return { error: 'User already exists' };
+      }
+    }
+    const id = trimmedUuid || offlinePlayerUuid(username);
+    const idLower = id.toLowerCase();
+    if (list.some(u => String(u.uuid || '').toLowerCase() === idLower)) {
+      return { error: 'User already exists' };
+    }
+    return {
+      user: {
+        uuid: id,
+        username: username || id,
+        primaryGroup: defaultGroup || 'default',
+        parents: [],
+        nodes: [],
+        meta: {},
+        metaEntries: [],
+        prefixes: [],
+        suffixes: []
+      }
+    };
+  }
+
+  function applyMetaDockEntry(entity, metaKey, value, expiry, ctxs) {
+    const mk = String(metaKey || '').trim();
+    entity.metaEntries = entity.metaEntries || [];
+    const ctxKey = JSON.stringify(Object.keys(ctxs || {}).sort().map(k => [k, ctxs[k]]));
+    const isGlobal = !ctxs;
+    if (isGlobal && expiry) {
+      // Adding a temp global meta entry must not delete an existing permanent entity.meta[k] entry.
+      entity.metaEntries = entity.metaEntries.filter(me => {
+        const sameKey = String(me.key || '').toLowerCase() === mk.toLowerCase();
+        const meCtxKey = JSON.stringify(Object.keys(me.contexts || {}).sort().map(k => [k, me.contexts[k]]));
+        const meTemp = Boolean(me.expiry && me.expiry > 0);
+        return !(sameKey && meCtxKey === ctxKey && meTemp);
+      });
+      entity.metaEntries.push({ key: mk, value, expiry });
+      return;
+    }
+    entity.metaEntries = entity.metaEntries.filter(me => {
+      const sameKey = String(me.key || '').toLowerCase() === mk.toLowerCase();
+      const meCtxKey = JSON.stringify(Object.keys(me.contexts || {}).sort().map(k => [k, me.contexts[k]]));
+      return !(sameKey && meCtxKey === ctxKey);
+    });
+    entity.metaEntries.push({ key: mk, value, ...(expiry ? { expiry } : {}), ...(ctxs ? { contexts: ctxs } : {}) });
+    if (isGlobal && !expiry) {
+      deleteMetaKeyCaseInsensitive(entity.meta, mk);
+      entity.meta = entity.meta || {};
+      entity.meta[mk] = value;
+    }
+  }
+
   async function decodePortableSp1(code) {
     const trimmed = String(code || '').trim();
     if (!trimmed.startsWith('sp1_') && !trimmed.startsWith('sp2_')) {
@@ -647,7 +715,7 @@
     }
     const ts = Date.parse(raw);
     if (!Number.isNaN(ts)) return Math.floor(ts / 1000);
-    return 0;
+    return null;
   }
 
   function formatExpiry(unixSec) {
@@ -2768,7 +2836,8 @@
       const raw = document.getElementById('import-text').value.trim();
       if (!raw) return;
       try {
-        const parsed = raw.startsWith('sp1_') ? await decodePortableSp1(raw) : JSON.parse(raw);
+        const checked = validateStandaloneImportCode(raw);
+        const parsed = checked.startsWith('sp1_') ? await decodePortableSp1(checked) : JSON.parse(checked);
         if (!parsed.groups && !parsed.users) throw new Error('Missing groups or users arrays');
         const wrapped = parsed.metadata ? parsed : {
           token: 'imported',
@@ -2964,14 +3033,15 @@
     document.getElementById('cu-submit').onclick = () => {
       const username = document.getElementById('cu-name').value.trim();
       const rawUuid = document.getElementById('cu-uuid').value.trim();
-      if (!username && !rawUuid) return toast('Provide username or UUID', true);
-      const id = rawUuid || offlinePlayerUuid(username);
-      if (STATE.editor.users.some(u => u.uuid === id)) return toast('User already exists', true);
-      STATE.editor.users.push({
-        uuid: id, username: username || id, primaryGroup: (STATE.editor.metadata && STATE.editor.metadata.defaultGroup) || 'default',
-        parents: [], nodes: [], meta: {}, metaEntries: [], prefixes: [], suffixes: []
-      });
-      STATE.deletedUsers.delete(id);
+      const defaultGroup = (STATE.editor.metadata && STATE.editor.metadata.defaultGroup) || 'default';
+      const result = resolveNewUserEntry(STATE.editor.users, username, rawUuid, defaultGroup);
+      if (result.error) return toast(result.error, true);
+      const id = result.user.uuid;
+      const idLower = id.toLowerCase();
+      STATE.editor.users.push(result.user);
+      for (const delId of Array.from(STATE.deletedUsers)) {
+        if (String(delId || '').toLowerCase() === idLower) STATE.deletedUsers.delete(delId);
+      }
       STATE.selected = { type: 'user', id };
       markDirty();
       closeModal();
@@ -3077,6 +3147,7 @@
 
     document.getElementById('en-save').onclick = () => {
       const nextExp = parseExpiryInput(expIn.value);
+      if (nextExp === null) return toast('Invalid expiry format (use e.g. 7d, 1h, unix epoch, or never)', true);
       const nextCtx = parseContextsString(ctxIn.value);
       const k = document.getElementById('en-key').value.trim();
 
@@ -3374,6 +3445,7 @@
         document.querySelectorAll('[data-be-exp]').forEach(btn => { btn.onclick = () => { expIn.value = btn.dataset.beExp; }; });
         document.getElementById('be-ok').onclick = () => {
           const nextExp = parseExpiryInput(expIn.value);
+          if (nextExp === null) return toast('Invalid expiry format (use e.g. 7d, 1h, unix epoch, or never)', true);
           Array.from(STATE.checkedRows).forEach(id => {
             const r = rowById[id];
             if (r && r.ref) {
@@ -3437,6 +3509,7 @@
       const t = STATE.addForm.type;
       const rawKey = STATE.addForm.key.trim();
       const expiry = parseExpiryInput(STATE.addForm.expiry);
+      if (expiry === null) return toast('Invalid expiry format (use e.g. 7d, 1h, unix epoch, or never)', true);
       const ctxs = Object.keys(STATE.addForm.contexts).length ? deepClone(STATE.addForm.contexts) : undefined;
       if (!rawKey && t !== 'WEIGHT') return;
 
@@ -3461,21 +3534,7 @@
       } else if (t === 'META') {
         const mk = STATE.addForm.metaKey.trim();
         if (!mk) return toast('Meta key is required', true);
-        entity.metaEntries = entity.metaEntries || [];
-        const ctxKey = JSON.stringify(Object.keys(ctxs || {}).sort().map(k => [k, ctxs[k]]));
-        entity.metaEntries = entity.metaEntries.filter(me => {
-          const sameKey = String(me.key || '').toLowerCase() === mk.toLowerCase();
-          const meCtxKey = JSON.stringify(Object.keys(me.contexts || {}).sort().map(k => [k, me.contexts[k]]));
-          return !(sameKey && meCtxKey === ctxKey);
-        });
-        entity.metaEntries.push({ key: mk, value: rawKey, ...(expiry ? { expiry } : {}), ...(ctxs ? { contexts: ctxs } : {}) });
-        if (!ctxs) {
-          deleteMetaKeyCaseInsensitive(entity.meta, mk);
-          if (!expiry) {
-            entity.meta = entity.meta || {};
-            entity.meta[mk] = rawKey;
-          }
-        }
+        applyMetaDockEntry(entity, mk, rawKey, expiry, ctxs);
       }
 
       STATE.addForm.key = '';
@@ -3822,7 +3881,8 @@
 
     try {
       if (loc.dataCode && (loc.route === '/editor' || loc.route === '/verbose' || loc.route === '/tree')) {
-        const decoded = await decodePortableSp1(loc.dataCode);
+        const checkedCode = validateStandaloneImportCode(loc.dataCode);
+        const decoded = await decodePortableSp1(checkedCode);
         if (loc.route === '/verbose') { STATE.verbose = decoded; STATE.mode = 'portable'; }
         else if (loc.route === '/tree') { STATE.tree = decoded; STATE.mode = 'portable'; }
         else {

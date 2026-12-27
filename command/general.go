@@ -234,18 +234,30 @@ func HandleSync(mgr *manager.Manager, src command.Source) error {
 
 var (
 	configReloadHookMu sync.RWMutex
-	configReloadHook   func() error
+	configReloadHook   func() (string, error)
 )
 
 // SetConfigReloadHook registers the runtime callback used by /sp reloadconfig
 // to re-read config/stonyperms.toml and apply it to the live manager.
 func SetConfigReloadHook(fn func() error) {
+	if fn == nil {
+		SetConfigReloadHookWithSummary(nil)
+		return
+	}
+	SetConfigReloadHookWithSummary(func() (string, error) {
+		return "", fn()
+	})
+}
+
+// SetConfigReloadHookWithSummary registers a config reload callback that also
+// returns a human-readable summary of applied changes and restart notes.
+func SetConfigReloadHookWithSummary(fn func() (string, error)) {
 	configReloadHookMu.Lock()
 	configReloadHook = fn
 	configReloadHookMu.Unlock()
 }
 
-func currentConfigReloadHook() func() error {
+func currentConfigReloadHook() func() (string, error) {
 	configReloadHookMu.RLock()
 	defer configReloadHookMu.RUnlock()
 	return configReloadHook
@@ -261,13 +273,17 @@ func HandleReloadConfig(mgr *manager.Manager, src command.Source) error {
 		}
 		return src.SendMessage(Msg(Prefix + "&7Reloaded storage data (no config reload hook is registered).&r"))
 	}
-	if err := hook(); err != nil {
+	summary, err := hook()
+	if err != nil {
 		return src.SendMessage(Msg(Prefix+"&cFailed to reload configuration: %v&r", err))
 	}
 	if err := mgr.Reload(); err != nil {
 		return src.SendMessage(Msg(Prefix+"&cConfiguration reloaded, but failed to reload storage data: %v&r", err))
 	}
 	mgr.LogAction(getActorName(src), "general", "system", "Reloaded configuration from config/stonyperms.toml")
+	if strings.TrimSpace(summary) != "" {
+		return src.SendMessage(Msg(Prefix+"&aReloaded configuration and permissions data!&r &7%s&r", summary))
+	}
 	return src.SendMessage(Msg(Prefix + "&aReloaded configuration and permissions data!&r"))
 }
 

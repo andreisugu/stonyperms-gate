@@ -306,6 +306,57 @@ func TestTrackEditorURLAndExtendedPotentialContexts(t *testing.T) {
 	}
 }
 
+func TestApplyEditorPayloadCascadesDeletedGroups(t *testing.T) {
+	mgr := newWebTestManager(t)
+
+	_, _ = mgr.CreateGroup("member", 0, "Member")
+	mgr.SetDefaultGroup("member")
+
+	vip, _ := mgr.CreateGroup("vip", 50, "VIP")
+	_ = vip
+	staff, _ := mgr.CreateGroup("staff", 80, "Staff")
+	staffCopy := mgr.GetGroupCopy(staff.Name)
+	staffCopy.AddParent(model.NewInheritance("vip"))
+	staffCopy.AddParent(model.NewInheritance("member"))
+	if err := mgr.SaveGroup(staffCopy); err != nil {
+		t.Fatalf("save staff: %v", err)
+	}
+
+	tr, _ := mgr.CreateTrack("donors")
+	trCopy := mgr.GetTrackCopy(tr.Name)
+	trCopy.Groups = []string{"member", "vip", "staff"}
+	if err := mgr.SaveTrack(trCopy); err != nil {
+		t.Fatalf("save track: %v", err)
+	}
+
+	uid := uuid.New()
+	_ = mgr.GetOrCreateUser(uid, "CascadeUser")
+	u := mgr.GetUserCopy(uid)
+	u.PrimaryGroup = "vip"
+	u.AddParent(model.NewInheritance("vip"))
+	u.AddParent(model.NewInheritance("member"))
+	if err := mgr.SaveUser(u); err != nil {
+		t.Fatalf("save user: %v", err)
+	}
+
+	if _, err := mgr.ApplyEditorPayload("web", EditorSavePayload{DeletedGroups: []string{"vip"}}); err != nil {
+		t.Fatalf("ApplyEditorPayload delete vip: %v", err)
+	}
+
+	if mgr.GetGroup("vip") != nil {
+		t.Fatal("expected vip deleted")
+	}
+	if got := mgr.GetGroup("staff"); got == nil || hasInheritanceRef(got.Parents, "vip") {
+		t.Fatalf("expected vip cascaded out of staff parents, got %+v", got)
+	}
+	if got := mgr.GetTrack("donors"); got == nil || hasTrackGroupRef(got.Groups, "vip") {
+		t.Fatalf("expected vip cascaded out of donors track, got %+v", got)
+	}
+	if got := mgr.GetUser(uid); got == nil || got.PrimaryGroup != "member" || hasInheritanceRef(got.Parents, "vip") {
+		t.Fatalf("expected user primaryGroup reset to member and vip parent removed, got %+v", got)
+	}
+}
+
 func containsString(items []string, want string) bool {
 	for _, it := range items {
 		if it == want {

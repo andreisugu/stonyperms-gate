@@ -292,6 +292,11 @@ func (s *Server) Start(ctx context.Context) error {
 		}
 	}()
 
+	if !IsLoopbackListen(s.opts.Listen) && s.opts.TLSCertFile == "" {
+		s.log.Info("WARNING: HTTP API is binding plain HTTP on a non-loopback address; enable TLS or restrict to a private tailnet/WireGuard interface",
+			"addr", ln.Addr().String(),
+		)
+	}
 	s.log.Info("HTTP API listening",
 		"addr", ln.Addr().String(),
 		"tls", s.opts.TLSCertFile != "",
@@ -742,19 +747,24 @@ func (s *Server) handleTrack(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, trackResponse{Revision: revision, Track: track})
 }
 
-func validateListen(addr string, allowRemote bool) error {
+// IsLoopbackListen reports whether addr targets a loopback host or IP.
+func IsLoopbackListen(addr string) bool {
 	host, _, err := net.SplitHostPort(addr)
 	if err != nil {
-		return fmt.Errorf("api: invalid listen address %q: %w", addr, err)
-	}
-	if allowRemote {
-		return nil
+		return false
 	}
 	if loopbackHosts[strings.ToLower(host)] {
-		return nil
+		return true
 	}
 	ip := net.ParseIP(host)
-	if ip != nil && ip.IsLoopback() {
+	return ip != nil && ip.IsLoopback()
+}
+
+func validateListen(addr string, allowRemote bool) error {
+	if _, _, err := net.SplitHostPort(addr); err != nil {
+		return fmt.Errorf("api: invalid listen address %q: %w", addr, err)
+	}
+	if allowRemote || IsLoopbackListen(addr) {
 		return nil
 	}
 	return fmt.Errorf("api: refusing non-loopback listen address %q without allow_remote", addr)

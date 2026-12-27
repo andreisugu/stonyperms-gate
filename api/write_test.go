@@ -1138,3 +1138,33 @@ func TestParentSetContextualPreservesOtherContextsAndPrimary(t *testing.T) {
 		t.Fatalf("unexpected parents after contextual set: %+v", u.Parents)
 	}
 }
+
+func TestTrackEndpointsDoNotCreateEmptyUserOnFailure(t *testing.T) {
+	srv, mgr := newWriteTestServer(t)
+	h := srv.Handler()
+
+	tr, _ := mgr.CreateTrack("empty_track")
+	_ = tr
+	tr2, _ := mgr.CreateTrack("valid_track")
+	_ = tr2.Append("default")
+	_ = mgr.SaveTrack(tr2)
+
+	missingID := uuid.New()
+	r1 := doWriteRequest(t, h, http.MethodPost, "/v1/users/"+missingID.String()+"/promote", testWriteToken, "ops", "", []byte(`{"track":"missing_track"}`))
+	assertErrorCode(t, r1, http.StatusNotFound, "track_not_found")
+	if mgr.GetUser(missingID) != nil {
+		t.Fatal("promote against missing track persisted empty user")
+	}
+
+	r2 := doWriteRequest(t, h, http.MethodPost, "/v1/users/"+missingID.String()+"/promote", testWriteToken, "ops", "", []byte(`{"track":"empty_track"}`))
+	assertErrorCode(t, r2, http.StatusConflict, "track_conflict")
+	if mgr.GetUser(missingID) != nil {
+		t.Fatal("promote against empty track persisted empty user")
+	}
+
+	r3 := doWriteRequest(t, h, http.MethodPost, "/v1/users/"+missingID.String()+"/tracks/valid_track", testWriteToken, "ops", "", []byte(`{"group":"nonexistent"}`))
+	assertErrorCode(t, r3, http.StatusNotFound, "group_not_found")
+	if mgr.GetUser(missingID) != nil {
+		t.Fatal("set track with missing group persisted empty user")
+	}
+}

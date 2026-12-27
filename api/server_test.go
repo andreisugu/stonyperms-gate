@@ -445,6 +445,15 @@ func TestLoadToken(t *testing.T) {
 	}
 }
 
+func TestIsLoopbackListen(t *testing.T) {
+	if !IsLoopbackListen("127.0.0.1:8737") || !IsLoopbackListen("localhost:8737") || !IsLoopbackListen("[::1]:8737") {
+		t.Fatal("expected loopback addresses to return true")
+	}
+	if IsLoopbackListen("0.0.0.0:8737") || IsLoopbackListen("10.0.0.5:8737") || IsLoopbackListen("[::]:8737") {
+		t.Fatal("expected non-loopback addresses to return false")
+	}
+}
+
 func hasNode(nodes []nodeDTO, key string, value bool, source string) bool {
 	for _, n := range nodes {
 		if n.Key == key && n.Value == value && n.Source == source {

@@ -161,7 +161,7 @@ StonyPerms supports flat-file JSON alongside three pure-Go (`CGO_ENABLED=0` comp
 | Backend (`storage_type`) | Driver | Notes |
 | :--- | :--- | :--- |
 | **`json`** *(default)* | Built-in atomic JSON | Stores `groups.json`, `tracks.json`, `logs.json`, and `users/<uuid>.json` under `storage_dir`. Zero external services needed. |
-| **`sqlite`** / `sqlite3` | `modernc.org/sqlite` `v1.62.0` | Pure-Go embedded SQLite (`<storage_dir>/stonyperms.db` by default, or `[database].file`) with `WAL` journal mode and `foreign_keys=ON`. |
+| **`sqlite`** / `sqlite3` | `modernc.org/sqlite` `v1.62.0` | Pure-Go embedded SQLite (`<storage_dir>/stonyperms.db` by default, or `[standalone.database].file`) with `WAL` journal mode and `foreign_keys=ON`. |
 | **`mariadb`** / **`mysql`** | `go-sql-driver/mysql` `v1.10.2` | Pure-Go MariaDB / MySQL wire driver using InnoDB tables and `utf8mb4_bin` collation on `meta_key` columns to preserve exact metadata key casing. |
 | **`postgresql`** / `postgres` | `jackc/pgx/v5` `v5.13.0` | Pure-Go PostgreSQL driver using `BIGSERIAL` log IDs, transactional upserts, and standard TLS/SSL modes (`disable`, `prefer`, `require`, `verify-ca`, `verify-full`, `skip-verify`). |
 
@@ -173,7 +173,7 @@ Database passwords are resolved in priority order without committing secrets to 
 
 ### Migrating Between Backends
 1. Export your current dataset (works from JSON or SQL): `/sp export backup.json` *(or `.json.gz`)*.
-2. Update `storage_type` and `[database]` in `config/stonyperms.toml` and restart Gate.
+2. Update `storage_type` and `[standalone.database]` in `config/stonyperms.toml` and restart Gate.
 3. Restore cleanly into the new backend: `/sp import backup.json confirm`.
 
 ---
@@ -255,11 +255,11 @@ connect_timeout_seconds = 5
 [standalone.stack]
 prefix_enabled = false
 prefix_start_spacer = ""
-prefix_mid_spacer = ""
+prefix_mid_spacer = " "
 prefix_end_spacer = ""
 suffix_enabled = false
 suffix_start_spacer = ""
-suffix_mid_spacer = ""
+suffix_mid_spacer = " "
 suffix_end_spacer = ""
 deduplicate = true
 

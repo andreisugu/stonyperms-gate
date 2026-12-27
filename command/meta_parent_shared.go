@@ -1076,18 +1076,28 @@ func handleSubjectAffixSet(mgr *manager.Manager, src command.Source, subj permSu
 	}
 
 	if replaceCtx {
-		if temporary && mod != model.TempModifierReplace {
+		if temporary {
 			existing := subj.Prefixes()
 			if isSuffix {
 				existing = subj.Suffixes()
 			}
 			for _, cur := range existing {
-				if cur.Priority == priority && !cur.IsExpired(now) && model.SameContexts(cur.Contexts, contexts) {
-					if mod == model.TempModifierDeny {
-						return src.SendMessage(Msg(Prefix+"&cCannot set temp %s: %v&r", affixName, model.ErrTempEntryExists))
-					}
-					if mod == model.TempModifierAccumulate && cur.Expiry > 0 {
+				if cur.IsExpired(now) || !model.SameContexts(cur.Contexts, contexts) {
+					continue
+				}
+				if mod == model.TempModifierDeny && (cur.Priority == priority || cur.Expiry <= 0) {
+					return src.SendMessage(Msg(Prefix+"&cCannot set temp %s: %v&r", affixName, model.ErrTempEntryExists))
+				}
+				if cur.Expiry <= 0 {
+					// Never shorten or overwrite a permanent affix into a temporary one.
+					pm.Expiry = 0
+					break
+				}
+				if cur.Priority == priority {
+					if mod == model.TempModifierAccumulate {
 						pm.Expiry = cur.Expiry + int64(dur.Seconds())
+					} else if mod == model.TempModifierReplace && pm.Expiry > 0 && cur.Expiry > pm.Expiry {
+						pm.Expiry = cur.Expiry
 					}
 					break
 				}

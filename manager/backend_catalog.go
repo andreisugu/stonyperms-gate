@@ -7,6 +7,8 @@ import (
 )
 
 const (
+	maxBackendServers     = 64
+	maxBackendContextKeys = 64
 	maxBackendPermissions = 20000
 	maxBackendContextVals = 5000
 	maxBackendCatalogAge  = 30 * time.Minute
@@ -43,10 +45,13 @@ func (m *Manager) RegisterBackendCatalog(server string, permissions []string, co
 	}
 	sort.Strings(perms)
 
-	ctxOut := make(map[string][]string, len(contexts))
+	ctxOut := make(map[string][]string, min(len(contexts), maxBackendContextKeys))
 	for rawKey, rawValues := range contexts {
 		key := strings.ToLower(strings.TrimSpace(rawKey))
 		if key == "" || len(key) > 64 || hasControlChars(key) {
+			continue
+		}
+		if _, exists := ctxOut[key]; !exists && len(ctxOut) >= maxBackendContextKeys {
 			continue
 		}
 		seen := make(map[string]struct{}, len(rawValues))
@@ -74,11 +79,31 @@ func (m *Manager) RegisterBackendCatalog(server string, permissions []string, co
 	st := m.getWebState()
 	st.mu.Lock()
 	defer st.mu.Unlock()
+	now := time.Now().UTC().Unix()
+	cutoff := now - int64(maxBackendCatalogAge/time.Second)
+	for server, cat := range st.backendCatalogs {
+		if cat.UpdatedAt < cutoff {
+			delete(st.backendCatalogs, server)
+		}
+	}
+	if _, exists := st.backendCatalogs[name]; !exists && len(st.backendCatalogs) >= maxBackendServers {
+		var oldestServer string
+		var oldestAt int64
+		for server, cat := range st.backendCatalogs {
+			if oldestServer == "" || cat.UpdatedAt < oldestAt || (cat.UpdatedAt == oldestAt && server < oldestServer) {
+				oldestServer = server
+				oldestAt = cat.UpdatedAt
+			}
+		}
+		if oldestServer != "" {
+			delete(st.backendCatalogs, oldestServer)
+		}
+	}
 	st.backendCatalogs[name] = BackendCatalog{
 		Server:      name,
 		Permissions: perms,
 		Contexts:    ctxOut,
-		UpdatedAt:   time.Now().UTC().Unix(),
+		UpdatedAt:   now,
 	}
 	return len(perms), len(ctxOut)
 }

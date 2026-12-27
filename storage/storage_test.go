@@ -112,3 +112,22 @@ func TestJSONStorageSurfacesCorruptFiles(t *testing.T) {
 		t.Fatal("expected LoadAll to return an error for corrupt user file")
 	}
 }
+
+func TestJSONStorageRejectsLiteralNullFiles(t *testing.T) {
+	for _, name := range []string{"groups.json", "tracks.json", "logs.json"} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			js, err := NewJSONStorage(dir)
+			if err != nil {
+				t.Fatalf("NewJSONStorage: %v", err)
+			}
+			target := filepath.Join(dir, name)
+			if err := os.WriteFile(target, []byte("  null\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := js.LoadAll(); err == nil {
+				t.Fatalf("expected LoadAll to reject literal JSON null in %s", name)
+			}
+		})
+	}
+}

@@ -459,3 +459,158 @@ func TestPolishRenameAuditDefaultAndGroupMembers(t *testing.T) {
 		t.Fatal("expected renamed group/track and cascaded user preserved on disk reload")
 	}
 }
+
+func TestEvaluateUserAndGatePermissionFuncSyntheticParity(t *testing.T) {
+	store, err := storage.NewJSONStorage(filepath.Join(t.TempDir(), "stonyperms"))
+	if err != nil {
+		t.Fatalf("NewJSONStorage: %v", err)
+	}
+	mgr, err := New(store)
+	if err != nil {
+		t.Fatalf("manager.New: %v", err)
+	}
+	defer mgr.Close()
+
+	_, _ = mgr.CreateGroup("member", 10, "&7Member")
+	memberCopy := mgr.GetGroupCopy("member")
+	memberCopy.AddNode(model.NewNode("test.member.perm", true))
+	if err := mgr.SaveGroup(memberCopy); err != nil {
+		t.Fatalf("save member: %v", err)
+	}
+	_, _ = mgr.CreateGroup("vip", 50, "&aVIP")
+	vipCopy := mgr.GetGroupCopy("vip")
+	vipCopy.AddParent(model.NewInheritance("member"))
+	if err := mgr.SaveGroup(vipCopy); err != nil {
+		t.Fatalf("save vip: %v", err)
+	}
+	mgr.SetDefaultGroup("member")
+
+	// Known user with primary group vip (inheriting member)
+	knownID := uuid.New()
+	_ = mgr.GetOrCreateUser(knownID, "SynUser")
+	u := mgr.GetUserCopy(knownID)
+	u.PrimaryGroup = "vip"
+	u.AddParent(model.NewInheritance("vip"))
+	if err := mgr.SaveUser(u); err != nil {
+		t.Fatalf("save user: %v", err)
+	}
+
+	val, src, _ := mgr.EvaluateUser(knownID, "stonyperms.primarygroup.vip", nil, "member")
+	if val != model.True || src != "synthetic:primarygroup:vip" {
+		t.Fatalf("EvaluateUser primarygroup.vip = (%v, %q), want (true, synthetic:primarygroup:vip)", val, src)
+	}
+	val, src, _ = mgr.EvaluateUser(knownID, "group.member", nil, "member")
+	if val != model.True || src != "synthetic:group:member" {
+		t.Fatalf("EvaluateUser group.member = (%v, %q), want (true, synthetic:group:member)", val, src)
+	}
+	val, src, _ = mgr.EvaluateUser(knownID, "stonyperms.group.vip", nil, "member")
+	if val != model.True || src != "synthetic:group:vip" {
+		t.Fatalf("EvaluateUser stonyperms.group.vip = (%v, %q), want (true, synthetic:group:vip)", val, src)
+	}
+	// bettertab.role.* stays Gate-hook specific, not in EvaluateUser.
+	val, _, _ = mgr.EvaluateUser(knownID, "bettertab.role.vip", nil, "member")
+	if val != model.Undefined {
+		t.Fatalf("EvaluateUser bettertab.role.vip = %v, want undefined", val)
+	}
+
+	// Unknown user in GatePermissionFunc evaluates against configured defaultGroup and records true synthetic source.
+	unknownID := uuid.New()
+	mgr.Engine().StartVerboseRecording("tester", mgr.Engine().SnapshotVerboseRecording().Filter)
+	permFn := mgr.GatePermissionFunc(unknownID, nil)
+	if got := permFn("test.member.perm"); got != permission.True {
+		t.Fatalf("unknown user test.member.perm = %v, want True", got)
+	}
+	if got := permFn("stonyperms.primarygroup.member"); got != permission.True {
+		t.Fatalf("unknown user stonyperms.primarygroup.member = %v, want True", got)
+	}
+	if got := permFn("group.member"); got != permission.True {
+		t.Fatalf("unknown user group.member = %v, want True", got)
+	}
+	if got := permFn("bettertab.role.member"); got != permission.True {
+		t.Fatalf("unknown user bettertab.role.member = %v, want True", got)
+	}
+	rec := mgr.Engine().StopVerboseRecording()
+	if len(rec.Entries) != 4 {
+		t.Fatalf("expected 4 verbose entries (one per check), got %d: %+v", len(rec.Entries), rec.Entries)
+	}
+	if rec.Entries[1].Result != "true" || rec.Entries[1].Source != "synthetic:primarygroup:member" {
+		t.Fatalf("unexpected verbose entry[1]: %+v", rec.Entries[1])
+	}
+	if rec.Entries[2].Result != "true" || rec.Entries[2].Source != "synthetic:group:member" {
+		t.Fatalf("unexpected verbose entry[2]: %+v", rec.Entries[2])
+	}
+	if mgr.GetUser(unknownID) != nil {
+		t.Fatal("GatePermissionFunc must not persist unknown users")
+	}
+}
+
+func TestMutateUserDoesNotPersistMissingUserWhenUnchanged(t *testing.T) {
+	store, err := storage.NewJSONStorage(filepath.Join(t.TempDir(), "stonyperms"))
+	if err != nil {
+		t.Fatalf("NewJSONStorage: %v", err)
+	}
+	mgr, err := New(store)
+	if err != nil {
+		t.Fatalf("manager.New: %v", err)
+	}
+	defer mgr.Close()
+
+	missingID := uuid.New()
+	revBefore := mgr.Revision()
+	got, revAfter, err := mgr.MutateUser(missingID, "Ghost", true, "default", "tester", func(u *model.User) (bool, string, error) {
+		return false, "", nil
+	})
+	if err != nil {
+		t.Fatalf("MutateUser returned unexpected error: %v", err)
+	}
+	if got != nil {
+		t.Fatalf("expected nil user when unchanged missing user, got %+v", got)
+	}
+	if revAfter != revBefore {
+		t.Fatalf("expected revision unchanged (%d), got %d", revBefore, revAfter)
+	}
+	if mgr.GetUser(missingID) != nil {
+		t.Fatal("missing user was published despite changed == false")
+	}
+}
+
+func TestBackendCatalogBoundsAndExpiryPruning(t *testing.T) {
+	store, err := storage.NewJSONStorage(filepath.Join(t.TempDir(), "stonyperms"))
+	if err != nil {
+		t.Fatalf("NewJSONStorage: %v", err)
+	}
+	mgr, err := New(store)
+	if err != nil {
+		t.Fatalf("manager.New: %v", err)
+	}
+	defer mgr.Close()
+
+	// Seed an expired catalog entry and confirm registering a fresh server prunes it.
+	st := mgr.getWebState()
+	st.mu.Lock()
+	st.backendCatalogs["stale"] = BackendCatalog{
+		Server:      "stale",
+		Permissions: []string{"stale.perm"},
+		UpdatedAt:   time.Now().UTC().Add(-maxBackendCatalogAge - time.Minute).Unix(),
+	}
+	st.mu.Unlock()
+
+	manyContexts := make(map[string][]string, maxBackendContextKeys+16)
+	for i := 0; i < maxBackendContextKeys+16; i++ {
+		manyContexts[uuid.New().String()[:8]] = []string{"val"}
+	}
+	_, ctxCount := mgr.RegisterBackendCatalog("srv-0", []string{"p.0"}, manyContexts)
+	if ctxCount != maxBackendContextKeys {
+		t.Fatalf("context key count = %d, want capped %d", ctxCount, maxBackendContextKeys)
+	}
+	if _, stillPresent := mgr.BackendCatalogs()["stale"]; stillPresent {
+		t.Fatal("expected expired backend catalog entry to be pruned on write")
+	}
+
+	for i := 1; i <= maxBackendServers+10; i++ {
+		mgr.RegisterBackendCatalog(uuid.New().String()[:8], []string{"p.x"}, nil)
+	}
+	if got := len(mgr.BackendCatalogs()); got != maxBackendServers {
+		t.Fatalf("backend catalog server count = %d, want capped %d", got, maxBackendServers)
+	}
+}

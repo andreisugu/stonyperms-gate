@@ -148,9 +148,8 @@ func ConvertLuckPermsExport(data []byte) (*ExportBundle, error) {
 		}
 		lpUser := doc.Users[rawID]
 		u := model.NewUser(parsedID, strings.TrimSpace(lpUser.Username))
-		if pg := strings.ToLower(strings.TrimSpace(lpUser.PrimaryGroup)); pg != "" {
-			u.PrimaryGroup = pg
-		}
+		// Leave omitted primaryGroup empty so the caller fills in the configured defaultGroup.
+		u.PrimaryGroup = strings.ToLower(strings.TrimSpace(lpUser.PrimaryGroup))
 		for _, n := range lpUser.Nodes {
 			applyLuckPermsNodeToUser(u, n)
 		}
