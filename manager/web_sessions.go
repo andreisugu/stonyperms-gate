@@ -19,6 +19,7 @@ import (
 
 	"github.com/andreisugu/stonyperms-gate/engine"
 	"github.com/andreisugu/stonyperms-gate/model"
+	"github.com/andreisugu/stonyperms-gate/storage"
 )
 
 const (
@@ -748,13 +749,27 @@ func (m *Manager) ApplyEditorPayload(actor string, payload EditorSavePayload) (E
 		return EditorApplySummary{}, ErrInheritanceCycle
 	}
 
+	nextGroups := make(map[string]*model.Group, len(m.groups))
+	for name, g := range m.groups {
+		nextGroups[name] = g
+	}
+	nextTracks := make(map[string]*model.Track, len(m.tracks))
+	for name, t := range m.tracks {
+		nextTracks[name] = t
+	}
+	nextUsers := make(map[uuid.UUID]*model.User, len(m.users))
+	for id, u := range m.users {
+		nextUsers[id] = u
+	}
+
 	var summary EditorApplySummary
 	summary.Applied = true
 	var diff []string
+	changes := storage.StorageChanges{}
 
-	// Persist groups
+	// Stage groups
 	for _, g := range cleanGroups {
-		existing := m.groups[g.Name]
+		existing := nextGroups[g.Name]
 		if existing != nil && editorGroupEqual(existing, g) {
 			continue
 		}
@@ -763,27 +778,23 @@ func (m *Manager) ApplyEditorPayload(actor string, payload EditorSavePayload) (E
 		} else {
 			diff = append(diff, diffGroup(existing, g)...)
 		}
-		if err := m.storage.SaveGroup(g); err != nil {
-			return EditorApplySummary{}, err
-		}
-		m.groups[g.Name] = g
+		changes.SaveGroups = append(changes.SaveGroups, g)
+		nextGroups[g.Name] = g
 		summary.GroupsUpdated++
 	}
 	for _, name := range normalizedDelGroups {
-		if _, exists := m.groups[name]; !exists {
+		if _, exists := nextGroups[name]; !exists {
 			continue
 		}
 		diff = append(diff, "- group "+name)
-		if err := m.storage.DeleteGroup(name); err != nil {
-			return EditorApplySummary{}, err
-		}
-		delete(m.groups, name)
+		changes.DeleteGroups = append(changes.DeleteGroups, name)
+		delete(nextGroups, name)
 		summary.GroupsDeleted++
 	}
 
-	// Persist tracks
+	// Stage tracks
 	for _, t := range cleanTracks {
-		existing := m.tracks[t.Name]
+		existing := nextTracks[t.Name]
 		if existing != nil && editorTrackEqual(existing, t) {
 			continue
 		}
@@ -792,27 +803,23 @@ func (m *Manager) ApplyEditorPayload(actor string, payload EditorSavePayload) (E
 		} else {
 			diff = append(diff, diffTrack(existing, t)...)
 		}
-		if err := m.storage.SaveTrack(t); err != nil {
-			return EditorApplySummary{}, err
-		}
-		m.tracks[t.Name] = t
+		changes.SaveTracks = append(changes.SaveTracks, t)
+		nextTracks[t.Name] = t
 		summary.TracksUpdated++
 	}
 	for _, name := range normalizedDelTracks {
-		if _, exists := m.tracks[name]; !exists {
+		if _, exists := nextTracks[name]; !exists {
 			continue
 		}
 		diff = append(diff, "- track "+name)
-		if err := m.storage.DeleteTrack(name); err != nil {
-			return EditorApplySummary{}, err
-		}
-		delete(m.tracks, name)
+		changes.DeleteTracks = append(changes.DeleteTracks, name)
+		delete(nextTracks, name)
 		summary.TracksDeleted++
 	}
 
-	// Persist users
+	// Stage users
 	for _, u := range cleanUsers {
-		existing := m.users[u.UUID]
+		existing := nextUsers[u.UUID]
 		if existing != nil && editorUserEqual(existing, u) {
 			continue
 		}
@@ -821,32 +828,42 @@ func (m *Manager) ApplyEditorPayload(actor string, payload EditorSavePayload) (E
 		} else {
 			diff = append(diff, diffUser(existing, u)...)
 		}
-		if err := m.storage.SaveUser(u); err != nil {
-			return EditorApplySummary{}, err
-		}
-		if existing != nil && existing.Username != "" && !strings.EqualFold(existing.Username, u.Username) {
-			delete(m.nameToUUID, strings.ToLower(existing.Username))
-		}
-		m.users[u.UUID] = u
-		if u.Username != "" {
-			m.nameToUUID[strings.ToLower(u.Username)] = u.UUID
-		}
+		changes.SaveUsers = append(changes.SaveUsers, u)
+		nextUsers[u.UUID] = u
 		summary.UsersUpdated++
 	}
+	delUserIDs := make([]uuid.UUID, 0, len(delUserSet))
 	for id := range delUserSet {
-		existing, exists := m.users[id]
+		delUserIDs = append(delUserIDs, id)
+	}
+	sort.Slice(delUserIDs, func(i, j int) bool { return delUserIDs[i].String() < delUserIDs[j].String() })
+	for _, id := range delUserIDs {
+		existing, exists := nextUsers[id]
 		if !exists || existing == nil {
 			continue
 		}
 		diff = append(diff, "- user "+existing.Username)
-		if err := m.storage.DeleteUser(id); err != nil {
+		changes.DeleteUsers = append(changes.DeleteUsers, id)
+		delete(nextUsers, id)
+		summary.UsersDeleted++
+	}
+
+	if len(changes.SaveGroups)+len(changes.DeleteGroups)+
+		len(changes.SaveTracks)+len(changes.DeleteTracks)+
+		len(changes.SaveUsers)+len(changes.DeleteUsers) > 0 {
+		if err := storage.ApplyChanges(m.storage, changes); err != nil {
 			return EditorApplySummary{}, err
 		}
-		if existing.Username != "" {
-			delete(m.nameToUUID, strings.ToLower(existing.Username))
+		nextNameToUUID := make(map[string]uuid.UUID, len(nextUsers))
+		for id, u := range nextUsers {
+			if u != nil && u.Username != "" {
+				nextNameToUUID[strings.ToLower(u.Username)] = id
+			}
 		}
-		delete(m.users, id)
-		summary.UsersDeleted++
+		m.groups = nextGroups
+		m.tracks = nextTracks
+		m.users = nextUsers
+		m.nameToUUID = nextNameToUUID
 	}
 
 	totalChanges := summary.GroupsUpdated + summary.GroupsDeleted +

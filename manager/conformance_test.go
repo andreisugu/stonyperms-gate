@@ -152,6 +152,42 @@ func TestSpecConformanceEval(t *testing.T) {
 	}
 }
 
+func TestSpecConformanceOfflineUUIDs(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "spec", "conformance", "offline_uuids.json"))
+	if err != nil {
+		t.Fatalf("read offline_uuids.json: %v", err)
+	}
+	var doc struct {
+		Vectors []struct {
+			Name string `json:"name"`
+			UUID string `json:"uuid"`
+		} `json:"vectors"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatalf("parse offline_uuids.json: %v", err)
+	}
+	if len(doc.Vectors) == 0 {
+		t.Fatal("offline_uuids.json has no vectors")
+	}
+	seen := make(map[string]string, len(doc.Vectors))
+	for _, v := range doc.Vectors {
+		got := model.OfflinePlayerUUID(v.Name)
+		if got.String() != v.UUID {
+			t.Fatalf("OfflinePlayerUUID(%q) = %s, want %s", v.Name, got, v.UUID)
+		}
+		if got.Version() != 3 {
+			t.Fatalf("OfflinePlayerUUID(%q) version = %d, want 3", v.Name, got.Version())
+		}
+		if got.Variant() != uuid.RFC4122 {
+			t.Fatalf("OfflinePlayerUUID(%q) variant = %v, want RFC4122", v.Name, got.Variant())
+		}
+		if prev, dup := seen[v.UUID]; dup {
+			t.Fatalf("%q and %q share UUID %s (exact-case hashing broken)", prev, v.Name, v.UUID)
+		}
+		seen[v.UUID] = v.Name
+	}
+}
+
 func TestSpecConformanceMutations(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("..", "spec", "conformance", "mutations.json"))
 	if err != nil {

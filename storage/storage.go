@@ -14,6 +14,67 @@ type DataBundle struct {
 	Logs   []model.LogEntry
 }
 
+// StorageChanges is a staged set of entity mutations that can be persisted in
+// one batch. Providers that support transactions persist the entire set
+// atomically so a mid-operation failure never leaves torn partial state.
+type StorageChanges struct {
+	SaveUsers    []*model.User
+	DeleteUsers  []uuid.UUID
+	SaveGroups   []*model.Group
+	DeleteGroups []string
+	SaveTracks   []*model.Track
+	DeleteTracks []string
+}
+
+// BatchStorage is implemented by storage providers that can persist a set of
+// entity mutations atomically (for example inside one SQL transaction).
+type BatchStorage interface {
+	ApplyChanges(changes StorageChanges) error
+}
+
+// ApplyChanges persists a staged mutation set. Providers implementing
+// BatchStorage run it atomically; all other providers fall back to sequential
+// per-entity calls in a deterministic order.
+func ApplyChanges(store StorageProvider, changes StorageChanges) error {
+	if store == nil {
+		return nil
+	}
+	if batch, ok := store.(BatchStorage); ok {
+		return batch.ApplyChanges(changes)
+	}
+	for _, g := range changes.SaveGroups {
+		if err := store.SaveGroup(g); err != nil {
+			return err
+		}
+	}
+	for _, t := range changes.SaveTracks {
+		if err := store.SaveTrack(t); err != nil {
+			return err
+		}
+	}
+	for _, u := range changes.SaveUsers {
+		if err := store.SaveUser(u); err != nil {
+			return err
+		}
+	}
+	for _, id := range changes.DeleteUsers {
+		if err := store.DeleteUser(id); err != nil {
+			return err
+		}
+	}
+	for _, name := range changes.DeleteTracks {
+		if err := store.DeleteTrack(name); err != nil {
+			return err
+		}
+	}
+	for _, name := range changes.DeleteGroups {
+		if err := store.DeleteGroup(name); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // StorageProvider abstracts the persistence layer for StonyPerms.
 type StorageProvider interface {
 	// LoadAll loads all users, groups, tracks, and logs from persistent storage.

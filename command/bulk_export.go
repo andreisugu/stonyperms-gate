@@ -15,11 +15,15 @@ import (
 	"github.com/andreisugu/stonyperms-gate/manager"
 )
 
-const bulkConfirmTTL = 60 * time.Second
+const (
+	bulkConfirmTTL        = 60 * time.Second
+	maxPendingBulkUpdates = 256
+)
 
 type pendingBulkEntry struct {
 	opts      manager.BulkUpdateOptions
 	summary   manager.BulkUpdateSummary
+	actor     string
 	expiresAt time.Time
 }
 
@@ -28,46 +32,74 @@ var (
 	pendingBulkUpdates = make(map[string]pendingBulkEntry)
 )
 
-func storePendingBulk(opts manager.BulkUpdateOptions, summary manager.BulkUpdateSummary) string {
-	var b [3]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		b[0] = byte(time.Now().UnixNano())
-		b[1] = byte(time.Now().UnixNano() >> 8)
-		b[2] = byte(time.Now().UnixNano() >> 16)
-	}
-	code := strings.ToLower(hex.EncodeToString(b[:]))
-
-	now := time.Now()
-	pendingBulkMu.Lock()
+func prunePendingBulkLocked(now time.Time) {
 	for k, v := range pendingBulkUpdates {
 		if !now.Before(v.expiresAt) {
 			delete(pendingBulkUpdates, k)
 		}
 	}
+	for len(pendingBulkUpdates) >= maxPendingBulkUpdates {
+		oldestKey := ""
+		var oldest time.Time
+		for k, v := range pendingBulkUpdates {
+			if oldestKey == "" || v.expiresAt.Before(oldest) {
+				oldestKey = k
+				oldest = v.expiresAt
+			}
+		}
+		if oldestKey == "" {
+			break
+		}
+		delete(pendingBulkUpdates, oldestKey)
+	}
+}
+
+func storePendingBulk(opts manager.BulkUpdateOptions, summary manager.BulkUpdateSummary, actor string) string {
+	now := time.Now()
+	pendingBulkMu.Lock()
+	prunePendingBulkLocked(now)
+	code := ""
+	for attempt := 0; attempt < 8; attempt++ {
+		var b [3]byte
+		if _, err := rand.Read(b[:]); err != nil {
+			b[0] = byte(time.Now().UnixNano())
+			b[1] = byte(time.Now().UnixNano() >> 8)
+			b[2] = byte(time.Now().UnixNano() >> 16)
+		}
+		candidate := strings.ToLower(hex.EncodeToString(b[:]))
+		if _, exists := pendingBulkUpdates[candidate]; !exists {
+			code = candidate
+			break
+		}
+	}
+	if code == "" {
+		code = strings.ToLower(hex.EncodeToString([]byte(time.Now().UTC().Format("150405"))))
+	}
 	pendingBulkUpdates[code] = pendingBulkEntry{
 		opts:      opts,
 		summary:   summary,
+		actor:     strings.TrimSpace(actor),
 		expiresAt: now.Add(bulkConfirmTTL),
 	}
 	pendingBulkMu.Unlock()
 	return code
 }
 
-func takePendingBulk(code string) (pendingBulkEntry, bool) {
+func takePendingBulk(code string, actor string) (pendingBulkEntry, bool) {
 	key := strings.ToLower(strings.TrimSpace(code))
 	now := time.Now()
 	pendingBulkMu.Lock()
 	defer pendingBulkMu.Unlock()
-	for k, v := range pendingBulkUpdates {
-		if !now.Before(v.expiresAt) {
-			delete(pendingBulkUpdates, k)
-		}
-	}
+	prunePendingBulkLocked(now)
 	entry, ok := pendingBulkUpdates[key]
-	if ok {
-		delete(pendingBulkUpdates, key)
+	if !ok {
+		return pendingBulkEntry{}, false
 	}
-	return entry, ok
+	if !strings.EqualFold(strings.TrimSpace(entry.actor), strings.TrimSpace(actor)) {
+		return pendingBulkEntry{}, false
+	}
+	delete(pendingBulkUpdates, key)
+	return entry, true
 }
 
 // HandleSearch executes /sp search <permission|group.<group>> [page].
@@ -158,7 +190,7 @@ func HandleBulkUpdate(mgr *manager.Manager, src command.Source, args []string) e
 		if len(args) < 2 {
 			return src.SendMessage(Msg(Prefix + "&cUsage: /sp bulkupdate confirm <code>&r"))
 		}
-		entry, ok := takePendingBulk(args[1])
+		entry, ok := takePendingBulk(args[1], getActorName(src))
 		if !ok {
 			return src.SendMessage(Msg(Prefix + "&cInvalid or expired confirmation code (codes expire after 60s).&r"))
 		}
@@ -227,7 +259,7 @@ func HandleBulkUpdate(mgr *manager.Manager, src command.Source, args []string) e
 		return src.SendMessage(Msg(Prefix + "&7Bulk update preview: &e0&7 matching nodes found; nothing to change.&r"))
 	}
 
-	code := storePendingBulk(opts, preview)
+	code := storePendingBulk(opts, preview, getActorName(src))
 	_ = src.SendMessage(Msg(Prefix+"&eBulk update preview (expires in 60s): &b%d&e groups, &b%d&e users, &a%d&e nodes matched.&r", preview.GroupsChanged, preview.UsersChanged, preview.NodesAffected))
 	_ = src.SendMessage(ClickableRunCmd(fmt.Sprintf("&8[&aConfirm Bulk Update: &f/sp bulkupdate confirm %s&8]&r", code), "/sp bulkupdate confirm "+code, "&eClick to apply this bulk update"))
 	return nil

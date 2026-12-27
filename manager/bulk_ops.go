@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/andreisugu/stonyperms-gate/model"
+	"github.com/andreisugu/stonyperms-gate/storage"
 )
 
 const (
@@ -353,17 +354,12 @@ func (m *Manager) runBulkUpdate(opts BulkUpdateOptions, actor string, dryRun boo
 		return summary, nil
 	}
 
-	for _, g := range changedGroups {
-		if saveErr := m.storage.SaveGroup(g); saveErr != nil {
-			m.mu.Unlock()
-			return BulkUpdateSummary{}, saveErr
-		}
-	}
-	for _, u := range changedUsers {
-		if saveErr := m.storage.SaveUser(u); saveErr != nil {
-			m.mu.Unlock()
-			return BulkUpdateSummary{}, saveErr
-		}
+	if err := storage.ApplyChanges(m.storage, storage.StorageChanges{
+		SaveGroups: changedGroups,
+		SaveUsers:  changedUsers,
+	}); err != nil {
+		m.mu.Unlock()
+		return BulkUpdateSummary{}, err
 	}
 
 	for _, g := range changedGroups {
@@ -683,12 +679,29 @@ func (m *Manager) importFromFileWithFormat(filename, forcedFormat string, replac
 			return ImportSummary{}, fmt.Errorf("invalid export file JSON: %w", err)
 		}
 	}
+	if bundle.SchemaVersion != exportSchemaVersion {
+		return ImportSummary{}, fmt.Errorf("unsupported export schemaVersion %d (expected %d)", bundle.SchemaVersion, exportSchemaVersion)
+	}
 
 	m.mu.Lock()
 	defGroup := strings.ToLower(strings.TrimSpace(m.defaultGroup))
 	if defGroup == "" {
 		defGroup = "default"
 	}
+	nextGroups := make(map[string]*model.Group, len(m.groups))
+	for name, g := range m.groups {
+		nextGroups[name] = g
+	}
+	nextTracks := make(map[string]*model.Track, len(m.tracks))
+	for name, t := range m.tracks {
+		nextTracks[name] = t
+	}
+	nextUsers := make(map[uuid.UUID]*model.User, len(m.users))
+	for id, u := range m.users {
+		nextUsers[id] = u
+	}
+	changes := storage.StorageChanges{}
+
 	if replace {
 		keepGroups := make(map[string]struct{}, len(bundle.Groups))
 		for _, g := range bundle.Groups {
@@ -698,13 +711,10 @@ func (m *Manager) importFromFileWithFormat(filename, forcedFormat string, replac
 		}
 		keepGroups["default"] = struct{}{}
 		keepGroups[defGroup] = struct{}{}
-		for name := range m.groups {
+		for name := range nextGroups {
 			if _, keep := keepGroups[name]; !keep {
-				if err := m.storage.DeleteGroup(name); err != nil {
-					m.mu.Unlock()
-					return ImportSummary{}, err
-				}
-				delete(m.groups, name)
+				changes.DeleteGroups = append(changes.DeleteGroups, name)
+				delete(nextGroups, name)
 			}
 		}
 
@@ -714,13 +724,10 @@ func (m *Manager) importFromFileWithFormat(filename, forcedFormat string, replac
 				keepTracks[strings.ToLower(strings.TrimSpace(t.Name))] = struct{}{}
 			}
 		}
-		for name := range m.tracks {
+		for name := range nextTracks {
 			if _, keep := keepTracks[name]; !keep {
-				if err := m.storage.DeleteTrack(name); err != nil {
-					m.mu.Unlock()
-					return ImportSummary{}, err
-				}
-				delete(m.tracks, name)
+				changes.DeleteTracks = append(changes.DeleteTracks, name)
+				delete(nextTracks, name)
 			}
 		}
 
@@ -730,13 +737,10 @@ func (m *Manager) importFromFileWithFormat(filename, forcedFormat string, replac
 				keepUsers[u.UUID] = struct{}{}
 			}
 		}
-		for id := range m.users {
+		for id := range nextUsers {
 			if _, keep := keepUsers[id]; !keep {
-				if err := m.storage.DeleteUser(id); err != nil {
-					m.mu.Unlock()
-					return ImportSummary{}, err
-				}
-				delete(m.users, id)
+				changes.DeleteUsers = append(changes.DeleteUsers, id)
+				delete(nextUsers, id)
 			}
 		}
 	}
@@ -748,28 +752,19 @@ func (m *Manager) importFromFileWithFormat(filename, forcedFormat string, replac
 		}
 		cp := copyGroup(g)
 		cp.Name = strings.ToLower(strings.TrimSpace(cp.Name))
-		if err := m.storage.SaveGroup(cp); err != nil {
-			m.mu.Unlock()
-			return ImportSummary{}, err
-		}
-		m.groups[cp.Name] = cp
+		changes.SaveGroups = append(changes.SaveGroups, cp)
+		nextGroups[cp.Name] = cp
 		importedGroups++
 	}
-	if m.groups["default"] == nil {
+	if nextGroups["default"] == nil {
 		def := model.NewGroup("default", 0)
-		if err := m.storage.SaveGroup(def); err != nil {
-			m.mu.Unlock()
-			return ImportSummary{}, err
-		}
-		m.groups["default"] = def
+		changes.SaveGroups = append(changes.SaveGroups, def)
+		nextGroups["default"] = def
 	}
-	if m.groups[defGroup] == nil {
+	if nextGroups[defGroup] == nil {
 		def := model.NewGroup(defGroup, 0)
-		if err := m.storage.SaveGroup(def); err != nil {
-			m.mu.Unlock()
-			return ImportSummary{}, err
-		}
-		m.groups[defGroup] = def
+		changes.SaveGroups = append(changes.SaveGroups, def)
+		nextGroups[defGroup] = def
 	}
 
 	importedTracks := 0
@@ -779,11 +774,8 @@ func (m *Manager) importFromFileWithFormat(filename, forcedFormat string, replac
 		}
 		cp := copyTrack(t)
 		cp.Name = strings.ToLower(strings.TrimSpace(cp.Name))
-		if err := m.storage.SaveTrack(cp); err != nil {
-			m.mu.Unlock()
-			return ImportSummary{}, err
-		}
-		m.tracks[cp.Name] = cp
+		changes.SaveTracks = append(changes.SaveTracks, cp)
+		nextTracks[cp.Name] = cp
 		importedTracks++
 	}
 
@@ -793,20 +785,27 @@ func (m *Manager) importFromFileWithFormat(filename, forcedFormat string, replac
 			continue
 		}
 		cp := copyUser(u)
-		if err := m.storage.SaveUser(cp); err != nil {
-			m.mu.Unlock()
-			return ImportSummary{}, err
-		}
-		m.users[cp.UUID] = cp
+		changes.SaveUsers = append(changes.SaveUsers, cp)
+		nextUsers[cp.UUID] = cp
 		importedUsers++
 	}
 
-	m.nameToUUID = make(map[string]uuid.UUID, len(m.users))
-	for id, u := range m.users {
-		if u.Username != "" {
-			m.nameToUUID[strings.ToLower(u.Username)] = id
+	nextNameToUUID := make(map[string]uuid.UUID, len(nextUsers))
+	for id, u := range nextUsers {
+		if u != nil && u.Username != "" {
+			nextNameToUUID[strings.ToLower(u.Username)] = id
 		}
 	}
+
+	if err := storage.ApplyChanges(m.storage, changes); err != nil {
+		m.mu.Unlock()
+		return ImportSummary{}, err
+	}
+
+	m.groups = nextGroups
+	m.tracks = nextTracks
+	m.users = nextUsers
+	m.nameToUUID = nextNameToUUID
 
 	rev := m.bumpRevisionLocked()
 	if actor != "" {

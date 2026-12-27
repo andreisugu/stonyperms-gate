@@ -5,29 +5,56 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 )
 
 const maxCompiledRegexCache = 1024
 
-var (
-	compiledRegexCache sync.Map
-	compiledRegexCount atomic.Int64
-)
+// nodeRegexCache is a bounded FIFO cache of compiled regex permission patterns.
+// When full, the oldest inserted pattern is evicted so new patterns keep being
+// cached instead of permanently disabling caching after the first 1024 entries.
+type nodeRegexCache struct {
+	mu      sync.Mutex
+	entries map[string]*regexp.Regexp
+	order   []string
+}
+
+var compiledRegexCache = &nodeRegexCache{
+	entries: make(map[string]*regexp.Regexp, maxCompiledRegexCache),
+}
+
+func (c *nodeRegexCache) Load(pat string) (*regexp.Regexp, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	re, ok := c.entries[pat]
+	return re, ok
+}
+
+func (c *nodeRegexCache) put(pat string, re *regexp.Regexp) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if _, exists := c.entries[pat]; exists {
+		c.entries[pat] = re
+		return
+	}
+	for len(c.entries) >= maxCompiledRegexCache && len(c.order) > 0 {
+		oldest := c.order[0]
+		c.order = c.order[1:]
+		delete(c.entries, oldest)
+	}
+	c.entries[pat] = re
+	c.order = append(c.order, pat)
+}
 
 func compileNodeRegex(pat string) (*regexp.Regexp, bool) {
-	if cached, ok := compiledRegexCache.Load(pat); ok {
-		re, valid := cached.(*regexp.Regexp)
-		return re, valid && re != nil
+	if cached, ok := compiledRegexCache.Load(pat); ok && cached != nil {
+		return cached, true
 	}
 	re, err := regexp.Compile("(?i)^(?:" + pat + ")$")
 	if err != nil {
 		return nil, false
 	}
-	if compiledRegexCount.Add(1) <= maxCompiledRegexCache {
-		compiledRegexCache.Store(pat, re)
-	}
+	compiledRegexCache.put(pat, re)
 	return re, true
 }
 

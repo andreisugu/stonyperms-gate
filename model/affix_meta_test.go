@@ -1,6 +1,7 @@
 package model
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -132,6 +133,29 @@ func TestOfflinePlayerUUIDVanillaDerivation(t *testing.T) {
 		if got := OfflinePlayerUUID(name).String(); got != want {
 			t.Fatalf("OfflinePlayerUUID(%q) = %s, want %s", name, got, want)
 		}
+	}
+}
+
+func TestRegexCacheEvictsOldEntriesAtCapacity(t *testing.T) {
+	// Fill the bounded cache past capacity with unique patterns.
+	for i := 0; i < maxCompiledRegexCache+64; i++ {
+		pat := fmt.Sprintf(`^cache\.evict\.%d$`, i)
+		if ok, _, _ := EvaluateNodeMatch("r="+pat, fmt.Sprintf("cache.evict.%d", i)); !ok {
+			t.Fatalf("pattern %q did not match its target", pat)
+		}
+	}
+	fresh := `^cache\.evict\.after\.capacity$`
+	if ok, _, _ := EvaluateNodeMatch("r="+fresh, "cache.evict.after.capacity"); !ok {
+		t.Fatalf("fresh pattern %q did not match after cache saturation", fresh)
+	}
+	if _, cached := compiledRegexCache.Load(fresh); !cached {
+		t.Fatal("regex cache stopped caching new patterns after reaching capacity")
+	}
+	compiledRegexCache.mu.Lock()
+	size := len(compiledRegexCache.entries)
+	compiledRegexCache.mu.Unlock()
+	if size > maxCompiledRegexCache {
+		t.Fatalf("regex cache size = %d, exceeds cap %d", size, maxCompiledRegexCache)
 	}
 }
 

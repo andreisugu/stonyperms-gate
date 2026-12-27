@@ -4,12 +4,14 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/andreisugu/stonyperms-gate/model"
+	"github.com/andreisugu/stonyperms-gate/storage"
 )
 
 var (
@@ -369,7 +371,7 @@ func (m *Manager) CreateGroupWithActor(name string, weight int, displayName stri
 	return ret, rev, nil
 }
 
-// DeleteGroupWithActor deletes a non-default group after storage deletion succeeds.
+// DeleteGroupWithActor deletes a non-default group after persisting cascade cleanup.
 func (m *Manager) DeleteGroupWithActor(name string, actor string) (uint64, error) {
 	name = strings.ToLower(strings.TrimSpace(name))
 	if name == "default" {
@@ -387,25 +389,36 @@ func (m *Manager) DeleteGroupWithActor(name string, actor string) (uint64, error
 		m.mu.Unlock()
 		return rev, ErrGroupNotFound
 	}
-	if err := m.storage.DeleteGroup(name); err != nil {
+	plan := m.stageGroupDeleteLocked(name)
+	if err := storage.ApplyChanges(m.storage, plan.changes); err != nil {
 		rev := m.revision.Load()
 		m.mu.Unlock()
 		return rev, err
 	}
-	delete(m.groups, name)
+	m.commitGroupDeleteLocked(name, plan)
 	rev := m.bumpRevisionLocked()
 	if actor != "" {
 		m.logActionLocked(actor, "group", name, fmt.Sprintf("Deleted group %s", name))
 	}
+	cascaded := len(plan.users) > 0 || len(plan.groups) > 0 || len(plan.tracks) > 0
 	m.mu.Unlock()
 
+	ts := time.Now().UTC().Unix()
 	m.notifyEvent(ChangeEvent{
 		Revision:  rev,
 		Type:      EventGroupDeleted,
 		Group:     name,
 		Actor:     actor,
-		Timestamp: time.Now().UTC().Unix(),
+		Timestamp: ts,
 	})
+	if cascaded {
+		m.notifyEvent(ChangeEvent{
+			Revision:  rev,
+			Type:      EventReload,
+			Actor:     actor,
+			Timestamp: ts,
+		})
+	}
 	return rev, nil
 }
 
@@ -496,33 +509,35 @@ func (m *Manager) RenameGroup(oldName, newName, actor string) (*model.Group, uin
 		updatedUsers[uid] = uCopy
 	}
 
-	if err := m.storage.SaveGroup(renamed); err != nil {
-		rev := m.revision.Load()
-		m.mu.Unlock()
-		return nil, rev, err
+	changes := storage.StorageChanges{
+		SaveGroups:   []*model.Group{renamed},
+		DeleteGroups: []string{oldName},
 	}
-	for _, gCopy := range updatedGroups {
-		if err := m.storage.SaveGroup(gCopy); err != nil {
-			rev := m.revision.Load()
-			m.mu.Unlock()
-			return nil, rev, err
-		}
+	groupNames := make([]string, 0, len(updatedGroups))
+	for gName := range updatedGroups {
+		groupNames = append(groupNames, gName)
 	}
-	for _, tCopy := range updatedTracks {
-		if err := m.storage.SaveTrack(tCopy); err != nil {
-			rev := m.revision.Load()
-			m.mu.Unlock()
-			return nil, rev, err
-		}
+	sort.Strings(groupNames)
+	for _, gName := range groupNames {
+		changes.SaveGroups = append(changes.SaveGroups, updatedGroups[gName])
 	}
-	for _, uCopy := range updatedUsers {
-		if err := m.storage.SaveUser(uCopy); err != nil {
-			rev := m.revision.Load()
-			m.mu.Unlock()
-			return nil, rev, err
-		}
+	trackNames := make([]string, 0, len(updatedTracks))
+	for tName := range updatedTracks {
+		trackNames = append(trackNames, tName)
 	}
-	if err := m.storage.DeleteGroup(oldName); err != nil {
+	sort.Strings(trackNames)
+	for _, tName := range trackNames {
+		changes.SaveTracks = append(changes.SaveTracks, updatedTracks[tName])
+	}
+	userIDs := make([]uuid.UUID, 0, len(updatedUsers))
+	for uid := range updatedUsers {
+		userIDs = append(userIDs, uid)
+	}
+	sort.Slice(userIDs, func(i, j int) bool { return userIDs[i].String() < userIDs[j].String() })
+	for _, uid := range userIDs {
+		changes.SaveUsers = append(changes.SaveUsers, updatedUsers[uid])
+	}
+	if err := storage.ApplyChanges(m.storage, changes); err != nil {
 		rev := m.revision.Load()
 		m.mu.Unlock()
 		return nil, rev, err
@@ -545,7 +560,7 @@ func (m *Manager) RenameGroup(oldName, newName, actor string) (*model.Group, uin
 		m.logActionLocked(actor, "group", newName, fmt.Sprintf("Renamed group '%s' to '%s'", oldName, newName))
 	}
 	ret := copyGroup(renamed)
-	cascaded := len(updatedTracks) > 0 || len(updatedUsers) > 0
+	cascaded := len(updatedGroups) > 0 || len(updatedTracks) > 0 || len(updatedUsers) > 0
 	m.mu.Unlock()
 
 	ts := time.Now().UTC().Unix()
@@ -564,6 +579,17 @@ func hasInheritanceRef(parents []model.Inheritance, target string) bool {
 		}
 	}
 	return false
+}
+
+func filterInheritanceRefs(parents []model.Inheritance, target string) []model.Inheritance {
+	kept := make([]model.Inheritance, 0, len(parents))
+	for _, p := range parents {
+		if strings.EqualFold(p.Group, target) {
+			continue
+		}
+		kept = append(kept, p)
+	}
+	return kept
 }
 
 func rewriteInheritanceRefs(parents *[]model.Inheritance, oldName, newName string) {

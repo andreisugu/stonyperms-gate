@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -322,14 +323,17 @@ func mapPostgresSSLMode(raw string) (string, error) {
 		return "disable", nil
 	case "allow":
 		return "allow", nil
-	case "require", "true", "skip-verify":
+	case "require", "true":
+		// Canonical contract: require/true means verified TLS, never trust-only.
+		return "verify-full", nil
+	case "skip-verify":
 		return "require", nil
 	case "verify-ca":
 		return "verify-ca", nil
 	case "verify-full":
 		return "verify-full", nil
 	default:
-		return "", fmt.Errorf("invalid database ssl_mode %q (expected disable, allow, prefer, require, verify-ca, or verify-full)", raw)
+		return "", fmt.Errorf("invalid database ssl_mode %q (expected disable, allow, prefer, require, verify-ca, verify-full, or skip-verify)", raw)
 	}
 }
 
@@ -695,7 +699,12 @@ func (s *SQLStorage) unlockSQLiteWrite() {
 	}
 }
 
-// LoadAll loads all groups, tracks, users, and up to maxLogEntries most recent audit logs.
+type sqlQueryer interface {
+	Query(query string, args ...any) (*sql.Rows, error)
+}
+
+// LoadAll loads all groups, tracks, users, and up to maxLogEntries most recent audit logs
+// from a single read transaction so the snapshot is never torn across tables.
 func (s *SQLStorage) LoadAll() (*DataBundle, error) {
 	bundle := &DataBundle{
 		Users:  make(map[uuid.UUID]*model.User),
@@ -704,25 +713,44 @@ func (s *SQLStorage) LoadAll() (*DataBundle, error) {
 		Logs:   make([]model.LogEntry, 0),
 	}
 
-	if err := s.loadGroups(bundle); err != nil {
-		return nil, err
+	var tx *sql.Tx
+	var err error
+	if s.dialect == DialectSQLite {
+		tx, err = s.db.Begin()
+	} else {
+		opts := &sql.TxOptions{ReadOnly: true}
+		if s.dialect == DialectPostgreSQL {
+			opts.Isolation = sql.LevelRepeatableRead
+		}
+		tx, err = s.db.BeginTx(context.Background(), opts)
 	}
-	if err := s.loadTracks(bundle); err != nil {
-		return nil, err
-	}
-	if err := s.loadUsers(bundle); err != nil {
-		return nil, err
-	}
-	logs, err := s.GetLogs(maxLogEntries)
 	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if err := s.loadGroups(tx, bundle); err != nil {
+		return nil, err
+	}
+	if err := s.loadTracks(tx, bundle); err != nil {
+		return nil, err
+	}
+	if err := s.loadUsers(tx, bundle); err != nil {
+		return nil, err
+	}
+	logs, err := s.getLogsFrom(tx, maxLogEntries)
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
 	bundle.Logs = logs
 	return bundle, nil
 }
 
-func (s *SQLStorage) loadGroups(bundle *DataBundle) error {
-	rows, err := s.db.Query(fmt.Sprintf(`SELECT name, display_name, weight FROM %s ORDER BY name ASC`, s.tbl("groups")))
+func (s *SQLStorage) loadGroups(q sqlQueryer, bundle *DataBundle) error {
+	rows, err := q.Query(fmt.Sprintf(`SELECT name, display_name, weight FROM %s ORDER BY name ASC`, s.tbl("groups")))
 	if err != nil {
 		return err
 	}
@@ -743,7 +771,7 @@ func (s *SQLStorage) loadGroups(bundle *DataBundle) error {
 		return err
 	}
 
-	nRows, err := s.db.Query(fmt.Sprintf(`SELECT group_name, perm_key, value, expiry, contexts FROM %s ORDER BY group_name ASC, position ASC`, s.tbl("group_nodes")))
+	nRows, err := q.Query(fmt.Sprintf(`SELECT group_name, perm_key, value, expiry, contexts FROM %s ORDER BY group_name ASC, position ASC`, s.tbl("group_nodes")))
 	if err != nil {
 		return err
 	}
@@ -768,7 +796,7 @@ func (s *SQLStorage) loadGroups(bundle *DataBundle) error {
 		return err
 	}
 
-	pRows, err := s.db.Query(fmt.Sprintf(`SELECT group_name, parent_group, expiry, contexts FROM %s ORDER BY group_name ASC, position ASC`, s.tbl("group_parents")))
+	pRows, err := q.Query(fmt.Sprintf(`SELECT group_name, parent_group, expiry, contexts FROM %s ORDER BY group_name ASC, position ASC`, s.tbl("group_parents")))
 	if err != nil {
 		return err
 	}
@@ -791,7 +819,7 @@ func (s *SQLStorage) loadGroups(bundle *DataBundle) error {
 		return err
 	}
 
-	aRows, err := s.db.Query(fmt.Sprintf(`SELECT group_name, kind, priority, value, expiry, contexts FROM %s ORDER BY group_name ASC, kind ASC, position ASC`, s.tbl("group_affixes")))
+	aRows, err := q.Query(fmt.Sprintf(`SELECT group_name, kind, priority, value, expiry, contexts FROM %s ORDER BY group_name ASC, kind ASC, position ASC`, s.tbl("group_affixes")))
 	if err != nil {
 		return err
 	}
@@ -821,7 +849,7 @@ func (s *SQLStorage) loadGroups(bundle *DataBundle) error {
 		return err
 	}
 
-	mRows, err := s.db.Query(fmt.Sprintf(`SELECT group_name, meta_key, meta_value FROM %s`, s.tbl("group_meta")))
+	mRows, err := q.Query(fmt.Sprintf(`SELECT group_name, meta_key, meta_value FROM %s`, s.tbl("group_meta")))
 	if err != nil {
 		return err
 	}
@@ -842,7 +870,7 @@ func (s *SQLStorage) loadGroups(bundle *DataBundle) error {
 		return err
 	}
 
-	meRows, err := s.db.Query(fmt.Sprintf(`SELECT group_name, meta_key, meta_value, priority, expiry, contexts FROM %s ORDER BY group_name ASC, position ASC`, s.tbl("group_meta_entries")))
+	meRows, err := q.Query(fmt.Sprintf(`SELECT group_name, meta_key, meta_value, priority, expiry, contexts FROM %s ORDER BY group_name ASC, position ASC`, s.tbl("group_meta_entries")))
 	if err != nil {
 		return err
 	}
@@ -867,8 +895,8 @@ func (s *SQLStorage) loadGroups(bundle *DataBundle) error {
 	return meRows.Err()
 }
 
-func (s *SQLStorage) loadTracks(bundle *DataBundle) error {
-	rows, err := s.db.Query(fmt.Sprintf(`SELECT name FROM %s ORDER BY name ASC`, s.tbl("tracks")))
+func (s *SQLStorage) loadTracks(q sqlQueryer, bundle *DataBundle) error {
+	rows, err := q.Query(fmt.Sprintf(`SELECT name FROM %s ORDER BY name ASC`, s.tbl("tracks")))
 	if err != nil {
 		return err
 	}
@@ -885,7 +913,7 @@ func (s *SQLStorage) loadTracks(bundle *DataBundle) error {
 		return err
 	}
 
-	gRows, err := s.db.Query(fmt.Sprintf(`SELECT track_name, group_name FROM %s ORDER BY track_name ASC, position ASC`, s.tbl("track_groups")))
+	gRows, err := q.Query(fmt.Sprintf(`SELECT track_name, group_name FROM %s ORDER BY track_name ASC, position ASC`, s.tbl("track_groups")))
 	if err != nil {
 		return err
 	}
@@ -902,8 +930,8 @@ func (s *SQLStorage) loadTracks(bundle *DataBundle) error {
 	return gRows.Err()
 }
 
-func (s *SQLStorage) loadUsers(bundle *DataBundle) error {
-	rows, err := s.db.Query(fmt.Sprintf(`SELECT uuid, username, primary_group FROM %s`, s.tbl("users")))
+func (s *SQLStorage) loadUsers(q sqlQueryer, bundle *DataBundle) error {
+	rows, err := q.Query(fmt.Sprintf(`SELECT uuid, username, primary_group FROM %s`, s.tbl("users")))
 	if err != nil {
 		return err
 	}
@@ -927,7 +955,7 @@ func (s *SQLStorage) loadUsers(bundle *DataBundle) error {
 		return err
 	}
 
-	nRows, err := s.db.Query(fmt.Sprintf(`SELECT user_uuid, perm_key, value, expiry, contexts FROM %s ORDER BY user_uuid ASC, position ASC`, s.tbl("user_nodes")))
+	nRows, err := q.Query(fmt.Sprintf(`SELECT user_uuid, perm_key, value, expiry, contexts FROM %s ORDER BY user_uuid ASC, position ASC`, s.tbl("user_nodes")))
 	if err != nil {
 		return err
 	}
@@ -954,7 +982,7 @@ func (s *SQLStorage) loadUsers(bundle *DataBundle) error {
 		return err
 	}
 
-	pRows, err := s.db.Query(fmt.Sprintf(`SELECT user_uuid, parent_group, expiry, contexts FROM %s ORDER BY user_uuid ASC, position ASC`, s.tbl("user_parents")))
+	pRows, err := q.Query(fmt.Sprintf(`SELECT user_uuid, parent_group, expiry, contexts FROM %s ORDER BY user_uuid ASC, position ASC`, s.tbl("user_parents")))
 	if err != nil {
 		return err
 	}
@@ -979,7 +1007,7 @@ func (s *SQLStorage) loadUsers(bundle *DataBundle) error {
 		return err
 	}
 
-	aRows, err := s.db.Query(fmt.Sprintf(`SELECT user_uuid, kind, priority, value, expiry, contexts FROM %s ORDER BY user_uuid ASC, kind ASC, position ASC`, s.tbl("user_affixes")))
+	aRows, err := q.Query(fmt.Sprintf(`SELECT user_uuid, kind, priority, value, expiry, contexts FROM %s ORDER BY user_uuid ASC, kind ASC, position ASC`, s.tbl("user_affixes")))
 	if err != nil {
 		return err
 	}
@@ -1011,7 +1039,7 @@ func (s *SQLStorage) loadUsers(bundle *DataBundle) error {
 		return err
 	}
 
-	mRows, err := s.db.Query(fmt.Sprintf(`SELECT user_uuid, meta_key, meta_value FROM %s`, s.tbl("user_meta")))
+	mRows, err := q.Query(fmt.Sprintf(`SELECT user_uuid, meta_key, meta_value FROM %s`, s.tbl("user_meta")))
 	if err != nil {
 		return err
 	}
@@ -1034,7 +1062,7 @@ func (s *SQLStorage) loadUsers(bundle *DataBundle) error {
 		return err
 	}
 
-	meRows, err := s.db.Query(fmt.Sprintf(`SELECT user_uuid, meta_key, meta_value, priority, expiry, contexts FROM %s ORDER BY user_uuid ASC, position ASC`, s.tbl("user_meta_entries")))
+	meRows, err := q.Query(fmt.Sprintf(`SELECT user_uuid, meta_key, meta_value, priority, expiry, contexts FROM %s ORDER BY user_uuid ASC, position ASC`, s.tbl("user_meta_entries")))
 	if err != nil {
 		return err
 	}
@@ -1304,6 +1332,86 @@ func (s *SQLStorage) DeleteTrack(name string) error {
 	return tx.Commit()
 }
 
+// ApplyChanges persists a staged multi-entity mutation set inside one SQL
+// transaction so a failure part-way never leaves torn partial state.
+func (s *SQLStorage) ApplyChanges(changes StorageChanges) error {
+	if len(changes.SaveUsers) == 0 && len(changes.DeleteUsers) == 0 &&
+		len(changes.SaveGroups) == 0 && len(changes.DeleteGroups) == 0 &&
+		len(changes.SaveTracks) == 0 && len(changes.DeleteTracks) == 0 {
+		return nil
+	}
+	s.lockSQLiteWrite()
+	defer s.unlockSQLiteWrite()
+
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	for _, g := range changes.SaveGroups {
+		if g == nil {
+			continue
+		}
+		if err := s.saveGroupTx(tx, g); err != nil {
+			return err
+		}
+	}
+	for _, t := range changes.SaveTracks {
+		if t == nil {
+			continue
+		}
+		if err := s.saveTrackTx(tx, t); err != nil {
+			return err
+		}
+	}
+	for _, u := range changes.SaveUsers {
+		if u == nil || u.UUID == uuid.Nil {
+			continue
+		}
+		if err := s.saveUserTx(tx, u); err != nil {
+			return err
+		}
+	}
+	for _, id := range changes.DeleteUsers {
+		if id == uuid.Nil {
+			continue
+		}
+		uidStr := id.String()
+		if err := s.deleteUserChildrenTx(tx, uidStr); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(s.rebind(fmt.Sprintf(`DELETE FROM %s WHERE uuid = ?`, s.tbl("users"))), uidStr); err != nil {
+			return err
+		}
+	}
+	for _, name := range changes.DeleteTracks {
+		key := strings.ToLower(strings.TrimSpace(name))
+		if key == "" {
+			continue
+		}
+		if _, err := tx.Exec(s.rebind(fmt.Sprintf(`DELETE FROM %s WHERE track_name = ?`, s.tbl("track_groups"))), key); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(s.rebind(fmt.Sprintf(`DELETE FROM %s WHERE name = ?`, s.tbl("tracks"))), key); err != nil {
+			return err
+		}
+	}
+	for _, name := range changes.DeleteGroups {
+		key := strings.ToLower(strings.TrimSpace(name))
+		if key == "" {
+			continue
+		}
+		if err := s.deleteGroupChildrenTx(tx, key); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(s.rebind(fmt.Sprintf(`DELETE FROM %s WHERE name = ?`, s.tbl("groups"))), key); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 // AppendLog inserts a new audit log row.
 func (s *SQLStorage) AppendLog(entry model.LogEntry) error {
 	s.lockSQLiteWrite()
@@ -1328,11 +1436,15 @@ func (s *SQLStorage) appendLogTx(tx *sql.Tx, entry model.LogEntry) error {
 
 // GetLogs returns up to limit recent log entries ordered chronologically (oldest first), matching JSONStorage.
 func (s *SQLStorage) GetLogs(limit int) ([]model.LogEntry, error) {
+	return s.getLogsFrom(s.db, limit)
+}
+
+func (s *SQLStorage) getLogsFrom(querier sqlQueryer, limit int) ([]model.LogEntry, error) {
 	if limit <= 0 {
 		limit = maxLogEntries
 	}
 	q := s.rebind(fmt.Sprintf(`SELECT timestamp, actor, target_type, target, action FROM %s ORDER BY id DESC LIMIT ?`, s.tbl("logs")))
-	rows, err := s.db.Query(q, limit)
+	rows, err := querier.Query(q, limit)
 	if err != nil {
 		return nil, err
 	}

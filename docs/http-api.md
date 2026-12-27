@@ -12,37 +12,41 @@ First-party consumers:
 
 - **Proxy-authoritative in bridge mode:** StonyPerms on Gate or Velocity owns users, groups, tracks, weights, inheritance, wildcards, contexts, expiry, affixes, metadata, and the audit log (backed by atomic JSON, SQLite, MySQL/MariaDB, or PostgreSQL). Bridge backends talk over HTTP/SSE rather than sharing raw storage directly.
 - **Schema v1 compatible:** All `schemaVersion = 1` read contracts remain stable alongside Server-Sent Events (`GET /v1/events`), batch snapshots (`POST /v1/players/batch`), user/track queries, per-IP rate limiting, multi-token rotation, StonyPermsWeb sessions, and scoped fail-closed writes.
-- **Fail-closed write tier:** Write and audit-log endpoints are disabled by default (`api_write_enabled = false`) and require a distinct bearer token tier that never falls back to read tokens.
+- **Fail-closed write tier:** Write and audit-log endpoints are disabled by default (`http_api.write_enabled = false`) and require a distinct bearer token tier that never falls back to read tokens.
 
 ---
 
 ## Enabling & Configuration (`config/stonyperms.toml`)
 
 ```toml
+[http_api]
 # Read-tier HTTP API
-api_enabled = true
-api_listen = "127.0.0.1:8737"
-api_token = ""
-api_token_file = "config/stonyperms-api.token"
-api_allow_remote = false
-api_tls_cert = ""
-api_tls_key = ""
-api_snapshot_ttl_seconds = 30
+enabled = true
+listen = "127.0.0.1:8737"
+token = ""
+token_file = "config/stonyperms-api.token"
+allow_remote = false
+tls_cert = ""
+tls_key = ""
+snapshot_ttl_seconds = 30
 
 # Optional Write/Admin tier (disabled by default; must use distinct token(s))
-api_write_enabled = false
-api_write_token = ""
-api_write_token_file = ""
+write_enabled = false
+write_token = ""
+write_token_file = ""
 
 # Per-IP token-bucket rate limits (set < 0 to disable; 0 uses defaults shown)
-api_rate_limit_per_sec = 60
-api_rate_limit_burst = 120
-api_write_rate_limit_per_sec = 15
-api_write_rate_limit_burst = 30
+rate_limit_per_sec = 60
+rate_limit_burst = 120
+write_rate_limit_per_sec = 15
+write_rate_limit_burst = 30
 
 # Live SSE change stream
-api_sse_enabled = true
-api_sse_max_clients = 32
+sse_enabled = true
+sse_max_clients = 32
+
+# Public origin used in /sp editor, verbose, and tree links
+editor_public_url = ""
 ```
 
 ### Generating Token Files (`0600`)
@@ -58,15 +62,15 @@ chmod 600 config/stonyperms-api.token config/stonyperms-api-write.token
 
 Token resolution precedence per tier:
 
-- **Read tier:** `STONYPERMS_API_TOKEN` env var -> `api_token_file` -> inline `api_token`.
-- **Write tier:** `STONYPERMS_API_WRITE_TOKEN` env var -> `api_write_token_file` -> inline `api_write_token`.
+- **Read tier:** `STONYPERMS_API_TOKEN` env var -> `http_api.token_file` -> inline `http_api.token`.
+- **Write tier:** `STONYPERMS_API_WRITE_TOKEN` env var -> `http_api.write_token_file` -> inline `http_api.write_token`.
 
 Startup failure semantics:
 
 - Missing/short/unreadable read tokens log an error and prevent the HTTP API from starting while Gate and local `/sp` enforcement continue unaffected.
-- When `api_write_enabled = true`, any failure loading write tokens logs an error and **disables the write tier (`writeEnabled = false`)** — it never falls back to read tokens.
+- When `http_api.write_enabled = true`, any failure loading write tokens logs an error and **disables the write tier (`writeEnabled = false`)** — it never falls back to read tokens.
 - `api.New` rejects overlapping read and write tokens (`"api: write tokens must be distinct from read tokens"`).
-- Non-loopback `api_listen` addresses are rejected unless `api_allow_remote = true`. Prefer loopback or a WireGuard/Tailscale address with `api_tls_cert` / `api_tls_key` (or TLS reverse proxy) off-loopback.
+- Non-loopback `http_api.listen` addresses are rejected unless `http_api.allow_remote = true`. Prefer loopback or a WireGuard/Tailscale address with `http_api.tls_cert` / `http_api.tls_key` (or TLS reverse proxy) off-loopback.
 
 ---
 
@@ -78,20 +82,20 @@ All `/v1/*` routes require:
 Authorization: Bearer <token>
 ```
 
-`GET /healthz` is the sole unauthenticated endpoint and returns `{"status":"ok"}`. Every HTTP response includes `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and `Cache-Control: no-store` (SSE sets `Cache-Control: no-cache` instead). CORS headers are never emitted.
+`GET /healthz` is the sole unauthenticated endpoint and returns `{"status":"ok"}`. Every HTTP response includes `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and `Cache-Control: no-store` (SSE sets `Cache-Control: no-cache` instead). Standard bearer `/v1/*` API endpoints never emit CORS headers; CORS (`Access-Control-Allow-Origin: *`) and `OPTIONS` preflight are enabled only on the four ephemeral browser session routes documented at the end of this file.
 
 ### Dual-Tier Scope Enforcement
 
 | Tier | Token Config | Allowed Routes |
 | --- | --- | --- |
-| **Read** | `api_token*` / `STONYPERMS_API_TOKEN` | All `GET /v1/*` read routes (except `/v1/logs`), `POST /v1/players/batch`, `POST /v1/check`, `GET /v1/events` |
-| **Write / Admin** | `api_write_token*` / `STONYPERMS_API_WRITE_TOKEN` (only when `api_write_enabled = true`) | All write routes (`POST`/`PUT`/`PATCH`/`DELETE` on users/groups/tracks, `POST /v1/reload`), `GET /v1/logs`, **plus** all Read-tier routes |
+| **Read** | `http_api.token*` / `STONYPERMS_API_TOKEN` | All `GET /v1/*` read routes (except `/v1/logs`), `POST /v1/players/batch`, `POST /v1/check`, `GET /v1/events` |
+| **Write / Admin** | `http_api.write_token*` / `STONYPERMS_API_WRITE_TOKEN` (only when `http_api.write_enabled = true`) | All write routes (`POST`/`PUT`/`PATCH`/`DELETE` on users/groups/tracks, `POST /v1/reload`), `GET /v1/logs`, **plus** all Read-tier routes |
 
 Error responses for auth & scope failures:
 
 - Missing, malformed, or unrecognized bearer token -> `401 Unauthorized` (`{"error":"unauthorized"}` + `WWW-Authenticate: Bearer realm="stonyperms"`).
-- Valid token hitting a write/logs route when `api_write_enabled = false` -> `403 Forbidden` (`{"error":"writes_disabled"}`).
-- Read-only token hitting a write route or `GET /v1/logs` when `api_write_enabled = true` -> `403 Forbidden` (`{"error":"insufficient_scope"}`).
+- Valid token hitting a write/logs route when `http_api.write_enabled = false` -> `403 Forbidden` (`{"error":"writes_disabled"}`).
+- Read-only token hitting a write route or `GET /v1/logs` when `http_api.write_enabled = true` -> `403 Forbidden` (`{"error":"insufficient_scope"}`).
 
 ### Zero-Downtime Multi-Token Rotation
 
@@ -115,8 +119,8 @@ Zero-downtime rotation flow:
 ## Per-IP Rate Limiting & Server Timeouts
 
 - Requests to `/v1/*` are rate-limited per client IP extracted from `r.RemoteAddr` (`net.SplitHostPort`, fallback raw `RemoteAddr`; `X-Forwarded-For` is intentionally ignored).
-- Read tier default: **60 req/s**, burst **120** (`api_rate_limit_per_sec`, `api_rate_limit_burst`).
-- Write tier default: **15 req/s**, burst **30** (`api_write_rate_limit_per_sec`, `api_write_rate_limit_burst`). Note: `GET /v1/logs` and `POST /v1/reload` are classified under write-tier routing/auth and write rate limits.
+- Read tier default: **60 req/s**, burst **120** (`http_api.rate_limit_per_sec`, `http_api.rate_limit_burst`).
+- Write tier default: **15 req/s**, burst **30** (`http_api.write_rate_limit_per_sec`, `http_api.write_rate_limit_burst`). Note: `GET /v1/logs` and `POST /v1/reload` are classified under write-tier routing/auth and write rate limits.
 - Exceeded limit returns `429 Too Many Requests` with `Retry-After: 1` and `{"error":"rate_limited","message":"rate limit exceeded; retry shortly"}`.
 - Limiter state tracks up to `4096` IPs with `5m` stale-bucket eviction.
 - HTTP server hardening: `ReadHeaderTimeout: 5s`, `ReadTimeout: 10s`, `WriteTimeout: 15s` (cleared per connection for SSE streams via `http.ResponseController.SetWriteDeadline`), `IdleTimeout: 60s`, `MaxHeaderBytes: 16 KiB`, `maxRequestBodyBytes: 64 KiB`.
@@ -128,8 +132,8 @@ Zero-downtime rotation flow:
 Requires read-tier auth (write tokens also accepted).
 
 - Negotiated headers: `Content-Type: text/event-stream`, `Cache-Control: no-cache`, `X-Accel-Buffering: no`.
-- If `api_sse_enabled = false` -> `503 Service Unavailable` (`{"error":"sse_disabled"}`).
-- If active subscribers reach `api_sse_max_clients` (default `32`) -> `503 Service Unavailable` (`{"error":"sse_capacity_exceeded"}`).
+- If `http_api.sse_enabled = false` -> `503 Service Unavailable` (`{"error":"sse_disabled"}`).
+- If active subscribers reach `http_api.sse_max_clients` (default `32`) -> `503 Service Unavailable` (`{"error":"sse_capacity_exceeded"}`).
 - Immediately on connect, the server emits:
 
 ```text
@@ -192,6 +196,8 @@ Optional string fields (`uuid`, `username`, `group`, `track`, `actor`) use `omit
 | `GET` | `/v1/groups/{name}/members` | List direct members of a group |
 | `GET` | `/v1/tracks` | List all promotion/demotion tracks |
 | `GET` | `/v1/tracks/{name}` | Fetch one track |
+| `GET` | `/v1/search?q=<query>` | Search active permission nodes/parents (`group.<name>` / `parent:<name>` or wildcard); returns `{revision, query, groupHits, userHits}` with empty hits as `[]` |
+| `POST` | `/v1/backends/catalog` | Register a backend's permission/context vocabulary for autocomplete and Tree Viewer |
 
 ### `GET /v1/health` & `GET /v1/revision`
 
@@ -280,6 +286,25 @@ Request: `{"uuid":"...","permission":"example.node","contexts":{"server":"lobby"
 
 Response (`200 OK`): `{"value":"true","source":"group:admin:wildcard(*)","revision":42}` where `value` is `"true"`, `"false"`, or `"undefined"`.
 
+### `GET /v1/search`
+
+Query parameter `q` is required (`400 invalid_query` when missing). Supports `group.<name>`, `parent:<name>`, and permission keys with optional `*`/`?`/`[` wildcards. Response (`200 OK`):
+
+```json
+{
+  "revision": 42,
+  "query": "essentials.*",
+  "groupHits": [{"targetType": "group", "target": "vip", "nodeKey": "essentials.*", "value": true}],
+  "userHits": []
+}
+```
+
+Both hit arrays are always JSON arrays (`[]` when empty, never `null`).
+
+### `POST /v1/backends/catalog`
+
+Read-tier auth. Accepts up to `2 MiB`: `{"server":"survival","permissions":["essentials.fly"],"contexts":{"server":["survival"]}}`. Replaces that backend's non-authoritative vocabulary (entries expire after 30 minutes) and returns `{ok, server, permissions, contexts}`. Invalid JSON returns `400 invalid_json`; a missing `server` returns `400 invalid_server`.
+
 ### Users, Groups & Tracks Read Endpoints
 
 - **`GET /v1/users?group=<name>&limit=<1..200, default 50>&offset=<>=0>`**
@@ -298,7 +323,7 @@ Response (`200 OK`): `{"value":"true","source":"group:admin:wildcard(*)","revisi
 
 ---
 
-## Write & Admin Endpoints (Write Tier, `api_write_enabled = true`)
+## Write & Admin Endpoints (Write Tier, `http_api.write_enabled = true`)
 
 All endpoints below require a valid **write-tier** bearer token (`401 unauthorized`, `403 writes_disabled`, or `403 insufficient_scope`).
 
@@ -315,7 +340,7 @@ All endpoints below require a valid **write-tier** bearer token (`401 unauthoriz
 
 - `POST /v1/users` takes `{"uuid":"...","username":"...","primaryGroup":"...","createOffline":false}`:
   - With a valid non-nil `uuid`: returns existing or newly created user (`200 OK` or `201 Created` with `{revision, created, user}`), optionally updating `username` and `primaryGroup`.
-  - Without `uuid`: requires `username` **and** `createOffline: true` to synthesize a deterministic v3 offline UUID (if `username` does not already exist). Without `createOffline: true`, omitting `uuid` fails with `400 invalid_uuid`.
+  - Without `uuid`: requires `username` **and** `createOffline: true` to synthesize a deterministic vanilla offline UUID (`MD5("OfflinePlayer:" + exactCaseName)` with UUIDv3 version/variant bits, no namespace prefix; if `username` does not already exist). Without `createOffline: true`, omitting `uuid` fails with `404 user_not_found`.
 - All `/v1/users/{id}/...` mutation endpoints accept a valid non-nil UUID (auto-creating a persisted user record on first write) **or an existing stored username**. Unknown usernames **fail closed with `404 user_not_found`** — silent offline-UUID synthesis is disabled.
 
 ### Complete Write & Admin Route Reference
@@ -326,27 +351,37 @@ All endpoints below require a valid **write-tier** bearer token (`401 unauthoriz
 | --- | --- | --- |
 | `POST /v1/users` | `{"uuid":"...","username":"...","primaryGroup":"...","createOffline":false}` | `201`/`200` `{revision, created, user}` |
 | `DELETE /v1/users/{id}` | — | `{revision, deleted: true, uuid}` |
-| `POST /v1/users/{id}/parents` | `{"group":"vip","mode":"add"\|"set"\|"accumulate","durationSeconds":2592000,"expiry":0,"contexts":{},"setPrimary":false}` | `{revision, user}` |
-| `DELETE /v1/users/{id}/parents/{group}` | Contexts via JSON `{"contexts":{...}}` or query params `?<contexts>` | `{revision, user}` (`404 parent_not_found`) |
+| `POST /v1/users/{id}/parents` | `{"group":"vip","mode":"add"\|"set"\|"accumulate","modifier":"replace"\|"accumulate"\|"deny","durationSeconds":2592000,"expiry":0,"contexts":{},"setPrimary":false}` | `{revision, user}` |
+| `DELETE /v1/users/{id}/parents/{group}` | Contexts via JSON `{"contexts":{...},"tempOnly":false}` or query params `?<contexts>&tempOnly=false` | `{revision, user}` (`404 parent_not_found`) |
 | `PUT /v1/users/{id}/primary-group` | `{"group":"vip"}` | `{revision, user}` |
-| `POST /v1/users/{id}/permissions` | `{"key":"node","value":true,"durationSeconds":0,"expiry":0,"contexts":{}}` (`value` defaults `true`) | `{revision, user}` |
-| `DELETE /v1/users/{id}/permissions` | JSON `{"key":"node","contexts":{}}` or query `?key=node&<contexts>` | `{revision, user}` (`404 node_not_found`) |
-| `PUT /v1/users/{id}/meta/{key}` | `{"value":"...","priority":0,"durationSeconds":0,"expiry":0,"contexts":{}}` | `{revision, user}` |
-| `DELETE /v1/users/{id}/meta/{key}` | — | `{revision, user}` (`404 meta_not_found`) |
-| `POST /v1/users/{id}/prefixes` | `{"priority":100,"value":"&a[VIP] ","durationSeconds":0,"expiry":0,"contexts":{}}` | `{revision, user}` |
-| `DELETE /v1/users/{id}/prefixes` / `/{priority}` | Path `{priority}`, `?priority=`, or JSON `{"priority":100}` | `{revision, user}` (`404 prefix_not_found`) |
-| `POST /v1/users/{id}/suffixes` | `{"priority":100,"value":" &7*","durationSeconds":0,"expiry":0,"contexts":{}}` | `{revision, user}` |
-| `DELETE /v1/users/{id}/suffixes` / `/{priority}` | Path `{priority}`, `?priority=`, or JSON `{"priority":100}` | `{revision, user}` (`404 suffix_not_found`) |
+| `POST /v1/users/{id}/permissions` | `{"key":"node","value":true,"modifier":"replace"\|"accumulate"\|"deny","durationSeconds":0,"expiry":0,"contexts":{}}` (`value` defaults `true`) | `{revision, user}` |
+| `DELETE /v1/users/{id}/permissions` | JSON `{"key":"node","contexts":{},"tempOnly":false}` or query `?key=node&<contexts>&tempOnly=false` | `{revision, user}` (`404 node_not_found`) |
+| `PUT /v1/users/{id}/meta/{key}` | `{"value":"...","priority":0,"modifier":"replace"\|"accumulate"\|"deny","durationSeconds":0,"expiry":0,"contexts":{}}` | `{revision, user}` |
+| `DELETE /v1/users/{id}/meta/{key}` | JSON `{"contexts":{},"tempOnly":false}` or query `?<contexts>&tempOnly=false` | `{revision, user}` (`404 meta_not_found`) |
+| `POST /v1/users/{id}/prefixes` | `{"priority":100,"value":"&a[VIP] ","mode":"add"\|"set","modifier":"replace"\|"accumulate"\|"deny","durationSeconds":0,"expiry":0,"contexts":{}}` | `{revision, user}` |
+| `DELETE /v1/users/{id}/prefixes` / `/{priority}` | Path `{priority}`, `?priority=`, or JSON `{"priority":100,"value":"","contexts":{},"tempOnly":false}` | `{revision, user}` (`404 prefix_not_found`) |
+| `POST /v1/users/{id}/suffixes` | `{"priority":100,"value":" &7*","mode":"add"\|"set","modifier":"replace"\|"accumulate"\|"deny","durationSeconds":0,"expiry":0,"contexts":{}}` | `{revision, user}` |
+| `DELETE /v1/users/{id}/suffixes` / `/{priority}` | Path `{priority}`, `?priority=`, or JSON `{"priority":100,"value":"","contexts":{},"tempOnly":false}` | `{revision, user}` (`404 suffix_not_found`) |
 | `POST /v1/users/{id}/promote` | `{"track":"ranks"}` | `{revision, fromGroup, toGroup, user}` |
 | `POST /v1/users/{id}/demote` | `{"track":"ranks"}` | `{revision, fromGroup, toGroup, user}` |
 | `POST /v1/users/{id}/clear` | `{"scope":"all"\|"permissions"\|"parents"\|"meta"}` (empty defaults `"all"`) | `{revision, user}` |
 | `POST /v1/users/{id}/batch` | `{"operations":[...]}` (1–32 ops executed atomically under one lock) | `{revision, applied, user}` |
+| `POST /v1/users/{id}/tracks/{track}` | `{"group":"vip","contexts":{}}` (replaces the user's rung on that track) | `{revision, applied, user}` |
+| `DELETE /v1/users/{id}/tracks/{track}` | Contexts via JSON `{"contexts":{}}` or query `?<contexts>` | `{revision, applied, user}` |
 
 Parent assignment `mode` behavior:
 
 - **`add`** *(default)*: adds/updates parent `(group, contexts)` with the resolved expiry; if `setPrimary: true`, updates `primaryGroup`.
 - **`set`**: replaces all existing parents with `[group]` and sets `primaryGroup = group`.
 - **`accumulate`**: stacks `durationSeconds` onto an existing matching `(group, contexts)` parent if unexpired (`existing.expiry > now`) or preserves `0` if already permanent; expired/missing parents start at `now + durationSeconds`. Explicit `expiry > 0` is rejected with `400 invalid_expiry`.
+
+Temporary-entry collision `modifier` (`replace` default, `accumulate`, `deny`):
+
+- **`replace`**: updates the matching entry, keeping the longer active expiry when the existing temporary entry lasts longer; permanent entries are never shortened.
+- **`accumulate`**: adds the new duration onto an unexpired existing temporary expiry.
+- **`deny`**: returns `409 Conflict` (`entry_exists`) when an active matching entry already exists.
+
+`tempOnly: true` on delete endpoints removes only temporary entries (`expiry > 0`) and never deletes permanent ones. `priority` selects the weighted affix/meta entry (higher priority wins; metadata also accepts `priority` on `PUT /v1/users/{id}/meta/{key}` and `PUT /v1/groups/{name}/meta/{key}`).
 
 Supported `POST /v1/users/{id}/batch` operation names (`op`):
 `parent_add`, `parent_set`, `parent_accumulate`, `parent_remove`, `primary_group_set`, `permission_set`, `permission_unset`, `meta_set`, `meta_unset`, `prefix_set`, `prefix_remove`, `suffix_set`, `suffix_remove`.
@@ -358,16 +393,18 @@ Supported `POST /v1/users/{id}/batch` operation names (`op`):
 | `POST /v1/groups` | `{"name":"vip","weight":50,"displayName":"&aVIP"}` | `201` `{revision, group}` (`409 group_exists`) |
 | `PATCH /v1/groups/{name}` | `{"weight":60,"displayName":"&aVIP+"}` (at least one field required) | `{revision, group}` |
 | `DELETE /v1/groups/{name}` | — | `{revision, deleted: true, group}` (`400 cannot_delete_default`) |
-| `POST /v1/groups/{name}/permissions` | `{"key":"node","value":true,"durationSeconds":0,"expiry":0,"contexts":{}}` | `{revision, group}` |
-| `DELETE /v1/groups/{name}/permissions` | JSON `{"key":"...","contexts":{}}` or query `?key=...&<contexts>` | `{revision, group}` |
-| `POST /v1/groups/{name}/parents` | `{"group":"default","mode":"add"\|"set"\|"accumulate",...}` | `{revision, group}` |
-| `DELETE /v1/groups/{name}/parents` / `/{parent}` | Path `{parent}`, `?group=`, or JSON `{"group":"...","contexts":{}}` | `{revision, group}` |
-| `PUT /v1/groups/{name}/meta/{key}` | `{"value":"..."}` | `{revision, group}` |
-| `DELETE /v1/groups/{name}/meta/{key}` | — | `{revision, group}` |
-| `POST /v1/groups/{name}/prefixes` | `{"priority":50,"value":"&a[VIP] ","durationSeconds":0,"expiry":0,"contexts":{}}` | `{revision, group}` |
-| `DELETE /v1/groups/{name}/prefixes` / `/{priority}` | Path `{priority}`, `?priority=`, or JSON `{"priority":50}` | `{revision, group}` |
-| `POST /v1/groups/{name}/suffixes` | `{"priority":50,"value":"...","durationSeconds":0,"expiry":0,"contexts":{}}` | `{revision, group}` |
-| `DELETE /v1/groups/{name}/suffixes` / `/{priority}` | Path `{priority}`, `?priority=`, or JSON `{"priority":50}` | `{revision, group}` |
+| `POST /v1/groups/{name}/permissions` | `{"key":"node","value":true,"modifier":"replace"\|"accumulate"\|"deny","durationSeconds":0,"expiry":0,"contexts":{}}` | `{revision, group}` |
+| `DELETE /v1/groups/{name}/permissions` | JSON `{"key":"...","contexts":{},"tempOnly":false}` or query `?key=...&<contexts>&tempOnly=false` | `{revision, group}` |
+| `POST /v1/groups/{name}/parents` | `{"group":"default","mode":"add"\|"set"\|"accumulate","modifier":"replace"\|"accumulate"\|"deny",...}` | `{revision, group}` |
+| `DELETE /v1/groups/{name}/parents` / `/{parent}` | Path `{parent}`, `?group=`, or JSON `{"group":"...","contexts":{},"tempOnly":false}` | `{revision, group}` |
+| `PUT /v1/groups/{name}/meta/{key}` | `{"value":"...","priority":0,"modifier":"replace"\|"accumulate"\|"deny","durationSeconds":0,"expiry":0,"contexts":{}}` | `{revision, group}` |
+| `DELETE /v1/groups/{name}/meta/{key}` | JSON `{"contexts":{},"tempOnly":false}` or query `?<contexts>&tempOnly=false` | `{revision, group}` |
+| `POST /v1/groups/{name}/prefixes` | `{"priority":50,"value":"&a[VIP] ","mode":"add"\|"set","modifier":"replace"\|"accumulate"\|"deny","durationSeconds":0,"expiry":0,"contexts":{}}` | `{revision, group}` |
+| `DELETE /v1/groups/{name}/prefixes` / `/{priority}` | Path `{priority}`, `?priority=`, or JSON `{"priority":50,"value":"","contexts":{},"tempOnly":false}` | `{revision, group}` |
+| `POST /v1/groups/{name}/suffixes` | `{"priority":50,"value":"...","mode":"add"\|"set","modifier":"replace"\|"accumulate"\|"deny","durationSeconds":0,"expiry":0,"contexts":{}}` | `{revision, group}` |
+| `DELETE /v1/groups/{name}/suffixes` / `/{priority}` | Path `{priority}`, `?priority=`, or JSON `{"priority":50,"value":"","contexts":{},"tempOnly":false}` | `{revision, group}` |
+| `POST /v1/groups/{name}/tracks/{track}` | `{"group":"vip","contexts":{}}` (replaces the group's track parent) | `{revision, applied, group}` |
+| `DELETE /v1/groups/{name}/tracks/{track}` | Contexts via JSON `{"contexts":{}}` or query `?<contexts>` | `{revision, applied, group}` |
 
 #### Track & Admin Endpoints
 
@@ -376,6 +413,7 @@ Supported `POST /v1/users/{id}/batch` operation names (`op`):
 | `POST /v1/tracks` | `{"name":"staff","groups":["helper","mod","admin"]}` | `201` `{revision, track}` (`409 track_exists`) |
 | `PUT /v1/tracks/{name}` | `{"groups":["helper","mod","admin"]}` | `{revision, track}` (`404 track_not_found`) |
 | `DELETE /v1/tracks/{name}` | — | `{revision, deleted: true, track}` |
+| `POST /v1/bulkupdate` | `{"scope":"all"\|"users"\|"groups","action":"update"\|"delete","field":"permission"\|"server"\|"world","value":"...","constraints":[{"field":"permission"\|"value"\|"server"\|"world","operator":"=="\|"!="\|"~~"\|"!~","pattern":"..."}],"dryRun":false}` | `{dryRun, groupsChanged, usersChanged, nodesAffected, revision}` (`400 invalid_bulk_update`) |
 | `GET /v1/logs` | `?limit=50` (`1..1000`, default `50`), `&targetType=`, `&target=`, `&actor=` | `{revision, logs}` (write-tier auth; never cached by `Idempotency-Key`) |
 | `POST /v1/reload` | Empty body | `{revision, reloaded: true}` |
 
@@ -409,10 +447,10 @@ Supported `POST /v1/users/{id}/batch` operation names (`op`):
 
 | HTTP Status | `error` Codes |
 | --- | --- |
-| `400 Bad Request` | `invalid_body`, `invalid_uuid`, `invalid_username`, `invalid_user`, `invalid_group`, `invalid_parent`, `invalid_permission`, `invalid_context`, `invalid_mode`, `invalid_expiry`, `invalid_meta_key`, `invalid_meta_value`, `invalid_priority`, `invalid_affix`, `invalid_track`, `invalid_scope`, `invalid_batch`, `invalid_query`, `invalid_actor`, `invalid_idempotency_key`, `cannot_delete_default` |
+| `400 Bad Request` | `invalid_body`, `invalid_json`, `invalid_uuid`, `invalid_username`, `invalid_user`, `invalid_group`, `invalid_parent`, `invalid_permission`, `invalid_context`, `invalid_mode`, `invalid_expiry`, `invalid_meta_key`, `invalid_meta_value`, `invalid_priority`, `invalid_affix`, `invalid_track`, `invalid_scope`, `invalid_batch`, `invalid_bulk_update`, `invalid_query`, `invalid_actor`, `invalid_idempotency_key`, `invalid_server`, `cannot_delete_default` |
 | `401 Unauthorized` | `unauthorized` |
 | `403 Forbidden` | `writes_disabled`, `insufficient_scope` |
-| `404 Not Found` | `user_not_found`, `group_not_found`, `track_not_found`, `parent_not_found`, `node_not_found`, `meta_not_found`, `prefix_not_found`, `suffix_not_found` |
+| `404 Not Found` | `user_not_found`, `group_not_found`, `track_not_found`, `parent_not_found`, `node_not_found`, `meta_not_found`, `prefix_not_found`, `suffix_not_found`, `session_not_found` |
 | `405 Method Not Allowed` | Method not registered for route (`ServeMux`) |
 | `409 Conflict` | `idempotency_conflict`, `group_exists`, `track_exists`, `track_conflict` |
 | `429 Too Many Requests` | `rate_limited` (includes `Retry-After: 1`) |
@@ -424,16 +462,16 @@ Supported `POST /v1/users/{id}/batch` operation names (`op`):
 
 ## StonyPermsWeb Session & UI Endpoints
 
-When `api_enabled = true`, Gate embeds the full static **StonyPermsWeb** UI (`web/embed.go`) on `/` (plus SPA entrypoints `/editor`, `/verbose`, `/tree`, `/wiki` and static assets `/styles.css`, `/app.js`, `/demo-data.js`, `/wiki-data.js`, `/favicon.svg`), and sets `api_editor_public_url` (optional TOML override) as the public link origin.
+When `http_api.enabled = true`, Gate embeds the full static **StonyPermsWeb** UI (`web/embed.go`) on `/` (plus SPA entrypoints `/editor`, `/verbose`, `/tree`, `/wiki` and static assets `/styles.css`, `/app.js`, `/demo-data.js`, `/wiki-data.js`, `/favicon.svg`), and sets `http_api.editor_public_url` (optional TOML override) as the public link origin.
 
 ### Write-Tier Session Creation & Portable Apply (`Write-Tier Auth`)
 
 | Method & Path | Body | Response |
 | --- | --- | --- |
-| `POST /v1/editor/sessions` | `{"actor":"PaperBridge","commandAlias":"spb","targetType":"all\|user\|group","target":"","filter":"","extraPermissions":[],"extraContexts":{}}` | `201` `{token, url, expiresAt, liveSave}` |
-| `POST /v1/editor/applyedits` | `{"code":"sp1_... or sp_...","actor":"..."}` | `200` `{applied, revision, groupsUpdated, groupsDeleted, tracksUpdated, tracksDeleted, usersUpdated, usersDeleted}` |
-| `POST /v1/verbose/sessions` | `{"actor":"...","commandAlias":"spb"}` | `201` `{token, url, expiresAt, count}` |
-| `POST /v1/tree/sessions` | `{"actor":"...","commandAlias":"spb","root":".","extraPermissions":[]}` | `201` `{token, url, expiresAt, count}` |
+| `POST /v1/editor/sessions` | `{"actor":"PaperBridge","commandAlias":"sp","targetType":"all\|user\|group","target":"","filter":"","extraPermissions":[],"extraContexts":{}}` | `201` `{token, url, expiresAt, liveSave}` |
+| `POST /v1/editor/applyedits` | `{"code":"sp1_... or sp2_... or sp_...","actor":"..."}` | `200` `{applied, revision, groupsUpdated, groupsDeleted, tracksUpdated, tracksDeleted, usersUpdated, usersDeleted}` |
+| `POST /v1/verbose/sessions` | `{"actor":"...","commandAlias":"sp"}` | `201` `{token, url, expiresAt, count}` |
+| `POST /v1/tree/sessions` | `{"actor":"...","commandAlias":"sp","root":".","extraPermissions":[]}` | `201` `{token, url, expiresAt, count}` |
 
 ### Ephemeral Browser Session Routes (Token-Authenticated + CORS Enabled)
 
@@ -446,4 +484,4 @@ Only these 4 browser session endpoints emit `Access-Control-Allow-Origin: *` (an
 | `GET /v1/verbose/sessions/{token}` | Fetch recorded verbose checks (`max 2000` entries) |
 | `GET /v1/tree/sessions/{token}` | Fetch sorted permission list and root metadata for Tree Viewer |
 
-Portable `sp1_` payloads are gzipped JSON encoded as `base64url` and strictly bounded to `64 KiB` decompressed bytes (`io.LimitReader`).
+Portable `sp1_` (full snapshot) and `sp2_` (delta diff) payloads are gzipped JSON encoded as `base64url` and strictly bounded to `64 KiB` decompressed bytes (`io.LimitReader`).

@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/andreisugu/stonyperms-gate/manager"
 	"github.com/andreisugu/stonyperms-gate/model"
 )
 
@@ -138,6 +139,34 @@ func TestLogNotifyReachableWithNotifierPermissionOnly(t *testing.T) {
 	}
 	if mgr.LogNotifyEnabled("Console") {
 		t.Fatalf("log notify permission was not honored; messages=%v", src.messages)
+	}
+}
+
+func TestPendingBulkConfirmBoundedAndActorBound(t *testing.T) {
+	pendingBulkMu.Lock()
+	pendingBulkUpdates = make(map[string]pendingBulkEntry)
+	pendingBulkMu.Unlock()
+
+	opts := manager.BulkUpdateOptions{Scope: "all", Action: "delete"}
+	for i := 0; i < maxPendingBulkUpdates+50; i++ {
+		_ = storePendingBulk(opts, manager.BulkUpdateSummary{}, "Alice")
+		pendingBulkMu.Lock()
+		size := len(pendingBulkUpdates)
+		pendingBulkMu.Unlock()
+		if size > maxPendingBulkUpdates {
+			t.Fatalf("pendingBulkUpdates grew to %d, exceeds cap %d", size, maxPendingBulkUpdates)
+		}
+	}
+
+	code := storePendingBulk(opts, manager.BulkUpdateSummary{}, "Alice")
+	if _, ok := takePendingBulk(code, "Bob"); ok {
+		t.Fatal("another actor stole Alice's bulk confirmation code")
+	}
+	if _, ok := takePendingBulk(code, "Alice"); !ok {
+		t.Fatal("Alice could not confirm her own bulk update after Bob's failed attempt")
+	}
+	if _, ok := takePendingBulk(code, "Alice"); ok {
+		t.Fatal("confirmation code was reusable after consumption")
 	}
 }
 

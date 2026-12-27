@@ -139,6 +139,15 @@ func TestSQLiteStorageFullRoundTripAndPrefixValidation(t *testing.T) {
 }
 
 func TestDialectHelpersPasswordAndRebind(t *testing.T) {
+	if mode, err := mapPostgresSSLMode("require"); err != nil || mode != "verify-full" {
+		t.Fatalf("postgres require mode = %q (err=%v), want verify-full verified TLS", mode, err)
+	}
+	if mode, err := mapPostgresSSLMode("true"); err != nil || mode != "verify-full" {
+		t.Fatalf("postgres true mode = %q (err=%v), want verify-full verified TLS", mode, err)
+	}
+	if mode, err := mapMySQLSSLMode("require"); err != nil || mode != "true" {
+		t.Fatalf("mysql require mode = %q (err=%v), want verified tls true", mode, err)
+	}
 	t.Setenv("STONYPERMS_DB_PASSWORD", "env-secret-pw")
 	pw, err := ResolvePassword("inline", "", "STONYPERMS_DB_PASSWORD")
 	if err != nil || pw != "env-secret-pw" {
@@ -199,6 +208,59 @@ func TestDialectHelpersPasswordAndRebind(t *testing.T) {
 	ddls := s.ddlStatements()
 	if len(ddls) < 16 || !strings.Contains(strings.Join(ddls, "\n"), "BIGSERIAL PRIMARY KEY") {
 		t.Fatalf("expected postgres BIGSERIAL DDL")
+	}
+}
+
+func TestSQLApplyChangesIsTransactionalAndLoadAllSnapshots(t *testing.T) {
+	dbFile := filepath.Join(t.TempDir(), "sp-batch.db")
+	store, err := NewSQLStorage(SQLConfig{Type: "sqlite", File: dbFile, TablePrefix: "sp_batch_"})
+	if err != nil {
+		t.Fatalf("NewSQLStorage: %v", err)
+	}
+	defer func() { _ = store.Close() }()
+
+	revBefore, err := store.LoadAll()
+	if err != nil {
+		t.Fatalf("LoadAll: %v", err)
+	}
+
+	// A single batch writes multiple entities together.
+	uid := uuid.New()
+	u := model.NewUser(uid, "BatchUser")
+	u.PrimaryGroup = "default"
+	u.Parents = []model.Inheritance{{Group: "admin"}}
+	if err := store.ApplyChanges(StorageChanges{
+		SaveUsers:  []*model.User{u},
+		SaveGroups: []*model.Group{model.NewGroup("batchgrp", 7)},
+		SaveTracks: []*model.Track{model.NewTrack("batchtrack")},
+	}); err != nil {
+		t.Fatalf("ApplyChanges valid batch: %v", err)
+	}
+	reloaded, err := store.LoadAll()
+	if err != nil {
+		t.Fatalf("LoadAll after batch: %v", err)
+	}
+	if reloaded.Users[uid] == nil || reloaded.Groups["batchgrp"] == nil || reloaded.Tracks["batchtrack"] == nil {
+		t.Fatalf("batch entities missing after reload: %+v", reloaded)
+	}
+	if len(reloaded.Logs) != len(revBefore.Logs) {
+		t.Fatalf("batch unexpectedly mutated logs")
+	}
+
+	// Delete cascade batch removes user + group atomically in one call.
+	if err := store.ApplyChanges(StorageChanges{
+		DeleteUsers:  []uuid.UUID{uid},
+		DeleteGroups: []string{"batchgrp"},
+		DeleteTracks: []string{"batchtrack"},
+	}); err != nil {
+		t.Fatalf("ApplyChanges deletes: %v", err)
+	}
+	reloaded, err = store.LoadAll()
+	if err != nil {
+		t.Fatalf("LoadAll after deletes: %v", err)
+	}
+	if reloaded.Users[uid] != nil || reloaded.Groups["batchgrp"] != nil || reloaded.Tracks["batchtrack"] != nil {
+		t.Fatalf("delete batch left entities behind")
 	}
 }
 

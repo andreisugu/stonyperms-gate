@@ -639,7 +639,105 @@ func (m *Manager) SaveGroup(group *model.Group) error {
 	return nil
 }
 
-// DeleteGroup removes a group from cache and storage.
+type groupDeletePlan struct {
+	users   map[uuid.UUID]*model.User
+	groups  map[string]*model.Group
+	tracks  map[string]*model.Track
+	changes storage.StorageChanges
+}
+
+// stageGroupDeleteLocked removes every dangling reference to name from users,
+// child groups, and tracks so recreating the group never revives stale memberships.
+func (m *Manager) stageGroupDeleteLocked(name string) groupDeletePlan {
+	defGroup := m.defaultGroup
+	if strings.TrimSpace(defGroup) == "" {
+		defGroup = "default"
+	}
+	plan := groupDeletePlan{
+		users:   make(map[uuid.UUID]*model.User),
+		groups:  make(map[string]*model.Group),
+		tracks:  make(map[string]*model.Track),
+		changes: storage.StorageChanges{DeleteGroups: []string{name}},
+	}
+
+	userIDs := make([]uuid.UUID, 0)
+	for uid, u := range m.users {
+		if u == nil {
+			continue
+		}
+		primaryMatch := strings.EqualFold(u.PrimaryGroup, name)
+		parentMatch := hasInheritanceRef(u.Parents, name)
+		if !primaryMatch && !parentMatch {
+			continue
+		}
+		cp := copyUser(u)
+		if primaryMatch {
+			cp.PrimaryGroup = defGroup
+		}
+		if parentMatch {
+			cp.Parents = filterInheritanceRefs(cp.Parents, name)
+		}
+		plan.users[uid] = cp
+		userIDs = append(userIDs, uid)
+	}
+	sort.Slice(userIDs, func(i, j int) bool { return userIDs[i].String() < userIDs[j].String() })
+	for _, uid := range userIDs {
+		plan.changes.SaveUsers = append(plan.changes.SaveUsers, plan.users[uid])
+	}
+
+	groupNames := make([]string, 0)
+	for gName, g := range m.groups {
+		if g == nil || strings.EqualFold(gName, name) || !hasInheritanceRef(g.Parents, name) {
+			continue
+		}
+		cp := copyGroup(g)
+		cp.Parents = filterInheritanceRefs(cp.Parents, name)
+		plan.groups[gName] = cp
+		groupNames = append(groupNames, gName)
+	}
+	sort.Strings(groupNames)
+	for _, gName := range groupNames {
+		plan.changes.SaveGroups = append(plan.changes.SaveGroups, plan.groups[gName])
+	}
+
+	trackNames := make([]string, 0)
+	for tName, t := range m.tracks {
+		if t == nil || !hasTrackGroupRef(t.Groups, name) {
+			continue
+		}
+		cp := copyTrack(t)
+		kept := make([]string, 0, len(cp.Groups))
+		for _, tg := range cp.Groups {
+			if !strings.EqualFold(tg, name) {
+				kept = append(kept, tg)
+			}
+		}
+		cp.Groups = kept
+		plan.tracks[tName] = cp
+		trackNames = append(trackNames, tName)
+	}
+	sort.Strings(trackNames)
+	for _, tName := range trackNames {
+		plan.changes.SaveTracks = append(plan.changes.SaveTracks, plan.tracks[tName])
+	}
+
+	return plan
+}
+
+func (m *Manager) commitGroupDeleteLocked(name string, plan groupDeletePlan) {
+	delete(m.groups, name)
+	for gName, g := range plan.groups {
+		m.groups[gName] = g
+	}
+	for tName, t := range plan.tracks {
+		m.tracks[tName] = t
+	}
+	for uid, u := range plan.users {
+		m.users[uid] = u
+	}
+}
+
+// DeleteGroup removes a group from cache and storage, cascading dangling refs.
 func (m *Manager) DeleteGroup(name string) error {
 	name = strings.ToLower(strings.TrimSpace(name))
 	if name == "default" {
@@ -651,24 +749,38 @@ func (m *Manager) DeleteGroup(name string) error {
 		m.mu.Unlock()
 		return fmt.Errorf("cannot delete the default group")
 	}
-	if err := m.storage.DeleteGroup(name); err != nil {
+	_, groupExisted := m.groups[name]
+	plan := m.stageGroupDeleteLocked(name)
+	if err := storage.ApplyChanges(m.storage, plan.changes); err != nil {
 		m.mu.Unlock()
 		return err
 	}
+	m.commitGroupDeleteLocked(name, plan)
+	cascaded := len(plan.users) > 0 || len(plan.groups) > 0 || len(plan.tracks) > 0
 	var rev uint64
-	deleted := false
-	if _, ok := m.groups[name]; ok {
-		delete(m.groups, name)
+	if groupExisted || cascaded {
 		rev = m.bumpRevisionLocked()
-		deleted = true
 	}
 	m.mu.Unlock()
 
-	if deleted {
+	if groupExisted {
 		m.notifyEvent(ChangeEvent{
 			Revision:  rev,
 			Type:      EventGroupDeleted,
 			Group:     name,
+			Timestamp: time.Now().UTC().Unix(),
+		})
+		if cascaded {
+			m.notifyEvent(ChangeEvent{
+				Revision:  rev,
+				Type:      EventReload,
+				Timestamp: time.Now().UTC().Unix(),
+			})
+		}
+	} else if cascaded {
+		m.notifyEvent(ChangeEvent{
+			Revision:  rev,
+			Type:      EventReload,
 			Timestamp: time.Now().UTC().Unix(),
 		})
 	} else {
@@ -986,6 +1098,7 @@ func (m *Manager) stepUserOnTrack(id uuid.UUID, trackName string, actor string, 
 		return nil, "", "", rev, ErrUserNotFound
 	}
 	updated := copyUser(target)
+	now := time.Now()
 
 	currentGroup := ""
 	for _, gName := range track.Groups {
@@ -994,6 +1107,9 @@ func (m *Manager) stepUserOnTrack(id uuid.UUID, trackName string, actor string, 
 			continue
 		}
 		for _, p := range updated.Parents {
+			if p.IsExpired(now) || len(p.Contexts) > 0 {
+				continue
+			}
 			if strings.EqualFold(p.Group, gName) {
 				currentGroup = gName
 				break
@@ -1032,6 +1148,9 @@ func (m *Manager) stepUserOnTrack(id uuid.UUID, trackName string, actor string, 
 	if currentGroup != "" {
 		hasPermanent := false
 		for _, p := range updated.Parents {
+			if p.IsExpired(now) {
+				continue
+			}
 			if len(p.Contexts) == 0 && strings.EqualFold(p.Group, currentGroup) {
 				if p.Expiry <= 0 {
 					hasPermanent = true
