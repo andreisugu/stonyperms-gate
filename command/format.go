@@ -108,7 +108,7 @@ func ClickableRunCmd(displayCmd, runCmd, description string) c.Component {
 // ClickableURL creates a text component with a hover tooltip and click event to open a URL.
 func ClickableURL(displayText, targetURL, hoverHint string) c.Component {
 	comp := MsgPlain(displayText)
-	hover := MsgPlain(fmt.Sprintf("&eClick to open:\n&b%s\n&7%s", targetURL, hoverHint))
+	hover := MsgPlain(fmt.Sprintf("&eClick to open:\n&b%s\n&7%s", compactURLPreview(targetURL), hoverHint))
 
 	applyStyle := func(target c.Component) {
 		if st := target.Style(); st != nil {
@@ -126,6 +126,76 @@ func ClickableURL(displayText, targetURL, hoverHint string) c.Component {
 		Extra: []c.Component{
 			MsgPlain("  "),
 			comp,
+		},
+	}
+}
+
+// isCompactURL reports whether a URL is a long or portable #data= link that should
+// render as a compact clickable button in player chat rather than wrapping across many lines.
+func isCompactURL(targetURL string) bool {
+	return strings.Contains(targetURL, "#data=") || len(targetURL) > 120
+}
+
+// compactURLPreview truncates very long portable URLs for hover tooltips.
+func compactURLPreview(targetURL string) string {
+	if len(targetURL) <= 88 {
+		return targetURL
+	}
+	return fmt.Sprintf("%s... (%d chars)", targetURL[:84], len(targetURL))
+}
+
+// ClickableURLForAudience builds a clickable link component tailored for either an
+// in-game player (compact [Open ...] + [Copy URL] buttons for long portable URLs,
+// full clickable URL + [Copy] for short session URLs) or a console sender (full raw URL).
+func ClickableURLForAudience(isPlayer bool, buttonLabel, targetURL, hoverHint string) c.Component {
+	if !isPlayer {
+		return ClickableURL("&a&n"+targetURL+"&r", targetURL, hoverHint)
+	}
+
+	compact := isCompactURL(targetURL)
+	display := "&a&n" + targetURL + "&r"
+	copyLabel := "&7[Copy]&r"
+	if compact {
+		label := strings.TrimSpace(buttonLabel)
+		if label == "" {
+			label = "Open Link"
+		}
+		display = "&a&n[" + label + "]&r"
+		copyLabel = "&e[Copy URL]&r"
+	}
+
+	openComp := MsgPlain(display)
+	openHover := MsgPlain(fmt.Sprintf("&eClick to open:\n&b%s\n&7%s", compactURLPreview(targetURL), hoverHint))
+	applyOpen := func(target c.Component) {
+		if st := target.Style(); st != nil {
+			st.ClickEvent = c.OpenUrl(targetURL)
+			st.HoverEvent = c.ShowText(openHover)
+		}
+	}
+	applyOpen(openComp)
+	for _, child := range openComp.Children() {
+		applyOpen(child)
+	}
+
+	copyComp := MsgPlain(copyLabel)
+	copyHover := MsgPlain("&7Click to copy the full URL to your clipboard")
+	applyCopy := func(target c.Component) {
+		if st := target.Style(); st != nil {
+			st.ClickEvent = c.CopyToClipboard(targetURL)
+			st.HoverEvent = c.ShowText(copyHover)
+		}
+	}
+	applyCopy(copyComp)
+	for _, child := range copyComp.Children() {
+		applyCopy(child)
+	}
+
+	return &c.Text{
+		Extra: []c.Component{
+			MsgPlain("  "),
+			openComp,
+			MsgPlain(" "),
+			copyComp,
 		},
 	}
 }

@@ -431,7 +431,7 @@ func HandleVerbose(mgr *manager.Manager, src command.Source, args []string) erro
 		if err := src.SendMessage(MsgPlain(Prefix + fmt.Sprintf("&aUploaded &e%d&a recorded permission checks:&r", created.Count))); err != nil {
 			return err
 		}
-		return src.SendMessage(ClickableURL("&a&n"+created.URL+"&r", created.URL, "Open the recorded checks in Verbose Viewer"))
+		return src.SendMessage(ClickableURLForAudience(isPlayerSource(src), "Open Verbose Viewer", created.URL, "Open the recorded checks in Verbose Viewer"))
 
 	case "off", "disable", "stop":
 		mgr.Engine().SetVerbose(false, engine.VerboseFilter{}, nil)
@@ -584,6 +584,14 @@ func HandleListTracks(mgr *manager.Manager, src command.Source) error {
 		_ = src.SendMessage(MsgPlain(line))
 	}
 	return nil
+}
+
+func isPlayerSource(src command.Source) bool {
+	if src == nil {
+		return false
+	}
+	_, ok := src.(interface{ Username() string })
+	return ok
 }
 
 func getActorName(src command.Source) string {

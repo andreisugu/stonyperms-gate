@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	c "go.minekube.com/common/minecraft/component"
+
 	"github.com/andreisugu/stonyperms-gate/manager"
 	"github.com/andreisugu/stonyperms-gate/model"
 	"github.com/andreisugu/stonyperms-gate/storage"
@@ -103,5 +105,60 @@ func TestWebCommandsDispatchAndPermissions(t *testing.T) {
 	}
 	if len(limited.messages) == 0 || !strings.Contains(strings.ToLower(limited.messages[0]), "permission") {
 		t.Fatalf("expected permission denial message, got: %v", limited.messages)
+	}
+}
+
+func collectClickEvents(comp c.Component, out *[]c.ClickEvent) {
+	if comp == nil {
+		return
+	}
+	if st := comp.Style(); st != nil && st.ClickEvent != nil {
+		*out = append(*out, st.ClickEvent)
+	}
+	for _, child := range comp.Children() {
+		collectClickEvents(child, out)
+	}
+}
+
+func TestClickableURLForAudienceCompactAndConsole(t *testing.T) {
+	portableURL := "https://stonyperms.192015145.xyz/editor#data=sp1_" + strings.Repeat("A", 300)
+
+	// Player receives compact [Open Web Editor] + [Copy URL] buttons with full URL in click events.
+	playerComp := ClickableURLForAudience(true, "Open Web Editor", portableURL, "Open in browser")
+	playerText := fmtComponent(playerComp)
+	if !strings.Contains(playerText, "[Open Web Editor]") || !strings.Contains(playerText, "[Copy URL]") {
+		t.Fatalf("expected compact buttons for player portable URL, got: %q", playerText)
+	}
+	if strings.Contains(playerText, "#data=sp1_") {
+		t.Fatalf("expected raw portable blob hidden from player chat display text, got: %q", playerText)
+	}
+	var events []c.ClickEvent
+	collectClickEvents(playerComp, &events)
+	var sawOpen, sawCopy bool
+	for _, ev := range events {
+		if ev.Action() == c.OpenUrlAction && ev.Value() == portableURL {
+			sawOpen = true
+		}
+		if ev.Action() == c.CopyToClipboardAction && ev.Value() == portableURL {
+			sawCopy = true
+		}
+	}
+	if !sawOpen || !sawCopy {
+		t.Fatalf("expected both open_url and copy_to_clipboard events with full portable URL, sawOpen=%v sawCopy=%v", sawOpen, sawCopy)
+	}
+
+	// Short live-session URL displays directly with open_url + [Copy].
+	liveURL := "https://stonyperms.192015145.xyz/editor?session=abc123"
+	liveComp := ClickableURLForAudience(true, "Open Web Editor", liveURL, "Open in browser")
+	liveText := fmtComponent(liveComp)
+	if !strings.Contains(liveText, liveURL) || !strings.Contains(liveText, "[Copy]") {
+		t.Fatalf("expected live URL + [Copy] for player, got: %q", liveText)
+	}
+
+	// Console sender still receives the raw URL verbatim.
+	consoleComp := ClickableURLForAudience(false, "Open Web Editor", portableURL, "Open in browser")
+	consoleText := fmtComponent(consoleComp)
+	if !strings.Contains(consoleText, portableURL) {
+		t.Fatalf("expected raw portable URL for console sender, got: %q", consoleText)
 	}
 }

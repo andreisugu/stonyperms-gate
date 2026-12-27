@@ -34,7 +34,7 @@ func openEditorSession(mgr *manager.Manager, src command.Source, opts manager.We
 	var lines []c.Component
 	lines = append(lines,
 		MsgPlain(Prefix+"&aOpening the StonyPerms Web Permissions Editor...&r"),
-		ClickableURL("&a&n"+created.URL+"&r", created.URL, "Open the StonyPerms Web Editor in your browser"),
+		ClickableURLForAudience(isPlayerSource(src), "Open Web Editor", created.URL, "Open the StonyPerms Web Editor in your browser"),
 	)
 	if !created.LiveSave {
 		lines = append(lines, MsgPlain("&7HTTP API is disabled — after clicking &eSave&7, run &b/sp applyedits <code>&7 in chat.&r"))
@@ -124,7 +124,7 @@ func HandleTree(mgr *manager.Manager, src command.Source, args []string) error {
 	if sendErr := src.SendMessage(MsgPlain(Prefix + fmt.Sprintf("&aPermission tree prepared%s (&e%d&a nodes under &b%s&a):&r", targetTag, created.Count, root))); sendErr != nil {
 		return sendErr
 	}
-	return src.SendMessage(ClickableURL("&a&n"+created.URL+"&r", created.URL, "Open the interactive Permission Tree Viewer"))
+	return src.SendMessage(ClickableURLForAudience(isPlayerSource(src), "Open Permission Tree", created.URL, "Open the interactive Permission Tree Viewer"))
 }
 
 func openUserEditor(mgr *manager.Manager, src command.Source, u *model.User) error {
