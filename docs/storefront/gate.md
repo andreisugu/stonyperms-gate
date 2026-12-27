@@ -1,13 +1,13 @@
 ![StonyPerms Gate](https://raw.githubusercontent.com/andreisugu/stonyperms-gate/main/docs/assets/storefront-banner-gate.png)
 
 [![Latest Release](https://img.shields.io/github/v/release/andreisugu/stonyperms-gate?style=flat-square&label=Release)](https://github.com/andreisugu/stonyperms-gate/releases/latest)
-[![Minekube Gate](https://img.shields.io/badge/Minekube_Gate-v0.84.17-2dd4bf?style=flat-square)](https://github.com/minekube/gate)
+[![Minekube Gate](https://img.shields.io/badge/Minekube_Gate-v0.85.0-2dd4bf?style=flat-square)](https://github.com/minekube/gate)
 [![Go](https://img.shields.io/badge/Go-1.26-00ADD8?style=flat-square&logo=go&logoColor=white)](https://pkg.go.dev/github.com/andreisugu/stonyperms-gate)
 [![StonyPermsWeb](https://img.shields.io/badge/StonyPermsWeb-Live_Demo-94df03?style=flat-square&logoColor=181a1f)](https://stonyperms.192015145.xyz/)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue?style=flat-square)](https://github.com/andreisugu/stonyperms-gate/blob/main/LICENSE)
 [![Discord](https://img.shields.io/badge/Discord-Join_Support-5865F2?style=flat-square&logo=discord&logoColor=white)](https://discord.gg/hMpK3QpXKn)
 
-**StonyPerms Gate** is a context-aware permissions engine, multi-backend storage manager, embedded **StonyPermsWeb** UI host, and scoped HTTP + live SSE permissions hub for **Minekube Gate** (`v0.84.17`, Go `1.26.9`).
+**StonyPerms Gate** is a context-aware permissions engine, multi-backend storage manager, embedded **StonyPermsWeb** UI host, and scoped HTTP + live SSE permissions hub for **Minekube Gate** (`v0.85.0`, Go `1.26.9`).
 
 Keep your proxy as the single source of truth across your entire Minecraft network — Paper / Folia, Fabric / Quilt, Velocity, and PumpkinMC backends sync live over HTTP + Server-Sent Events with identical evaluation semantics verified against a shared cross-language conformance spec.
 
@@ -122,7 +122,7 @@ Aliases on Gate: `/spg`, `/stonypermsgate` (`/sp` and `/stonyperms` are intentio
 
 | Variant | Platform | Downloads |
 | :--- | :--- | :--- |
-| **StonyPerms Gate** *(this listing)* | Minekube Gate (`v0.84.17`) | [Releases](https://github.com/andreisugu/stonyperms-gate/releases/latest) · [Go Docs](https://pkg.go.dev/github.com/andreisugu/stonyperms-gate) |
+| **StonyPerms Gate** *(this listing)* | Minekube Gate (`v0.85.0`) | [Releases](https://github.com/andreisugu/stonyperms-gate/releases/latest) · [Go Docs](https://pkg.go.dev/github.com/andreisugu/stonyperms-gate) |
 | **StonyPerms Velocity** | Velocity Proxy Hub & Bridge | [Releases](https://github.com/andreisugu/stonyperms-java/releases/latest) |
 | **StonyPerms Paper** | Paper / Folia Server (Vault + PlaceholderAPI) | [Releases](https://github.com/andreisugu/stonyperms-java/releases/latest) |
 | **StonyPerms Fabric** | Fabric / Quilt Server (`fabric-permissions-api`) | [Releases](https://github.com/andreisugu/stonyperms-java/releases/latest) |
