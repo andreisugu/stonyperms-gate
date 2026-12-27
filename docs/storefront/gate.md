@@ -1,11 +1,8 @@
 ![StonyPerms Gate](https://raw.githubusercontent.com/andreisugu/stonyperms-gate/main/docs/assets/storefront-banner-gate.png)
 
-[![Latest Release](https://img.shields.io/github/v/release/andreisugu/stonyperms-gate?style=flat-square&label=Release)](https://github.com/andreisugu/stonyperms-gate/releases/latest)
 [![Minekube Gate](https://img.shields.io/badge/Minekube_Gate-v0.85.0-2dd4bf?style=flat-square)](https://github.com/minekube/gate)
 [![Go](https://img.shields.io/badge/Go-1.26-00ADD8?style=flat-square&logo=go&logoColor=white)](https://pkg.go.dev/github.com/andreisugu/stonyperms-gate)
-[![StonyPermsWeb](https://img.shields.io/badge/StonyPermsWeb-Live_Demo-94df03?style=flat-square&logoColor=181a1f)](https://stonyperms.192015145.xyz/)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue?style=flat-square)](https://github.com/andreisugu/stonyperms-gate/blob/main/LICENSE)
-[![Discord](https://img.shields.io/badge/Discord-Join_Support-5865F2?style=flat-square&logo=discord&logoColor=white)](https://discord.gg/hMpK3QpXKn)
 
 **StonyPerms Gate** is a context-aware permissions engine, multi-backend storage manager, embedded **StonyPermsWeb** UI host, and scoped HTTP + live SSE permissions hub for **Minekube Gate** (`v0.85.0`, Go `1.26.9`).
 
@@ -31,7 +28,7 @@ Groups, weights, prefixes/suffixes, inheritance, regex `r=` rules, contexts, tem
 
 ## Key Features
 
-- **Complete `/spg` Admin CLI:** Full `user`, `group`, `track`, `check`, `search`, `bulkupdate`, `export`/`import`, `networksync`, `verbose`, and `log` command trees with Brigadier tab-completion (`/spg` and `/stonypermsgate`, leaving `/sp` and `/stonyperms` free for backend servers).
+- **Complete `/spg` Admin CLI & Interactive Help:** Full `user`, `group`, `track`, `check`, `search`, `bulkupdate`, `export`/`import`, `networksync`, `verbose`, and `log` command trees with quote-aware Brigadier tab-completion, 4-page / 9-topic clickable help (`/spg help <topic>`), runnable error hints, and inline clickable pagination & `bulkupdate` confirm buttons (`/spg` and `/stonypermsgate`, leaving `/sp` and `/stonyperms` free for backend servers).
 - **Powerful Permission Evaluation:** Exact nodes, sub-wildcards (`gate.command.*`, `*`), explicit `false` denials, shorthand expansion (`{a,b}`, `(a|b)`, `{1-5}`), RE2 regular expressions (`r=...`), deterministic context-specificity tie-breaking, and cycle-safe group inheritance.
 - **Contexts, Temporary Modifiers & Tracks:** Per-server contexts (`server=lobby`), expiring nodes/parents/meta/prefixes/suffixes with `accumulate`, `replace`, and `deny` collision modifiers, configurable primary-group calculation, prefix/suffix stacking, and ordered promotion tracks.
 - **Pure-Go Storage Backends (`CGO_ENABLED=0`):**
@@ -118,16 +115,25 @@ Aliases on Gate: `/spg`, `/stonypermsgate` (`/sp` and `/stonyperms` are intentio
 
 ---
 
+## Privacy, Security & Network Access
+
+- **Open source & zero telemetry:** Licensed under Apache-2.0 with zero analytics, zero background update checks, zero obfuscation, and zero dynamic binary downloads.
+- **Explicit, admin-controlled network access only:**
+  - The optional HTTP + SSE hub (`[http_api]`) is **disabled by default** and binds to `127.0.0.1:8737` unless configured otherwise.
+  - When `[http_api]` is disabled and an admin explicitly runs `/spg editor`, `/spg tree`, or `/spg verbose paste`, StonyPerms encrypts the session **locally** with AES-256-GCM (the 256-bit key stays strictly in the URL `#fragment`, never sent to any server; 1-hour expiry; deleted on apply) and uploads only ciphertext to the open-source relay `https://stonyperms-paste.192015145.xyz`. Set `web_paste_url = ""` to opt out completely (offline `#data=sp1_` URLs) or point it at your own self-hosted relay.
+
+---
+
 ## StonyPerms Family
 
-| Variant | Platform | Downloads |
+| Variant | Platform | Source & Docs |
 | :--- | :--- | :--- |
-| **StonyPerms Gate** *(this listing)* | Minekube Gate (`v0.85.0`) | [Releases](https://github.com/andreisugu/stonyperms-gate/releases/latest) · [Go Docs](https://pkg.go.dev/github.com/andreisugu/stonyperms-gate) |
-| **StonyPerms Velocity** | Velocity Proxy Hub & Bridge | [Releases](https://github.com/andreisugu/stonyperms-java/releases/latest) |
-| **StonyPerms Paper** | Paper / Folia Server (Vault + PlaceholderAPI) | [Releases](https://github.com/andreisugu/stonyperms-java/releases/latest) |
-| **StonyPerms Fabric** | Fabric / Quilt Server (`fabric-permissions-api`) | [Releases](https://github.com/andreisugu/stonyperms-java/releases/latest) |
-| **StonyPerms NeoForge** | NeoForge Server (`PermissionAPI`) | [Releases](https://github.com/andreisugu/stonyperms-java/releases/latest) |
-| **StonyPerms Pumpkin** | PumpkinMC WebAssembly Plugin | [Releases](https://github.com/andreisugu/stonyperms-pumpkin/releases/latest) |
+| **StonyPerms Gate** *(this listing)* | Minekube Gate (`v0.85.0`) | [GitHub](https://github.com/andreisugu/stonyperms-gate) · [Go Docs](https://pkg.go.dev/github.com/andreisugu/stonyperms-gate) |
+| **StonyPerms Velocity** | Velocity Proxy Hub & Bridge | [GitHub](https://github.com/andreisugu/stonyperms-java) |
+| **StonyPerms Paper** | Paper / Folia Server (Vault + PlaceholderAPI) | [GitHub](https://github.com/andreisugu/stonyperms-java) |
+| **StonyPerms Fabric** | Fabric / Quilt Server (`fabric-permissions-api`) | [GitHub](https://github.com/andreisugu/stonyperms-java) |
+| **StonyPerms NeoForge** | NeoForge Server (`PermissionAPI`) | [GitHub](https://github.com/andreisugu/stonyperms-java) |
+| **StonyPerms Pumpkin** | PumpkinMC WebAssembly Plugin | [GitHub](https://github.com/andreisugu/stonyperms-pumpkin) |
 
 ---
 
