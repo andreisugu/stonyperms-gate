@@ -176,6 +176,28 @@ func handleGroupInfo(mgr *manager.Manager, src command.Source, g *model.Group) e
 		}
 	}
 
+	if len(g.Prefixes) > 0 {
+		lines = append(lines, SubHeader(fmt.Sprintf("Prefixes (%d)", len(g.Prefixes))))
+		for _, p := range g.Prefixes {
+			exp := ""
+			if p.Expiry > 0 {
+				exp = fmt.Sprintf(" &e(expires in %s)&r", FormatDuration(time.Until(time.Unix(p.Expiry, 0))))
+			}
+			lines = append(lines, fmt.Sprintf("  &6• &b(priority %d)&r &f%s&r%s%s", p.Priority, p.Value, exp, optContextSuffix(p.Contexts)))
+		}
+	}
+
+	if len(g.Suffixes) > 0 {
+		lines = append(lines, SubHeader(fmt.Sprintf("Suffixes (%d)", len(g.Suffixes))))
+		for _, sf := range g.Suffixes {
+			exp := ""
+			if sf.Expiry > 0 {
+				exp = fmt.Sprintf(" &e(expires in %s)&r", FormatDuration(time.Until(time.Unix(sf.Expiry, 0))))
+			}
+			lines = append(lines, fmt.Sprintf("  &6• &b(priority %d)&r &f%s&r%s%s", sf.Priority, sf.Value, exp, optContextSuffix(sf.Contexts)))
+		}
+	}
+
 	lines = append(lines, Separator())
 	for _, line := range lines {
 		_ = src.SendMessage(MsgPlain(line))

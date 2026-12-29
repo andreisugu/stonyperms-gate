@@ -676,12 +676,11 @@ func HandleDeleteGroup(mgr *manager.Manager, src command.Source, args []string) 
 		return src.SendMessage(Msg(Prefix + "&cUsage: /spg deletegroup <name>&r"))
 	}
 
-	name := strings.ToLower(args[0])
-	if err := mgr.DeleteGroup(name); err != nil {
+	name := strings.ToLower(strings.TrimSpace(args[0]))
+	if _, err := mgr.DeleteGroupWithActor(name, getActorName(src)); err != nil {
 		return src.SendMessage(Msg(Prefix+"&cFailed to delete group: %v&r", err))
 	}
 
-	mgr.LogAction(getActorName(src), "group", name, fmt.Sprintf("Deleted group '%s'", name))
 	return src.SendMessage(Msg(Prefix+"&aSuccessfully deleted group &e%s&a!&r", name))
 }
 
@@ -760,7 +759,10 @@ func HandleDeleteTrack(mgr *manager.Manager, src command.Source, args []string) 
 		return src.SendMessage(Msg(Prefix + "&cUsage: /spg deletetrack <name>&r"))
 	}
 
-	name := strings.ToLower(args[0])
+	name := strings.ToLower(strings.TrimSpace(args[0]))
+	if mgr.GetTrack(name) == nil {
+		return src.SendMessage(Msg(Prefix+"&cFailed to delete track: track '%s' does not exist.&r", name))
+	}
 	if err := mgr.DeleteTrack(name); err != nil {
 		return src.SendMessage(Msg(Prefix+"&cFailed to delete track: %v&r", err))
 	}

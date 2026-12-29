@@ -580,4 +580,48 @@ func TestWriteScopeHealthPrefixAliasAndWordingParity(t *testing.T) {
 	if strings.Count(strings.ToLower(errOut), "invalid duration") != 1 {
 		t.Fatalf("expected single 'invalid duration' without stutter, got: %s", errOut)
 	}
+
+	// deletegroup / deletetrack on missing entities must report an error, not success.
+	admin.messages = nil
+	if err := Dispatch(mgr, admin, []string{"deletegroup", "nosuchgroup"}); err != nil {
+		t.Fatalf("deletegroup missing: %v", err)
+	}
+	if got := strings.Join(admin.messages, "\n"); !strings.Contains(got, "Failed to delete group") {
+		t.Fatalf("expected failure deleting missing group, got: %s", got)
+	}
+
+	admin.messages = nil
+	if err := Dispatch(mgr, admin, []string{"deletetrack", "nosuchtrack"}); err != nil {
+		t.Fatalf("deletetrack missing: %v", err)
+	}
+	if got := strings.Join(admin.messages, "\n"); !strings.Contains(got, "Failed to delete track") {
+		t.Fatalf("expected failure deleting missing track, got: %s", got)
+	}
+
+	// applyedits file on missing file must not leak host filesystem paths.
+	admin.messages = nil
+	if err := Dispatch(mgr, admin, []string{"applyedits", "file", "nonexistent.spedit"}); err != nil {
+		t.Fatalf("applyedits missing file: %v", err)
+	}
+	if got := strings.Join(admin.messages, "\n"); strings.Contains(got, "/tmp/") || !strings.Contains(got, "not found") {
+		t.Fatalf("applyedits missing file should be clean and not leak paths, got: %s", got)
+	}
+
+	// group info must display configured prefixes.
+	admin.messages = nil
+	if err := Dispatch(mgr, admin, []string{"group", "vip", "info"}); err != nil {
+		t.Fatalf("group vip info: %v", err)
+	}
+	if got := strings.Join(admin.messages, "\n"); !strings.Contains(got, "Prefixes (1)") || !strings.Contains(got, "[VIP]") {
+		t.Fatalf("expected group info to show prefixes, got: %s", got)
+	}
+
+	// perm set with bad value gives clear value/duration error instead of invalid context.
+	admin.messages = nil
+	if err := Dispatch(mgr, admin, []string{"group", "vip", "perm", "set", "foo.bar", "notabool"}); err != nil {
+		t.Fatalf("perm set bad bool: %v", err)
+	}
+	if got := strings.Join(admin.messages, "\n"); !strings.Contains(got, "Invalid value or duration 'notabool'") {
+		t.Fatalf("expected clear value/duration error, got: %s", got)
+	}
 }

@@ -1,6 +1,7 @@
 package manager
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -46,10 +47,16 @@ func (m *Manager) ApplyEditFile(actor, name string) (EditorApplySummary, error) 
 	importDir := m.ImportDir()
 	path := filepath.Join(importDir, clean)
 	if err := ensurePathWithinDir(importDir, path); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return EditorApplySummary{}, fmt.Errorf("%s not found in imports directory", clean)
+		}
 		return EditorApplySummary{}, fmt.Errorf("could not read %s: %w", clean, err)
 	}
 	info, err := os.Stat(path)
 	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return EditorApplySummary{}, fmt.Errorf("%s not found in imports directory", clean)
+		}
 		return EditorApplySummary{}, fmt.Errorf("could not read %s: %w", clean, err)
 	}
 	if info.Size() > maxPortableCodeBytes*2 {
@@ -57,6 +64,9 @@ func (m *Manager) ApplyEditFile(actor, name string) (EditorApplySummary, error) 
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return EditorApplySummary{}, fmt.Errorf("%s not found in imports directory", clean)
+		}
 		return EditorApplySummary{}, fmt.Errorf("could not read %s: %w", clean, err)
 	}
 	return m.ApplyEditCode(actor, strings.TrimSpace(string(data)))

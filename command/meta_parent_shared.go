@@ -456,9 +456,11 @@ func handleSubjectPermission(mgr *manager.Manager, src command.Source, subj perm
 		}
 		nodeKey := rest[0]
 		value := true
+		parsedBool := false
 		ctxArgs := rest[1:]
 		if len(rest) > 1 && (strings.EqualFold(rest[1], "true") || strings.EqualFold(rest[1], "false")) {
 			value = strings.EqualFold(rest[1], "true")
+			parsedBool = true
 			ctxArgs = rest[2:]
 		}
 		now := time.Now()
@@ -469,8 +471,13 @@ func handleSubjectPermission(mgr *manager.Manager, src command.Source, subj perm
 					expiry = now.Add(dur).Unix()
 				}
 				ctxArgs = ctxArgs[1:]
-			} else if durErr != nil && strings.Contains(durErr.Error(), "exceeds maximum") {
-				return src.SendMessage(Msg(Prefix+"&c%v&r", durErr))
+			} else if durErr != nil {
+				if strings.Contains(durErr.Error(), "exceeds maximum") {
+					return src.SendMessage(Msg(Prefix+"&c%v&r", durErr))
+				}
+				if !parsedBool {
+					return src.SendMessage(Msg(Prefix+"&cInvalid value or duration '%s': expected true, false, or a duration like 30m, 1h, 7d&r", ctxArgs[0]))
+				}
 			}
 		}
 		contexts, ok := parseContextsOrError(src, ctxArgs)
