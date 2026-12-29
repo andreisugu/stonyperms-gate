@@ -50,6 +50,18 @@
     mobileWikiOpen: false,
     wikiFilter: '',
     wikiPlatform: (() => { try { return localStorage.getItem('stonyperms_wiki_platform') || 'paper'; } catch { return 'paper'; } })(),
+    homePlatform: (() => {
+      try {
+        const raw = (new URLSearchParams(window.location.search).get('platform') || '').trim().toLowerCase();
+        if (raw === 'pumpkin' || raw === 'pumpkinmc') return 'pumpkin';
+        if (raw === 'gate') return 'gate';
+        if (raw === 'velocity') return 'velocity';
+        if (raw === 'paper' || raw === 'folia') return 'paper';
+        if (raw === 'fabric' || raw === 'quilt') return 'fabric';
+        if (raw === 'neoforge') return 'neoforge';
+      } catch {}
+      return 'gate';
+    })(),
     wikiSection: '',
     wikiCmdFilter: '',
     lastWikiSlug: '',
@@ -1429,37 +1441,182 @@
 
   /* ==================== Views ==================== */
 
+  const HOME_PLATFORM_EXAMPLES = {
+    gate: {
+      id: 'gate',
+      label: 'Gate',
+      tint: 'gate',
+      topo: 'hub',
+      gem: '/assets/gem-gate.svg',
+      gemAlt: 'StonyPerms Gate golem',
+      title: 'stonyperms · group/admin',
+      kind: 'Go Proxy Hub',
+      weight: 'weight 100',
+      prefix: '&c[Admin]',
+      parent: 'parent: mod',
+      foot: '/spg editor · Embedded Web UI',
+      rows: [
+        { node: 'gate.command.server', value: true, ctx: 'global' },
+        { node: 'r=^server\\.connect\\.(smp|hub)$', value: true, ctx: 'global' },
+        { node: 'stonyperms.admin', value: true, ctx: 'server=proxy' },
+        { node: 'gate.command.glist', value: true, ctx: 'expires 30d' }
+      ]
+    },
+    velocity: {
+      id: 'velocity',
+      label: 'Velocity',
+      tint: 'java',
+      topo: 'hub',
+      gem: '/assets/gem-java.svg',
+      gemAlt: 'StonyPerms Velocity golem',
+      title: 'stonyperms · group/admin',
+      kind: 'Java Proxy Hub',
+      weight: 'weight 100',
+      prefix: '&c[Admin]',
+      parent: 'parent: mod',
+      foot: '/spv editor · Embedded Web UI',
+      rows: [
+        { node: 'velocity.command.server', value: true, ctx: 'global' },
+        { node: 'r=^server\\.connect\\.(lobby|smp)$', value: true, ctx: 'global' },
+        { node: 'stonyperms.admin', value: true, ctx: 'server=proxy' },
+        { node: 'velocity.command.glist', value: true, ctx: 'expires 30d' }
+      ]
+    },
+    paper: {
+      id: 'paper',
+      label: 'Paper',
+      tint: 'java',
+      topo: 'java',
+      gem: '/assets/gem-java.svg',
+      gemAlt: 'StonyPerms Paper golem',
+      title: 'stonyperms · group/vip',
+      kind: 'Paper / Folia',
+      weight: 'weight 100',
+      prefix: '&a[VIP]',
+      parent: 'parent: default',
+      foot: '/sp editor · Vault + PlaceholderAPI',
+      rows: [
+        { node: 'minecraft.command.gamemode', value: true, ctx: 'server=creative' },
+        { node: 'r=^worldedit\\.brush\\..+', value: true, ctx: 'world=plots' },
+        { node: 'minecraft.command.ban', value: false, ctx: 'global' },
+        { node: 'stonyperms.write', value: true, ctx: 'expires 14d' }
+      ]
+    },
+    fabric: {
+      id: 'fabric',
+      label: 'Fabric',
+      tint: 'java',
+      topo: 'java',
+      gem: '/assets/gem-java.svg',
+      gemAlt: 'StonyPerms Fabric golem',
+      title: 'stonyperms · group/vip',
+      kind: 'Fabric / Quilt',
+      weight: 'weight 100',
+      prefix: '&a[VIP]',
+      parent: 'parent: default',
+      foot: '/sp editor · fabric-permissions-api',
+      rows: [
+        { node: 'minecraft.command.tp', value: true, ctx: 'server=modded' },
+        { node: 'r=^voicechat\\..+', value: true, ctx: 'global' },
+        { node: 'minecraft.command.op', value: false, ctx: 'global' },
+        { node: 'stonyperms.write', value: true, ctx: 'expires 7d' }
+      ]
+    },
+    neoforge: {
+      id: 'neoforge',
+      label: 'NeoForge',
+      tint: 'java',
+      topo: 'java',
+      gem: '/assets/gem-java.svg',
+      gemAlt: 'StonyPerms NeoForge golem',
+      title: 'stonyperms · group/vip',
+      kind: 'NeoForge',
+      weight: 'weight 100',
+      prefix: '&a[VIP]',
+      parent: 'parent: default',
+      foot: '/sp editor · PermissionAPI',
+      rows: [
+        { node: 'minecraft.command.gamemode', value: true, ctx: 'server=modded' },
+        { node: 'r=^ftbchunks\\..+', value: true, ctx: 'world=overworld' },
+        { node: 'minecraft.command.op', value: false, ctx: 'global' },
+        { node: 'stonyperms.write', value: true, ctx: 'expires 7d' }
+      ]
+    },
+    pumpkin: {
+      id: 'pumpkin',
+      label: 'PumpkinMC',
+      tint: 'pumpkin',
+      topo: 'pumpkin',
+      gem: '/assets/gem-pumpkin.svg',
+      gemAlt: 'StonyPerms Pumpkin golem',
+      title: 'stonyperms · group/vip',
+      kind: 'Rust WASM',
+      weight: 'weight 100',
+      prefix: '&a[VIP]',
+      parent: 'parent: default',
+      foot: '/sp editor · SP1E E2E or Bridge',
+      rows: [
+        { node: 'minecraft:command.gamemode', value: true, ctx: 'server=creative' },
+        { node: 'r=^worldedit\\.brush\\..+', value: true, ctx: 'world=plots' },
+        { node: 'minecraft:command.ban', value: false, ctx: 'global' },
+        { node: 'stonyperms-pumpkin:write', value: true, ctx: 'expires 7d' }
+      ]
+    }
+  };
+
+  const HOME_PLATFORM_ORDER = ['pumpkin', 'gate', 'velocity', 'paper', 'fabric', 'neoforge'];
+
   function renderHome() {
     const verEl = document.getElementById('web-version');
     const ver = (window.STONYPERMS_VERSION ? `v${String(window.STONYPERMS_VERSION).replace(/^v/i, '')}` : '') || (verEl && verEl.textContent) || 'dev';
+    const plat = HOME_PLATFORM_EXAMPLES[STATE.homePlatform] || HOME_PLATFORM_EXAMPLES.gate;
     const icoPlay = `<svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4.2 2.8a.75.75 0 0 1 1.13-.65l8.25 4.95a.75.75 0 0 1 0 1.29l-8.25 4.95A.75.75 0 0 1 4.2 12.7z"/></svg>`;
     const icoDl = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v7.5"/><path d="M4.75 7.25 8 10.5l3.25-3.25"/><path d="M2.5 13h11"/></svg>`;
     const icoArrow = `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8h9"/><path d="m8.75 4.25 3.75 3.75-3.75 3.75"/></svg>`;
 
+    const platTabsHtml = HOME_PLATFORM_ORDER.map(id => {
+      const p = HOME_PLATFORM_EXAMPLES[id];
+      const active = p.id === plat.id;
+      return `<button type="button" class="hp-ptab${active ? ` active hp-ptab--${p.tint}` : ''}" data-home-platform="${p.id}" role="tab" aria-selected="${active ? 'true' : 'false'}">${esc(p.label)}</button>`;
+    }).join('');
+
+    const rowsHtml = plat.rows.map(r => `
+      <div class="hp-row">
+        <span class="hp-node">${esc(r.node)}</span>
+        <span class="hp-val ${r.value ? 'hp-val--true' : 'hp-val--false'}">${r.value ? 'true' : 'false'}</span>
+        <span class="hp-ctx">${esc(r.ctx)}</span>
+      </div>
+    `).join('');
+
     return `
-      <div class="home-stage">
+      <div class="home-stage home-stage--${esc(plat.tint)}">
         <div class="home-wrap">
           <section class="hero-v2">
             <div class="hero-copy">
-              <a href="${esc(wikiHref('why-stonyperms'))}" class="hero-pill" data-route="/wiki/why-stonyperms">
-                <span class="hero-pill-dot"></span>
-                <span>${esc(ver)} · 6 Platforms · Apache-2.0</span>
-                ${icoArrow}
-              </a>
+              <div class="hero-brand-row">
+                <div class="hero-mascot hero-mascot--${esc(plat.tint)}">
+                  <img src="${esc(plat.gem)}" alt="${esc(plat.gemAlt)}" width="52" height="52" decoding="async">
+                </div>
+                <div class="hero-brand-text">
+                  <span class="hero-brand-kicker">STONYPERMS · ${esc(plat.kind.toUpperCase())}</span>
+                  <a href="${esc(wikiHref('why-stonyperms'))}" class="hero-pill" data-route="/wiki/why-stonyperms">
+                    <span class="hero-pill-dot"></span>
+                    <span>${esc(ver)} · 6 Platforms · Apache-2.0</span>
+                    ${icoArrow}
+                  </a>
+                </div>
+              </div>
               <h1>One permission engine.<br><span class="hero-accent">Every Minecraft server.</span></h1>
-              <p class="hero-sub">Run one authoritative permissions stack across Minekube Gate, Velocity, Paper / Folia, Fabric / Quilt, NeoForge, and PumpkinMC — with live SSE sync and a visual web editor built in.</p>
+              <p class="hero-sub">Run one authoritative permissions stack across Minekube Gate, Velocity, Paper / Folia, Fabric / Quilt, NeoForge, and PumpkinMC — standalone or proxy-bridged with a port-free encrypted web editor.</p>
               <div class="hero-actions">
-                <button type="button" class="btn btn-primary hero-btn-lg" id="home-open-demo">${icoPlay}<span>Launch Live Demo</span></button>
+                <button type="button" class="btn btn-primary hero-btn-lg" id="home-open-demo">${icoPlay}<span>Try Demo Editor</span></button>
                 <button type="button" class="btn btn-secondary hero-btn-lg" id="home-open-download">${icoDl}<span>Download</span></button>
                 <a href="${esc(routeHref('/wiki'))}" class="btn btn-ghost hero-btn-lg" data-route="/wiki"><span>Documentation</span>${icoArrow}</a>
               </div>
               <div class="hero-platforms">
-                <span class="plat-chip"><span class="plat-dot plat-dot--gate"></span>Minekube Gate</span>
-                <span class="plat-chip"><span class="plat-dot plat-dot--java"></span>Velocity</span>
-                <span class="plat-chip"><span class="plat-dot plat-dot--java"></span>Paper / Folia</span>
-                <span class="plat-chip"><span class="plat-dot plat-dot--java"></span>Fabric / Quilt</span>
-                <span class="plat-chip"><span class="plat-dot plat-dot--java"></span>NeoForge</span>
-                <span class="plat-chip"><span class="plat-dot plat-dot--pumpkin"></span>PumpkinMC</span>
+                <span class="plat-chip">SP1E Zero-Knowledge Web Editor</span>
+                <span class="plat-chip">BulkUpdate + Regex</span>
+                <span class="plat-chip">LuckPerms Import</span>
               </div>
             </div>
 
@@ -1467,16 +1624,19 @@
               <div class="hp-chrome">
                 <div class="hp-dots"><span></span><span></span><span></span></div>
                 <div class="hp-title">
-                  <img src="/assets/gem-gate.svg" alt="" width="18" height="18" decoding="async">
-                  <span>stonyperms · group/admin</span>
+                  <img src="${esc(plat.gem)}" alt="" width="18" height="18" decoding="async">
+                  <span>${esc(plat.title)}</span>
                 </div>
-                <span class="hp-live"><span class="hp-live-dot"></span>SSE LIVE</span>
+                <span class="hp-example">EXAMPLE</span>
+              </div>
+              <div class="hp-ptabs" role="tablist" aria-label="Platform permission examples">
+                ${platTabsHtml}
               </div>
               <div class="hp-meta-bar">
-                <span class="hp-meta-pill hp-meta-pill--weight">weight 100</span>
-                <span class="hp-meta-pill hp-meta-pill--prefix">&amp;c[Admin]</span>
-                <span class="hp-meta-pill hp-meta-pill--parent">parent: mod</span>
-                <span class="hp-rev">rev #42</span>
+                <span class="hp-meta-pill hp-meta-pill--weight">${esc(plat.weight)}</span>
+                <span class="hp-meta-pill hp-meta-pill--prefix">${esc(plat.prefix)}</span>
+                <span class="hp-meta-pill hp-meta-pill--parent">${esc(plat.parent)}</span>
+                <span class="hp-rev">${esc(plat.kind)}</span>
               </div>
               <div class="hp-table">
                 <div class="hp-row hp-row--hdr">
@@ -1484,41 +1644,34 @@
                   <span>Value</span>
                   <span>Context / TTL</span>
                 </div>
-                <div class="hp-row">
-                  <span class="hp-node">stonyperms.editor</span>
-                  <span class="hp-val hp-val--true">true</span>
-                  <span class="hp-ctx">global</span>
-                </div>
-                <div class="hp-row">
-                  <span class="hp-node">r=^worldedit\\.brush\\..+</span>
-                  <span class="hp-val hp-val--true">true</span>
-                  <span class="hp-ctx">server=creative</span>
-                </div>
-                <div class="hp-row">
-                  <span class="hp-node">essentials.tpa</span>
-                  <span class="hp-val hp-val--false">false</span>
-                  <span class="hp-ctx">world=pvp</span>
-                </div>
-                <div class="hp-row">
-                  <span class="hp-node">minecraft.command.ban</span>
-                  <span class="hp-val hp-val--true">true</span>
-                  <span class="hp-ctx">expires 14d</span>
-                </div>
+                ${rowsHtml}
               </div>
               <div class="hp-sync-bar">
                 <div class="hp-sync-nodes">
-                  <span class="hp-hub">Gate / Velocity</span>
-                  <span class="hp-sync-arrow">→</span>
-                  <span class="hp-target">Paper</span>
-                  <span class="hp-target">Fabric</span>
-                  <span class="hp-target">NeoForge</span>
-                  <span class="hp-target">Pumpkin</span>
-                  <span class="hp-target-short">all backends</span>
+                  <span class="hp-hub">${esc(plat.foot)}</span>
                 </div>
-                <span class="hp-sync-cta">Try demo ${icoArrow}</span>
+                <span class="hp-sync-cta">Open demo ${icoArrow}</span>
               </div>
             </div>
           </section>
+
+          <div class="home-topo" aria-label="Supported architecture topology">
+            <button type="button" class="home-topo-node${plat.topo === 'hub' ? ' is-active home-topo-node--gate' : ''}" data-home-platform="gate">
+              <img src="/assets/gem-gate.svg" alt="" width="20" height="20" decoding="async">
+              <span>Gate / Velocity Hub</span>
+            </button>
+            <span class="home-topo-line" aria-hidden="true"></span>
+            <span class="home-topo-mid">HTTP + SSE / Standalone</span>
+            <span class="home-topo-line" aria-hidden="true"></span>
+            <button type="button" class="home-topo-node${plat.topo === 'java' ? ' is-active home-topo-node--java' : ''}" data-home-platform="paper">
+              <img src="/assets/gem-java.svg" alt="" width="20" height="20" decoding="async">
+              <span>Paper · Fabric · NeoForge</span>
+            </button>
+            <button type="button" class="home-topo-node${plat.topo === 'pumpkin' ? ' is-active home-topo-node--pumpkin' : ''}" data-home-platform="pumpkin">
+              <img src="/assets/gem-pumpkin.svg" alt="" width="20" height="20" decoding="async">
+              <span>PumpkinMC WASM</span>
+            </button>
+          </div>
 
           <section class="home-section">
             <div class="home-sec-head">
@@ -3735,9 +3888,29 @@
     if (homeDemo) homeDemo.onclick = openDemo;
     const homePreview = document.getElementById('home-preview-card');
     if (homePreview) {
-      homePreview.onclick = openDemo;
-      homePreview.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDemo(); } };
+      homePreview.onclick = e => {
+        if (e.target && e.target.closest('[data-home-platform]')) return;
+        openDemo();
+      };
+      homePreview.onkeydown = e => {
+        if (e.target && e.target.closest('[data-home-platform]')) return;
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDemo(); }
+      };
     }
+    document.querySelectorAll('[data-home-platform]').forEach(btn => {
+      btn.onclick = e => {
+        e.stopPropagation();
+        const next = btn.dataset.homePlatform;
+        if (!HOME_PLATFORM_EXAMPLES[next]) return;
+        STATE.homePlatform = next;
+        try {
+          const url = new URL(window.location.href);
+          url.searchParams.set('platform', next);
+          window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+        } catch {}
+        render();
+      };
+    });
     ['home-open-download', 'home-family-download', 'home-cta-download'].forEach(id => {
       const btn = document.getElementById(id);
       if (btn) btn.onclick = openDownloadModal;
