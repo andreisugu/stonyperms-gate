@@ -63,7 +63,7 @@ func checkPerm(src command.Source, required ...string) bool {
 func buildCommandTree(alias string, p *proxy.Proxy, mgr *manager.Manager) brigodier.LiteralNodeBuilder {
 	return brigodier.Literal(alias).
 		Requires(command.Requires(func(ctx *command.RequiresContext) bool {
-			return hasPerm(ctx.Source, "stonyperms.use", "stonyperms.info", "stonyperms.sync", "stonyperms.check",
+			return hasPerm(ctx.Source, "stonyperms.write", "stonyperms.use", "stonyperms.info", "stonyperms.sync", "stonyperms.check",
 				"stonyperms.verbose", "stonyperms.user", "stonyperms.group", "stonyperms.track", "stonyperms.log", "stonyperms.log.notify",
 				"stonyperms.listgroups", "stonyperms.creategroup", "stonyperms.deletegroup",
 				"stonyperms.listtracks", "stonyperms.createtrack", "stonyperms.deletetrack",
@@ -94,15 +94,20 @@ func Dispatch(mgr *manager.Manager, src command.Source, args []string) error {
 
 	switch root {
 	case "help", "?":
-		if !checkPerm(src, "stonyperms.use") {
+		if !checkPerm(src, "stonyperms.use", "stonyperms.write") {
 			return nil
 		}
 		return HandleHelp(mgr, src, rest)
 	case "info", "status":
-		if !checkPerm(src, "stonyperms.info") {
+		if !checkPerm(src, "stonyperms.info", "stonyperms.write") {
 			return nil
 		}
 		return HandleInfo(mgr, src)
+	case "health":
+		if !checkPerm(src, "stonyperms.info", "stonyperms.write") {
+			return nil
+		}
+		return HandleHealth(mgr, src)
 	case "sync", "reload":
 		if !checkPerm(src, "stonyperms.sync") {
 			return nil
@@ -119,57 +124,57 @@ func Dispatch(mgr *manager.Manager, src command.Source, args []string) error {
 		}
 		return HandleNetworkSync(mgr, src)
 	case "check":
-		if !checkPerm(src, "stonyperms.check") {
+		if !checkPerm(src, "stonyperms.check", "stonyperms.write") {
 			return nil
 		}
 		return HandleCheck(mgr, src, rest)
 	case "verbose", "v":
-		if !checkPerm(src, "stonyperms.verbose") {
+		if !checkPerm(src, "stonyperms.verbose", "stonyperms.write") {
 			return nil
 		}
 		return HandleVerbose(mgr, src, rest)
 	case "creategroup":
-		if !checkPerm(src, "stonyperms.creategroup", "stonyperms.group") {
+		if !checkPerm(src, "stonyperms.creategroup", "stonyperms.group", "stonyperms.write") {
 			return nil
 		}
 		return HandleCreateGroup(mgr, src, rest)
 	case "deletegroup":
-		if !checkPerm(src, "stonyperms.deletegroup", "stonyperms.group") {
+		if !checkPerm(src, "stonyperms.deletegroup", "stonyperms.group", "stonyperms.write") {
 			return nil
 		}
 		return HandleDeleteGroup(mgr, src, rest)
 	case "listgroups", "groups":
-		if !checkPerm(src, "stonyperms.listgroups", "stonyperms.group") {
+		if !checkPerm(src, "stonyperms.listgroups", "stonyperms.group", "stonyperms.write") {
 			return nil
 		}
 		return HandleListGroups(mgr, src)
 	case "createtrack":
-		if !checkPerm(src, "stonyperms.createtrack", "stonyperms.track") {
+		if !checkPerm(src, "stonyperms.createtrack", "stonyperms.track", "stonyperms.write") {
 			return nil
 		}
 		return HandleCreateTrack(mgr, src, rest)
 	case "deletetrack":
-		if !checkPerm(src, "stonyperms.deletetrack", "stonyperms.track") {
+		if !checkPerm(src, "stonyperms.deletetrack", "stonyperms.track", "stonyperms.write") {
 			return nil
 		}
 		return HandleDeleteTrack(mgr, src, rest)
 	case "listtracks", "tracks":
-		if !checkPerm(src, "stonyperms.listtracks", "stonyperms.track") {
+		if !checkPerm(src, "stonyperms.listtracks", "stonyperms.track", "stonyperms.write") {
 			return nil
 		}
 		return HandleListTracks(mgr, src)
 	case "user", "u":
-		if !checkPerm(src, "stonyperms.user") {
+		if !checkPerm(src, "stonyperms.user", "stonyperms.write") {
 			return nil
 		}
 		return HandleUserDispatch(mgr, src, rest)
 	case "group", "g":
-		if !checkPerm(src, "stonyperms.group") {
+		if !checkPerm(src, "stonyperms.group", "stonyperms.write") {
 			return nil
 		}
 		return HandleGroupDispatch(mgr, src, rest)
 	case "track", "t":
-		if !checkPerm(src, "stonyperms.track") {
+		if !checkPerm(src, "stonyperms.track", "stonyperms.write") {
 			return nil
 		}
 		return HandleTrackDispatch(mgr, src, rest)
@@ -189,12 +194,12 @@ func Dispatch(mgr *manager.Manager, src command.Source, args []string) error {
 	case "tree":
 		return HandleTree(mgr, src, rest)
 	case "search":
-		if !checkPerm(src, "stonyperms.search") {
+		if !checkPerm(src, "stonyperms.search", "stonyperms.write") {
 			return nil
 		}
 		return HandleSearch(mgr, src, rest)
 	case "bulkupdate":
-		if !checkPerm(src, "stonyperms.bulkupdate") {
+		if !checkPerm(src, "stonyperms.bulkupdate", "stonyperms.write") {
 			return nil
 		}
 		return HandleBulkUpdate(mgr, src, rest)
@@ -373,6 +378,7 @@ func buildSuggestions(p *proxy.Proxy, mgr *manager.Manager) SuggestionFunc {
 			"gate.command.glist",
 			"gate.*",
 			"stonyperms.admin",
+			"stonyperms.write",
 			"stonyperms.use",
 			"stonyperms.info",
 			"stonyperms.sync",
@@ -429,7 +435,7 @@ func buildSuggestions(p *proxy.Proxy, mgr *manager.Manager) SuggestionFunc {
 		switch argCount {
 		case 1:
 			candidates = []string{
-				"help", "info", "sync", "networksync", "check", "search", "bulkupdate", "export", "import", "verbose", "editor", "applyedits", "tree",
+				"help", "info", "health", "sync", "networksync", "check", "search", "bulkupdate", "export", "import", "verbose", "editor", "applyedits", "tree",
 				"creategroup", "deletegroup", "listgroups", "createtrack", "deletetrack", "listtracks",
 				"user", "group", "track", "log",
 			}

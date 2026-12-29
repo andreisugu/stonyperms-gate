@@ -307,13 +307,24 @@ func splitTrailingContexts(args []string) (map[string]string, []string, error) {
 	return ctxs, args[:cut], nil
 }
 
+func optContextSuffix(contexts map[string]string) string {
+	formatted := FormatContexts(contexts)
+	if formatted == "" {
+		return ""
+	}
+	return " " + formatted
+}
+
 func parseTempDurationAndMod(tokens []string, idx int) (time.Duration, model.TempModifier, []string, error) {
 	if idx >= len(tokens) {
 		return 0, model.TempModifierReplace, nil, errors.New("duration required (e.g. 10m, 2h, 7d)")
 	}
 	dur, err := ParseDuration(tokens[idx])
 	if err != nil {
-		return 0, model.TempModifierReplace, nil, fmt.Errorf("invalid duration %q: %w", tokens[idx], err)
+		if strings.Contains(err.Error(), "exceeds maximum") {
+			return 0, model.TempModifierReplace, nil, err
+		}
+		return 0, model.TempModifierReplace, nil, fmt.Errorf("invalid duration %q (expected e.g. 30m, 2h, 7d, or permanent)", tokens[idx])
 	}
 	rem := tokens[idx+1:]
 	mod := model.TempModifierReplace
@@ -476,8 +487,8 @@ func handleSubjectPermission(mgr *manager.Manager, src command.Source, subj perm
 		if err := subj.Save(); err != nil {
 			return src.SendMessage(Msg(Prefix+"&cFailed to save: %v&r", err))
 		}
-		mgr.LogAction(getActorName(src), subj.Kind(), subj.Name(), fmt.Sprintf("Set permission '%s' to %v %s", nodeKey, value, FormatContexts(contexts)))
-		return src.SendMessage(Msg(Prefix+"&aSet &e%s&a to %s &afor %s &e%s&a %s&r", nodeKey, FormatBool(value), subj.Kind(), subj.Name(), FormatContexts(contexts)))
+		mgr.LogAction(getActorName(src), subj.Kind(), subj.Name(), fmt.Sprintf("Set permission '%s' to %v%s", nodeKey, value, optContextSuffix(contexts)))
+		return src.SendMessage(Msg(Prefix+"&aSet &e%s&a to %s &afor %s &e%s&a%s&r", nodeKey, FormatBool(value), subj.Kind(), subj.Name(), optContextSuffix(contexts)))
 
 	case "unset":
 		if len(rest) < 1 {
@@ -540,7 +551,7 @@ func handleSubjectPermission(mgr *manager.Manager, src command.Source, subj perm
 			durLabel = FormatDuration(time.Until(time.Unix(savedNode.Expiry, 0)))
 		}
 		mgr.LogAction(getActorName(src), subj.Kind(), subj.Name(), fmt.Sprintf("Set temp permission '%s' to %v (%s, modifier=%s)", nodeKey, value, durLabel, mod))
-		return src.SendMessage(Msg(Prefix+"&aSet temporary permission &e%s&a to %s &afor %s &e%s&a (duration: &e%s&a, modifier: &b%s&a) %s&r", nodeKey, FormatBool(value), subj.Kind(), subj.Name(), durLabel, mod, FormatContexts(contexts)))
+		return src.SendMessage(Msg(Prefix+"&aSet temporary permission &e%s&a to %s &afor %s &e%s&a (duration: &e%s&a, modifier: &b%s&a)%s&r", nodeKey, FormatBool(value), subj.Kind(), subj.Name(), durLabel, mod, optContextSuffix(contexts)))
 
 	case "unsettemp":
 		if len(rest) < 1 {
@@ -1104,6 +1115,37 @@ func handleSubjectMeta(mgr *manager.Manager, src command.Source, subj permSubjec
 
 	default:
 		return src.SendMessage(Msg(Prefix + "&cUnknown meta action. Available: info, set, unset, settemp, unsettemp, addprefix, setprefix, addtempprefix, settempprefix, removeprefix, removetempprefix, addsuffix, setsuffix, addtempsuffix, settempsuffix, removesuffix, removetempsuffix, clear.&r"))
+	}
+}
+
+func handleSubjectAffixShorthand(mgr *manager.Manager, src command.Source, subj permSubject, isSuffix bool, args []string) error {
+	affixName := "prefix"
+	if isSuffix {
+		affixName = "suffix"
+	}
+	if len(args) == 0 || strings.EqualFold(args[0], "info") {
+		return handleSubjectMeta(mgr, src, subj, []string{"info"})
+	}
+	action := strings.ToLower(args[0])
+	rest := args[1:]
+	switch action {
+	case "set":
+		return handleSubjectAffixSet(mgr, src, subj, isSuffix, true, false, rest)
+	case "add":
+		return handleSubjectAffixSet(mgr, src, subj, isSuffix, false, false, rest)
+	case "settemp":
+		return handleSubjectAffixSet(mgr, src, subj, isSuffix, true, true, rest)
+	case "addtemp":
+		return handleSubjectAffixSet(mgr, src, subj, isSuffix, false, true, rest)
+	case "remove":
+		return handleSubjectAffixRemove(mgr, src, subj, isSuffix, false, rest)
+	case "removetemp":
+		return handleSubjectAffixRemove(mgr, src, subj, isSuffix, true, rest)
+	default:
+		return SendErrorWithHint(src,
+			fmt.Sprintf("Usage: /spg %s <%s> %s <set|add|settemp|addtemp|remove|removetemp> ...", subj.Kind(), subj.Kind(), affixName),
+			"meta",
+			affixHintExamples(subj, affixName))
 	}
 }
 

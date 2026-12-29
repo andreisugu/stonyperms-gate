@@ -51,6 +51,10 @@ func HandleGroupDispatch(mgr *manager.Manager, src command.Source, args []string
 		return handleGroupParent(mgr, src, group, rest)
 	case "meta", "m":
 		return handleGroupMeta(mgr, src, group, rest)
+	case "prefix":
+		return handleSubjectAffixShorthand(mgr, src, groupSubject{g: group, mgr: mgr}, false, rest)
+	case "suffix":
+		return handleSubjectAffixShorthand(mgr, src, groupSubject{g: group, mgr: mgr}, true, rest)
 	case "setweight", "weight":
 		if len(rest) < 1 {
 			return src.SendMessage(Msg(Prefix + "&cUsage: /spg group <group> setweight <weight>&r"))
@@ -127,7 +131,7 @@ func HandleGroupDispatch(mgr *manager.Manager, src command.Source, args []string
 		return src.SendMessage(Msg(Prefix+"&aCleared all data for group &e%s&a.&r", group.Name))
 
 	default:
-		return src.SendMessage(Msg(Prefix+"&cUnknown group subcommand: %s. Available: info, permission, parent, meta, setweight, setdisplayname, rename, clone, listmembers, clear.&r", subCmd))
+		return src.SendMessage(Msg(Prefix+"&cUnknown group subcommand: %s. Available: info, permission, parent, meta, prefix, suffix, setweight, setdisplayname, rename, clone, listmembers, clear.&r", subCmd))
 	}
 }
 

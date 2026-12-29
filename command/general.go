@@ -105,6 +105,7 @@ func HandleHelp(mgr *manager.Manager, src command.Source, args []string) error {
 			MsgPlain(fmt.Sprintf("&7Proxy:&r &bMinekube Gate&r  &7•&r  &7Loaded:&r &e%d users&7, &e%d groups&7, &e%d tracks&r", uCount, gCount, tCount)),
 			MsgPlain(Separator()),
 			ClickableRunCmdForAudience(isPlayer, "&b/spg info&r", "/spg info", "Display system diagnostic statistics & storage health"),
+			ClickableRunCmdForAudience(isPlayer, "&b/spg health&r", "/spg health", "Check hub health, schema version, and revision"),
 			ClickableRunCmdForAudience(isPlayer, "&b/spg sync&r", "/spg sync", "Hot-reload all permissions data from disk"),
 			ClickableRunCmdForAudience(isPlayer, "&b/spg networksync&r", "/spg networksync", "Sync permissions across Gate and connected backends"),
 			ClickableCmdForAudience(isPlayer, "&b/spg reloadconfig&r", "/spg reloadconfig", "Reload config/stonyperms.toml and refresh permissions data"),
@@ -387,6 +388,15 @@ func HandleInfo(mgr *manager.Manager, src command.Source) error {
 		_ = src.SendMessage(MsgPlain(line))
 	}
 	return nil
+}
+
+// HandleHealth prints a concise one-line hub health summary matching Java & Pumpkin.
+func HandleHealth(mgr *manager.Manager, src command.Source) error {
+	return src.SendMessage(Msg(
+		Prefix+"&aHub health: &fok &7| schema &f1 &7| revision &f%d &7| storage &f%s&r",
+		mgr.Revision(),
+		mgr.StorageTarget(),
+	))
 }
 
 // HandleNetworkSync reloads storage and broadcasts a live SSE update with actor audit metadata.

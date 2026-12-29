@@ -23,7 +23,7 @@ func HandleEditor(mgr *manager.Manager, src command.Source, args []string) error
 }
 
 func openEditorSession(mgr *manager.Manager, src command.Source, opts manager.WebSessionCreateOptions) error {
-	if !checkPerm(src, "stonyperms.editor") {
+	if !checkPerm(src, "stonyperms.editor", "stonyperms.write") {
 		return nil
 	}
 	created, err := mgr.CreateEditorSession(opts)
@@ -51,7 +51,7 @@ func openEditorSession(mgr *manager.Manager, src command.Source, opts manager.We
 
 // HandleApplyEdits applies changes exported or staged from StonyPermsWeb.
 func HandleApplyEdits(mgr *manager.Manager, src command.Source, args []string) error {
-	if !checkPerm(src, "stonyperms.applyedits") {
+	if !checkPerm(src, "stonyperms.applyedits", "stonyperms.write") {
 		return nil
 	}
 	if len(args) < 1 {
@@ -102,7 +102,7 @@ func sendApplySummary(src command.Source, summary manager.EditorApplySummary) er
 // HandleTree generates a web permission tree session across registered proxy & storage permissions,
 // optionally color-coded for a target player: /spg tree [scope] [player].
 func HandleTree(mgr *manager.Manager, src command.Source, args []string) error {
-	if !checkPerm(src, "stonyperms.tree") {
+	if !checkPerm(src, "stonyperms.tree", "stonyperms.write") {
 		return nil
 	}
 	root := "."

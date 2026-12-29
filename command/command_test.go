@@ -499,3 +499,85 @@ func TestPermissionSuggestionsExcludeHardcodedAndIncludeObservedAndCatalog(t *te
 		t.Fatalf("HandleInfo should report real storage target instead of hardcoded JSON Flat-File:\n%s", infoText)
 	}
 }
+
+func TestWriteScopeHealthPrefixAliasAndWordingParity(t *testing.T) {
+	mgr, cleanup := setupTestManager(t)
+	defer cleanup()
+
+	if _, err := mgr.CreateGroup("vip", 50, "VIP"); err != nil {
+		t.Fatalf("create vip: %v", err)
+	}
+
+	// stonyperms.write-only allows read/write commands + health, denies admin commands.
+	writer := &limitedSource{perms: map[string]bool{"stonyperms.write": true}}
+	for _, allowed := range [][]string{
+		{"info"},
+		{"health"},
+		{"listgroups"},
+		{"group", "vip", "info"},
+		{"group", "vip", "prefix", "set", "100", "&a[VIP] "},
+		{"group", "vip", "perm", "set", "minecraft.command.gamemode", "true"},
+	} {
+		writer.messages = nil
+		if err := Dispatch(mgr, writer, allowed); err != nil {
+			t.Fatalf("dispatch %v: %v", allowed, err)
+		}
+		joined := strings.Join(writer.messages, "\n")
+		if strings.Contains(joined, "do not have permission") {
+			t.Fatalf("write-only should be allowed %v, got: %s", allowed, joined)
+		}
+		if strings.Contains(joined, "Unknown group subcommand") || strings.Contains(joined, "Unknown subcommand") {
+			t.Fatalf("unexpected unknown subcommand for %v: %s", allowed, joined)
+		}
+	}
+
+	// Verify prefix shorthand persisted on vip.
+	vip := mgr.GetGroup("vip")
+	if vip == nil || len(vip.Prefixes) != 1 || vip.Prefixes[0].Value != "&a[VIP] " || vip.Prefixes[0].Priority != 100 {
+		t.Fatalf("expected prefix shorthand to save [100]='&a[VIP] ', got: %+v", vip)
+	}
+
+	// Verify no trailing whitespace on perm set without contexts.
+	if len(writer.messages) == 0 || strings.HasSuffix(writer.messages[0], " ") {
+		t.Fatalf("perm set message should not have trailing space: %q", writer.messages)
+	}
+
+	// Admin-only commands must be denied for stonyperms.write-only.
+	for _, denied := range [][]string{
+		{"sync"},
+		{"reload"},
+		{"reloadconfig"},
+		{"networksync"},
+		{"log", "recent"},
+		{"export", "backup.json"},
+		{"import", "backup.json"},
+	} {
+		writer.messages = nil
+		if err := Dispatch(mgr, writer, denied); err != nil {
+			t.Fatalf("dispatch %v: %v", denied, err)
+		}
+		joined := strings.Join(writer.messages, "\n")
+		if !strings.Contains(joined, "do not have permission") {
+			t.Fatalf("write-only must be denied %v, got: %s", denied, joined)
+		}
+	}
+
+	// Health output contains expected summary.
+	admin := &dummySource{}
+	if err := Dispatch(mgr, admin, []string{"health"}); err != nil {
+		t.Fatalf("health: %v", err)
+	}
+	if len(admin.messages) == 0 || !strings.Contains(admin.messages[0], "Hub health: ok") {
+		t.Fatalf("unexpected health output: %v", admin.messages)
+	}
+
+	// Bad duration must not stutter "invalid duration ... invalid duration".
+	admin.messages = nil
+	if err := Dispatch(mgr, admin, []string{"group", "vip", "perm", "settemp", "foo.bar", "true", "notaduration"}); err != nil {
+		t.Fatalf("settemp bad duration: %v", err)
+	}
+	errOut := strings.Join(admin.messages, "\n")
+	if strings.Count(strings.ToLower(errOut), "invalid duration") != 1 {
+		t.Fatalf("expected single 'invalid duration' without stutter, got: %s", errOut)
+	}
+}

@@ -64,6 +64,10 @@ func HandleUserDispatch(mgr *manager.Manager, src command.Source, args []string)
 		return handleUserParent(mgr, src, user, append([]string{"switchprimarygroup"}, rest...))
 	case "meta", "m":
 		return handleUserMeta(mgr, src, user, rest)
+	case "prefix":
+		return handleSubjectAffixShorthand(mgr, src, userSubject{u: user, mgr: mgr}, false, rest)
+	case "suffix":
+		return handleSubjectAffixShorthand(mgr, src, userSubject{u: user, mgr: mgr}, true, rest)
 	case "promote":
 		return handleUserPromote(mgr, src, user, rest)
 	case "demote":
@@ -107,7 +111,7 @@ func HandleUserDispatch(mgr *manager.Manager, src command.Source, args []string)
 		mgr.LogAction(getActorName(src), "user", targetLabel, fmt.Sprintf("Cloned data from %s", user.Username))
 		return src.SendMessage(Msg(Prefix+"&aSuccessfully cloned data from &e%s&a to &e%s&a!&r", user.Username, targetLabel))
 	default:
-		return src.SendMessage(Msg(Prefix+"&cUnknown user subcommand '&e%s&c'. Available: info, permission, parent, meta, promote, demote, showtracks, primarygroup, editor, clear, clone.&r", subCmd))
+		return src.SendMessage(Msg(Prefix+"&cUnknown user subcommand '&e%s&c'. Available: info, permission, parent, meta, prefix, suffix, promote, demote, showtracks, primarygroup, editor, clear, clone.&r", subCmd))
 	}
 }
 
@@ -131,7 +135,7 @@ func isReadOnlyUserSubcommand(subCmd string, rest []string) bool {
 	case "primarygroup", "setprimarygroup":
 		// Without a target group this only prints usage, so never auto-provision.
 		return len(rest) == 0
-	case "meta", "m":
+	case "meta", "m", "prefix", "suffix":
 		if len(rest) == 0 {
 			return true
 		}
