@@ -476,7 +476,10 @@ func handleSubjectPermission(mgr *manager.Manager, src command.Source, subj perm
 					return src.SendMessage(Msg(Prefix+"&c%v&r", durErr))
 				}
 				if !parsedBool {
-					return src.SendMessage(Msg(Prefix+"&cInvalid value or duration '%s': expected true, false, or a duration like 30m, 1h, 7d&r", ctxArgs[0]))
+					return SendErrorWithHint(src,
+						fmt.Sprintf("Invalid value or duration '%s': expected true, false, or a duration like 30m, 1h, 7d", ctxArgs[0]),
+						"contexts",
+						settempHintExamples(subj))
 				}
 			}
 		}
@@ -495,7 +498,14 @@ func handleSubjectPermission(mgr *manager.Manager, src command.Source, subj perm
 			return src.SendMessage(Msg(Prefix+"&cFailed to save: %v&r", err))
 		}
 		mgr.LogAction(getActorName(src), subj.Kind(), subj.Name(), fmt.Sprintf("Set permission '%s' to %v%s", nodeKey, value, optContextSuffix(contexts)))
-		return src.SendMessage(Msg(Prefix+"&aSet &e%s&a to %s &afor %s &e%s&a%s &7(rev %d)&r", nodeKey, FormatBool(value), subj.Kind(), subj.Name(), optContextSuffix(contexts), mgr.Revision()))
+		if !subj.IsUser() {
+			return src.SendMessage(Msg(Prefix+"&aSet group '%s' permission '%s' = %v%s &7(rev %d)&r", subj.Name(), nodeKey, value, optContextSuffix(contexts), mgr.Revision()))
+		}
+		durSuffix := ""
+		if expiry > 0 {
+			durSuffix = " for " + FormatDuration(time.Until(time.Unix(expiry, 0)))
+		}
+		return src.SendMessage(Msg(Prefix+"&aSet permission '%s' = %v%s for &e%s%s &7(rev %d)&r", nodeKey, value, durSuffix, subj.Name(), optContextSuffix(contexts), mgr.Revision()))
 
 	case "unset":
 		if len(rest) < 1 {
@@ -961,7 +971,7 @@ func handleSubjectMeta(mgr *manager.Manager, src command.Source, subj permSubjec
 			if p.Expiry > 0 {
 				exp = fmt.Sprintf(" &e(expires in %s)&r", FormatDuration(time.Until(time.Unix(p.Expiry, 0))))
 			}
-			lines = append(lines, fmt.Sprintf("  &6• &b(priority %d)&r &f%s&r%s %s", p.Priority, p.Value, exp, FormatContexts(p.Contexts)))
+			lines = append(lines, fmt.Sprintf("  &6• &b(priority %d)&r '&f%s&r'%s %s", p.Priority, p.Value, exp, FormatContexts(p.Contexts)))
 		}
 
 		lines = append(lines, SubHeader(fmt.Sprintf("Suffixes (%d)", len(subj.Suffixes()))))
@@ -970,7 +980,7 @@ func handleSubjectMeta(mgr *manager.Manager, src command.Source, subj permSubjec
 			if sf.Expiry > 0 {
 				exp = fmt.Sprintf(" &e(expires in %s)&r", FormatDuration(time.Until(time.Unix(sf.Expiry, 0))))
 			}
-			lines = append(lines, fmt.Sprintf("  &6• &b(priority %d)&r &f%s&r%s %s", sf.Priority, sf.Value, exp, FormatContexts(sf.Contexts)))
+			lines = append(lines, fmt.Sprintf("  &6• &b(priority %d)&r '&f%s&r'%s %s", sf.Priority, sf.Value, exp, FormatContexts(sf.Contexts)))
 		}
 
 		lines = append(lines, Separator())

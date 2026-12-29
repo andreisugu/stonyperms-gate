@@ -652,7 +652,7 @@ func (s *Server) handleUserByName(w http.ResponseWriter, r *http.Request) {
 	}
 	u, ok, rev := s.mgr.ResolveUserByName(username)
 	if !ok {
-		writeError(w, http.StatusNotFound, "user_not_found", "user does not exist")
+		writeError(w, http.StatusNotFound, "user_not_found", "user not found")
 		return
 	}
 
@@ -679,7 +679,7 @@ func (s *Server) handleUser(w http.ResponseWriter, r *http.Request) {
 	}
 	u, ok, rev := s.mgr.ResolveUserByName(idQuery)
 	if !ok {
-		writeError(w, http.StatusNotFound, "user_not_found", "user does not exist")
+		writeError(w, http.StatusNotFound, "user_not_found", "user not found")
 		return
 	}
 	writeJSON(w, http.StatusOK, userRecordResponse{Revision: rev, User: u})
@@ -701,7 +701,7 @@ func (s *Server) handleGroup(w http.ResponseWriter, r *http.Request) {
 	}
 	group, ok, revision := s.mgr.GroupSnapshot(name)
 	if !ok {
-		writeError(w, http.StatusNotFound, "group_not_found", "group does not exist")
+		writeError(w, http.StatusNotFound, "group_not_found", "group not found")
 		return
 	}
 	writeJSON(w, http.StatusOK, groupResponse{Revision: revision, Group: group})
@@ -715,7 +715,7 @@ func (s *Server) handleGroupMembers(w http.ResponseWriter, r *http.Request) {
 	}
 	members, ok, revision := s.mgr.GroupMembersSnapshot(name)
 	if !ok {
-		writeError(w, http.StatusNotFound, "group_not_found", "group does not exist")
+		writeError(w, http.StatusNotFound, "group_not_found", "group not found")
 		return
 	}
 	writeJSON(w, http.StatusOK, groupMembersResponse{
@@ -741,7 +741,7 @@ func (s *Server) handleTrack(w http.ResponseWriter, r *http.Request) {
 	}
 	track, ok, revision := s.mgr.TrackSnapshot(name)
 	if !ok {
-		writeError(w, http.StatusNotFound, "track_not_found", "track does not exist")
+		writeError(w, http.StatusNotFound, "track_not_found", "track not found")
 		return
 	}
 	writeJSON(w, http.StatusOK, trackResponse{Revision: revision, Track: track})

@@ -30,7 +30,7 @@ func HandleTrackDispatch(mgr *manager.Manager, src command.Source, args []string
 	// Command handlers mutate a copy, never the published record.
 	track := mgr.GetTrackCopy(trackName)
 	if track == nil {
-		return src.SendMessage(Msg(Prefix+"&cTrack '&e%s&c' does not exist. Use &b/spg createtrack %s&c to create it.&r", trackName, trackName))
+		return src.SendMessage(Msg(Prefix + "&cTrack lookup failed: track not found&r"))
 	}
 
 	if len(subArgs) == 0 || strings.EqualFold(subArgs[0], "info") {
@@ -40,7 +40,7 @@ func HandleTrackDispatch(mgr *manager.Manager, src command.Source, args []string
 		}
 		lines := []string{
 			Header(fmt.Sprintf("Track Info: %s", track.Name)),
-			fmt.Sprintf("&bPath:&r %s", chain),
+			fmt.Sprintf("  &bGroups:&r %s", chain),
 			Separator(),
 		}
 		for _, l := range lines {

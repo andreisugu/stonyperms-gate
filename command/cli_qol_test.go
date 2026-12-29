@@ -366,15 +366,15 @@ func TestBulkUpdateAndKeywordAndConfirmAudience(t *testing.T) {
 		t.Fatal("expected original essentials.fly node to be renamed away")
 	}
 
-	// Player: clickable RunCommand confirm button with the code visible.
+	// Player: compact clickable [Confirm Bulk Update] chip matching Java & Pumpkin.
 	player := &qolPlayerSource{}
 	if err := Dispatch(mgr, player, []string{"bulkupdate", "all", "update", "permission", "essentials.fly.v3",
 		"where", "permission", "==", "essentials.fly.v2"}); err != nil {
 		t.Fatalf("player bulkupdate preview: %v", err)
 	}
 	pjoined := player.joined()
-	if !strings.Contains(pjoined, "/spg bulkupdate confirm ") {
-		t.Fatalf("expected confirm command visible for player, got:\n%s", pjoined)
+	if !strings.Contains(pjoined, "Confirm: [Confirm Bulk Update]") {
+		t.Fatalf("expected Confirm: [Confirm Bulk Update] chip for player, got:\n%s", pjoined)
 	}
 	foundConfirm := false
 	var confirmCmd string
@@ -387,10 +387,9 @@ func TestBulkUpdateAndKeywordAndConfirmAudience(t *testing.T) {
 	if !foundConfirm {
 		t.Fatalf("expected clickable RunCommand confirm button for player, clicks: %v", player.clicks())
 	}
-	pidx := strings.Index(pjoined, "/spg bulkupdate confirm ")
-	pcode := strings.TrimRight(strings.Fields(pjoined[pidx+len("/spg bulkupdate confirm "):])[0], "]")
-	if confirmCmd != "/spg bulkupdate confirm "+pcode {
-		t.Fatalf("confirm button command %q does not match visible code %q", confirmCmd, pcode)
+	pcode := strings.TrimPrefix(confirmCmd, "/spg bulkupdate confirm ")
+	if strings.TrimSpace(pcode) == "" {
+		t.Fatalf("expected non-empty confirm code in %q", confirmCmd)
 	}
 	if err := Dispatch(mgr, player, []string{"bulkupdate", "confirm", pcode}); err != nil {
 		t.Fatalf("player bulkupdate confirm: %v", err)

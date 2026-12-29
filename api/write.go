@@ -197,7 +197,7 @@ func (s *Server) requireGroupExists(raw string) (string, *apiError) {
 		return "", &apiError{http.StatusBadRequest, "invalid_group", "group name must match ^[a-z0-9_+-]{1,64}$"}
 	}
 	if _, found, _ := s.mgr.GroupSnapshot(group); !found {
-		return "", &apiError{http.StatusNotFound, "group_not_found", "group does not exist"}
+		return "", &apiError{http.StatusNotFound, "group_not_found", "group not found"}
 	}
 	return group, nil
 }
@@ -215,7 +215,7 @@ func (s *Server) resolveWriteUser(idParam string) (id uuid.UUID, createIfMissing
 	}
 	u, found, _ := s.mgr.ResolveUserByName(trimmed)
 	if !found {
-		return uuid.Nil, false, &apiError{http.StatusNotFound, "user_not_found", "user does not exist"}
+		return uuid.Nil, false, &apiError{http.StatusNotFound, "user_not_found", "user not found"}
 	}
 	return u.UUID, false, nil
 }
@@ -228,13 +228,13 @@ func (s *Server) writeAPIError(w http.ResponseWriter, err error) {
 	}
 	switch {
 	case errors.Is(err, manager.ErrUserNotFound):
-		writeError(w, http.StatusNotFound, "user_not_found", "user does not exist")
+		writeError(w, http.StatusNotFound, "user_not_found", "user not found")
 	case errors.Is(err, manager.ErrGroupNotFound):
-		writeError(w, http.StatusNotFound, "group_not_found", "group does not exist")
+		writeError(w, http.StatusNotFound, "group_not_found", "group not found")
 	case errors.Is(err, manager.ErrInheritanceCycle):
 		writeError(w, http.StatusBadRequest, "invalid_parent", "group inheritance would create a cycle")
 	case errors.Is(err, manager.ErrTrackNotFound):
-		writeError(w, http.StatusNotFound, "track_not_found", "track does not exist")
+		writeError(w, http.StatusNotFound, "track_not_found", "track not found")
 	case errors.Is(err, manager.ErrGroupExists):
 		writeError(w, http.StatusConflict, "group_exists", "group already exists")
 	case errors.Is(err, manager.ErrTrackExists):
@@ -664,7 +664,7 @@ func (s *Server) handleUserRemoveParent(w http.ResponseWriter, r *http.Request) 
 	if createIfMissing {
 		// Removing a parent from a non-existent UUID user cannot match any parent.
 		if _, found, _ := s.mgr.UserSnapshot(uid); !found {
-			writeError(w, http.StatusNotFound, "user_not_found", "user does not exist")
+			writeError(w, http.StatusNotFound, "user_not_found", "user not found")
 			return
 		}
 	}
@@ -1831,7 +1831,7 @@ func (s *Server) parseTrackSetPayload(w http.ResponseWriter, r *http.Request) (s
 	trackName := strings.ToLower(strings.TrimSpace(r.PathValue("track")))
 	tr := s.mgr.GetTrack(trackName)
 	if tr == nil {
-		writeError(w, http.StatusNotFound, "track_not_found", "track does not exist")
+		writeError(w, http.StatusNotFound, "track_not_found", "track not found")
 		return "", "", nil, false
 	}
 	var req trackSetRequest
@@ -1905,7 +1905,7 @@ func (s *Server) handleUserTrackClear(w http.ResponseWriter, r *http.Request) {
 	}
 	if createIfMissing {
 		if _, found, _ := s.mgr.UserSnapshot(uid); !found {
-			writeError(w, http.StatusNotFound, "user_not_found", "user does not exist")
+			writeError(w, http.StatusNotFound, "user_not_found", "user not found")
 			return
 		}
 	}
@@ -1932,7 +1932,7 @@ func (s *Server) handleGroupTrackSet(w http.ResponseWriter, r *http.Request) {
 	}
 	groupName := strings.ToLower(strings.TrimSpace(r.PathValue("name")))
 	if s.mgr.GetGroup(groupName) == nil {
-		writeError(w, http.StatusNotFound, "group_not_found", "group does not exist")
+		writeError(w, http.StatusNotFound, "group_not_found", "group not found")
 		return
 	}
 	trackName, targetGroup, contexts, ok := s.parseTrackSetPayload(w, r)
@@ -1961,7 +1961,7 @@ func (s *Server) handleGroupTrackClear(w http.ResponseWriter, r *http.Request) {
 	}
 	groupName := strings.ToLower(strings.TrimSpace(r.PathValue("name")))
 	if s.mgr.GetGroup(groupName) == nil {
-		writeError(w, http.StatusNotFound, "group_not_found", "group does not exist")
+		writeError(w, http.StatusNotFound, "group_not_found", "group not found")
 		return
 	}
 	contexts, err := parseContexts(r.URL.Query())

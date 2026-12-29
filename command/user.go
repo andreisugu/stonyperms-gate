@@ -40,7 +40,7 @@ func HandleUserDispatch(mgr *manager.Manager, src command.Source, args []string)
 			})
 		}
 		if isReadOnlyUserSubcommand(subCmd, rest) {
-			return src.SendMessage(Msg(Prefix+"&cUser '&e%s&c' not found.&r", userQuery))
+			return src.SendMessage(Msg(Prefix + "&cUser lookup failed: user not found&r"))
 		}
 		// Auto-provision offline users only for mutating commands.
 		if parsedUUID, err := uuid.Parse(userQuery); err == nil && parsedUUID != uuid.Nil {
@@ -153,14 +153,12 @@ func handleUserInfo(mgr *manager.Manager, src command.Source, u *model.User) err
 		Header(fmt.Sprintf("User Info: %s", u.Username)),
 		fmt.Sprintf("&bUUID:&r &7%s&r", u.UUID),
 		fmt.Sprintf("&bPrimary Group:&r &e%s&r", u.PrimaryGroup),
-		fmt.Sprintf("&bPrefix:&r &f%s&r", mgr.GetPrefix(u, nil)),
-		fmt.Sprintf("&bSuffix:&r &f%s&r", mgr.GetSuffix(u, nil)),
 		Separator(),
 		SubHeader(fmt.Sprintf("Parents (%d)", len(u.Parents))),
 	}
 
 	if len(u.Parents) == 0 {
-		lines = append(lines, "  &7(none - inherits primary group only)&r")
+		lines = append(lines, "  &7(none)&r")
 	} else {
 		for _, p := range u.Parents {
 			exp := ""
@@ -187,6 +185,28 @@ func handleUserInfo(mgr *manager.Manager, src command.Source, u *model.User) err
 			}
 			ctx := FormatContexts(n.Contexts)
 			lines = append(lines, fmt.Sprintf("  &6• %s &f%s&r%s %s", valSign, n.Key, exp, ctx))
+		}
+	}
+
+	if len(u.Prefixes) > 0 {
+		lines = append(lines, SubHeader(fmt.Sprintf("Prefixes (%d)", len(u.Prefixes))))
+		for _, p := range u.Prefixes {
+			exp := ""
+			if p.Expiry > 0 {
+				exp = fmt.Sprintf(" &e(expires in %s)&r", FormatDuration(time.Until(time.Unix(p.Expiry, 0))))
+			}
+			lines = append(lines, fmt.Sprintf("  &6• &b(priority %d)&r '&f%s&r'%s%s", p.Priority, p.Value, exp, optContextSuffix(p.Contexts)))
+		}
+	}
+
+	if len(u.Suffixes) > 0 {
+		lines = append(lines, SubHeader(fmt.Sprintf("Suffixes (%d)", len(u.Suffixes))))
+		for _, sf := range u.Suffixes {
+			exp := ""
+			if sf.Expiry > 0 {
+				exp = fmt.Sprintf(" &e(expires in %s)&r", FormatDuration(time.Until(time.Unix(sf.Expiry, 0))))
+			}
+			lines = append(lines, fmt.Sprintf("  &6• &b(priority %d)&r '&f%s&r'%s%s", sf.Priority, sf.Value, exp, optContextSuffix(sf.Contexts)))
 		}
 	}
 

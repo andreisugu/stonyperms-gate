@@ -32,7 +32,7 @@ func HandleGroupDispatch(mgr *manager.Manager, src command.Source, args []string
 	// Command handlers mutate a copy, never the published record.
 	group := mgr.GetGroupCopy(groupName)
 	if group == nil {
-		return src.SendMessage(Msg(Prefix+"&cGroup '&e%s&c' does not exist. Use &b/spg creategroup %s&c to create it.&r", groupName, groupName))
+		return src.SendMessage(Msg(Prefix + "&cGroup lookup failed: group not found&r"))
 	}
 
 	if len(subArgs) == 0 || strings.EqualFold(subArgs[0], "info") {
@@ -183,7 +183,7 @@ func handleGroupInfo(mgr *manager.Manager, src command.Source, g *model.Group) e
 			if p.Expiry > 0 {
 				exp = fmt.Sprintf(" &e(expires in %s)&r", FormatDuration(time.Until(time.Unix(p.Expiry, 0))))
 			}
-			lines = append(lines, fmt.Sprintf("  &6• &b(priority %d)&r &f%s&r%s%s", p.Priority, p.Value, exp, optContextSuffix(p.Contexts)))
+			lines = append(lines, fmt.Sprintf("  &6• &b(priority %d)&r '&f%s&r'%s%s", p.Priority, p.Value, exp, optContextSuffix(p.Contexts)))
 		}
 	}
 
@@ -194,7 +194,7 @@ func handleGroupInfo(mgr *manager.Manager, src command.Source, g *model.Group) e
 			if sf.Expiry > 0 {
 				exp = fmt.Sprintf(" &e(expires in %s)&r", FormatDuration(time.Until(time.Unix(sf.Expiry, 0))))
 			}
-			lines = append(lines, fmt.Sprintf("  &6• &b(priority %d)&r &f%s&r%s%s", sf.Priority, sf.Value, exp, optContextSuffix(sf.Contexts)))
+			lines = append(lines, fmt.Sprintf("  &6• &b(priority %d)&r '&f%s&r'%s%s", sf.Priority, sf.Value, exp, optContextSuffix(sf.Contexts)))
 		}
 	}
 

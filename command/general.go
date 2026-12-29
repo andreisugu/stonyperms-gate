@@ -95,15 +95,13 @@ func HandleHelp(mgr *manager.Manager, src command.Source, args []string) error {
 		}
 	}
 
-	uCount, gCount, tCount, _ := mgr.Stats()
+	_ = mgr
 	var components []c.Component
 
 	switch topic {
 	case "general":
 		components = append(components,
-			MsgPlain(Header("StonyPerms Commands (Page 1/4 - General)")),
-			MsgPlain(fmt.Sprintf("&7Proxy:&r &bMinekube Gate&r  &7•&r  &7Loaded:&r &e%d users&7, &e%d groups&7, &e%d tracks&r", uCount, gCount, tCount)),
-			MsgPlain(Separator()),
+			MsgPlain(Header("StonyPerms Help: General (Page 1/4)")),
 			ClickableRunCmdForAudience(isPlayer, "&b/spg info&r", "/spg info", "Display system diagnostic statistics & storage health"),
 			ClickableRunCmdForAudience(isPlayer, "&b/spg health&r", "/spg health", "Check hub health, schema version, and revision"),
 			ClickableRunCmdForAudience(isPlayer, "&b/spg sync&r", "/spg sync", "Hot-reload all permissions data from disk"),
@@ -130,9 +128,7 @@ func HandleHelp(mgr *manager.Manager, src command.Source, args []string) error {
 
 	case "user":
 		components = append(components,
-			MsgPlain(Header("StonyPerms Commands (Page 2/4 - Users)")),
-			MsgPlain("&eBase Syntax:&r &b/spg user <user> <subcommand>&r  &7(Click to insert)&r"),
-			MsgPlain(Separator()),
+			MsgPlain(Header("StonyPerms Help: Users (Page 2/4)")),
 			ClickableCmdForAudience(isPlayer, "&b/spg user <user> info&r", "/spg user ", "Display user UUID, primary group, parents, and nodes"),
 			ClickableCmdForAudience(isPlayer, "&b/spg user <user> permission set <node> [true/false] [context...]&r", "/spg user ", "Set permission node (aliases: perm, permissions, perms, p)"),
 			ClickableCmdForAudience(isPlayer, "&b/spg user <user> permission unset <node> [context...]&r", "/spg user ", "Remove direct node"),
@@ -162,9 +158,7 @@ func HandleHelp(mgr *manager.Manager, src command.Source, args []string) error {
 
 	case "group":
 		components = append(components,
-			MsgPlain(Header("StonyPerms Commands (Page 3/4 - Groups)")),
-			MsgPlain("&eBase Syntax:&r &b/spg group <group> <subcommand>&r  &7(Click to insert)&r"),
-			MsgPlain(Separator()),
+			MsgPlain(Header("StonyPerms Help: Groups (Page 3/4)")),
 			ClickableRunCmdForAudience(isPlayer, "&b/spg group list&r", "/spg group list", "List all groups (same as /spg listgroups)"),
 			ClickableCmdForAudience(isPlayer, "&b/spg group <group> info&r", "/spg group ", "Display group details, display name, weight, and nodes"),
 			ClickableCmdForAudience(isPlayer, "&b/spg group <group> setweight <weight>&r", "/spg group ", "Set group weight priority"),
@@ -191,9 +185,7 @@ func HandleHelp(mgr *manager.Manager, src command.Source, args []string) error {
 
 	case "track":
 		components = append(components,
-			MsgPlain(Header("StonyPerms Commands (Page 4/4 - Tracks)")),
-			MsgPlain("&eBase Syntax:&r &b/spg track <track> <subcommand>&r  &7(Click to insert)&r"),
-			MsgPlain(Separator()),
+			MsgPlain(Header("StonyPerms Help: Tracks (Page 4/4)")),
 			ClickableRunCmdForAudience(isPlayer, "&b/spg track list&r", "/spg track list", "List all tracks (same as /spg listtracks)"),
 			ClickableCmdForAudience(isPlayer, "&b/spg track <track> info&r", "/spg track ", "View progression sequence of groups in track"),
 			ClickableCmdForAudience(isPlayer, "&b/spg track <track> append <group>&r", "/spg track ", "Append a group to end of track"),
@@ -616,10 +608,13 @@ func HandleVerbose(mgr *manager.Manager, src command.Source, args []string) erro
 		if err != nil {
 			return src.SendMessage(Msg(Prefix+"&cFailed to upload verbose log: %v&r", err))
 		}
-		if err := src.SendMessage(MsgPlain(Prefix + fmt.Sprintf("&aUploaded &e%d&a recorded permission checks:&r", created.Count))); err != nil {
-			return err
-		}
-		return src.SendMessage(ClickableURLForAudience(isPlayerSource(src), "Open Verbose Viewer", created.URL, "Open the recorded checks in Verbose Viewer"))
+		return src.SendMessage(ClickableURLWithPrefixForAudience(
+			isPlayerSource(src),
+			Prefix+fmt.Sprintf("&aVerbose log (&e%d&a checks):&r", created.Count),
+			"Open Verbose Viewer",
+			created.URL,
+			"Click to open recorded checks in StonyPermsWeb",
+		))
 
 	case "off", "disable", "stop":
 		mgr.Engine().SetVerbose(false, engine.VerboseFilter{}, nil)
@@ -702,16 +697,7 @@ func HandleListGroups(mgr *manager.Manager, src command.Source) error {
 	components := []c.Component{MsgPlain(Header(fmt.Sprintf("Groups (%d)", len(groups))))}
 
 	for _, g := range groups {
-		parents := make([]string, 0, len(g.Parents))
-		for _, p := range g.Parents {
-			parents = append(parents, p.Group)
-		}
-		parentStr := ""
-		if len(parents) > 0 {
-			parentStr = fmt.Sprintf(" &8[inherits: %s]&r", strings.Join(parents, ", "))
-		}
-
-		plainLine := fmt.Sprintf("  &6• &e%s &7(weight: &b%d&7, nodes: &a%d&7)%s&r", g.Name, g.Weight, len(g.Nodes), parentStr)
+		plainLine := fmt.Sprintf("  &6• &e%s &7(weight: &b%d&7, nodes: &a%d&7)&r", g.Name, g.Weight, len(g.Nodes))
 		components = append(components, ButtonRowForAudience(isPlayer, plainLine+" ", []ChatButton{
 			{
 				Label:      "Info",

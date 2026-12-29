@@ -262,21 +262,21 @@ func HandleBulkUpdate(mgr *manager.Manager, src command.Source, args []string) e
 	}
 
 	code := storePendingBulk(opts, preview, getActorName(src))
-	_ = src.SendMessage(Msg(Prefix+"&eBulk update preview (expires in 60s): &b%d&e groups, &b%d&e users, &a%d&e nodes matched.&r", preview.GroupsChanged, preview.UsersChanged, preview.NodesAffected))
+	_ = src.SendMessage(Msg(Prefix+"&eBulk update preview (expires in 60s): &f%d groups, %d users, %d nodes matched.&r", preview.GroupsChanged, preview.UsersChanged, preview.NodesAffected))
 
-	// Audience-aware confirm prompt: players get a clickable RunCommand button
-	// (with the literal confirm command visible in the prefix), console senders
-	// get the clean plain "Run /spg bulkupdate confirm <code> ..." line.
+	// Audience-aware confirm prompt matching Java & Pumpkin: players get a
+	// compact clickable [Confirm Bulk Update] chip, console senders get the
+	// plain "Run /spg bulkupdate confirm <code> to apply." fallback.
 	confirmCmd := "/spg bulkupdate confirm " + code
 	_ = src.SendMessage(ButtonRowForAudience(isPlayerSource(src),
-		fmt.Sprintf("&7Run &f%s &7within 60s to apply, or click: ", confirmCmd),
+		"&7Confirm:&r ",
 		[]ChatButton{{
 			Label:      "Confirm Bulk Update",
 			Command:    confirmCmd,
-			Hover:      "&aClick to apply this bulk update now (expires in 60s)",
+			Hover:      fmt.Sprintf("Run %s within 60s to apply.", confirmCmd),
 			RunOnClick: true,
 		}},
-		fmt.Sprintf("Run %s within 60s to apply.", confirmCmd)))
+		fmt.Sprintf("Run %s to apply.", confirmCmd)))
 	return nil
 }
 
@@ -296,7 +296,7 @@ func sendBulkUsage(src command.Source) error {
 }
 
 func sendBulkSummary(src command.Source, s manager.BulkUpdateSummary) error {
-	return src.SendMessage(Msg(Prefix+"&aBulk update complete: &e%d&a groups, &e%d&a users, &b%d&a nodes updated &7(rev=%d)&a.&r", s.GroupsChanged, s.UsersChanged, s.NodesAffected, s.Revision))
+	return src.SendMessage(Msg(Prefix+"&aBulk update complete &7(rev #%d)&a: &f%d groups, %d users, %d nodes updated&r", s.Revision, s.GroupsChanged, s.UsersChanged, s.NodesAffected))
 }
 
 func sendImportUsage(src command.Source) error {

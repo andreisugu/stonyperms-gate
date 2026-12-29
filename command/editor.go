@@ -32,14 +32,15 @@ func openEditorSession(mgr *manager.Manager, src command.Source, opts manager.We
 	}
 
 	var lines []c.Component
-	lines = append(lines,
-		MsgPlain(Prefix+"&aOpening the StonyPerms Web Permissions Editor...&r"),
-		ClickableURLForAudience(isPlayerSource(src), "Open Web Editor", created.URL, "Open the StonyPerms Web Editor in your browser"),
-	)
+	lines = append(lines, ClickableURLWithPrefixForAudience(
+		isPlayerSource(src),
+		Prefix+"&aWeb Editor link:&r",
+		"Open Web Editor",
+		created.URL,
+		"Click to open StonyPermsWeb in your browser",
+	))
 	if !created.LiveSave {
-		lines = append(lines, MsgPlain("&7HTTP API is disabled — after clicking &eSave&7, run &b/spg applyedits <code>&7 in chat.&r"))
-	} else {
-		lines = append(lines, MsgPlain("&7Click &aSave&7 in the editor to apply changes live, or copy &b/spg applyedits <code>&7.&r"))
+		lines = append(lines, MsgPlain("&7After saving in the browser, run &b/spg applyedits <code>&r"))
 	}
 	for _, line := range lines {
 		if sendErr := src.SendMessage(line); sendErr != nil {
@@ -91,7 +92,7 @@ func sendApplySummary(src command.Source, summary manager.EditorApplySummary) er
 		return nil
 	}
 	return src.SendMessage(Msg(
-		Prefix+"&aApplied web edits (rev &e#%d&a): &e%d&7 groups (&c-%d&7), &e%d&7 tracks (&c-%d&7), &e%d&7 users (&c-%d&7).&r",
+		Prefix+"&aApplied web edits &7(rev #%d)&a: &f%d groups (-%d), %d tracks (-%d), %d users (-%d)&r",
 		summary.Revision,
 		summary.GroupsUpdated, summary.GroupsDeleted,
 		summary.TracksUpdated, summary.TracksDeleted,
@@ -121,10 +122,13 @@ func HandleTree(mgr *manager.Manager, src command.Source, args []string) error {
 	if created.TargetUsername != "" {
 		targetTag = fmt.Sprintf(" for &e%s&a", created.TargetUsername)
 	}
-	if sendErr := src.SendMessage(MsgPlain(Prefix + fmt.Sprintf("&aPermission tree prepared%s (&e%d&a nodes under &b%s&a):&r", targetTag, created.Count, root))); sendErr != nil {
-		return sendErr
-	}
-	return src.SendMessage(ClickableURLForAudience(isPlayerSource(src), "Open Permission Tree", created.URL, "Open the interactive Permission Tree Viewer"))
+	return src.SendMessage(ClickableURLWithPrefixForAudience(
+		isPlayerSource(src),
+		Prefix+fmt.Sprintf("&aPermission tree%s (&e%d&a nodes):&r", targetTag, created.Count),
+		"Open Permission Tree",
+		created.URL,
+		"Click to open Permission Tree Viewer",
+	))
 }
 
 func openUserEditor(mgr *manager.Manager, src command.Source, u *model.User) error {

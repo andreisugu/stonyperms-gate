@@ -170,8 +170,18 @@ func compactURLPreview(targetURL string) string {
 // in-game player (compact [Open ...] + [Copy URL] buttons for long portable URLs,
 // full clickable URL + [Copy] for short session URLs) or a console sender (full raw URL).
 func ClickableURLForAudience(isPlayer bool, buttonLabel, targetURL, hoverHint string) c.Component {
+	return ClickableURLWithPrefixForAudience(isPlayer, "", buttonLabel, targetURL, hoverHint)
+}
+
+// ClickableURLWithPrefixForAudience renders an optional inline prefix followed by
+// a clickable URL (or compact button + [Copy URL] for portable #data= URLs) on
+// one chat line for players, or "<plainPrefix> <url>" for console senders.
+func ClickableURLWithPrefixForAudience(isPlayer bool, prefix, buttonLabel, targetURL, hoverHint string) c.Component {
 	if !isPlayer {
-		return ClickableURL("&b&n"+targetURL+"&r", targetURL, hoverHint)
+		if strings.TrimSpace(prefix) == "" {
+			return ClickableURL("&b&n"+targetURL+"&r", targetURL, hoverHint)
+		}
+		return MsgPlain(strings.TrimSpace(stripColor(prefix)) + " " + targetURL)
 	}
 
 	compact := isCompactURL(targetURL)
@@ -187,7 +197,7 @@ func ClickableURLForAudience(isPlayer bool, buttonLabel, targetURL, hoverHint st
 	}
 
 	openComp := MsgPlain(display)
-	openHover := MsgPlain(fmt.Sprintf("&eClick to open:\n&b%s\n&7%s", compactURLPreview(targetURL), hoverHint))
+	openHover := MsgPlain(fmt.Sprintf("&e%s\n&8%s", hoverHint, compactURLPreview(targetURL)))
 	applyOpen := func(target c.Component) {
 		if st := target.Style(); st != nil {
 			st.ClickEvent = c.OpenUrl(targetURL)
@@ -212,9 +222,13 @@ func ClickableURLForAudience(isPlayer bool, buttonLabel, targetURL, hoverHint st
 		applyCopy(child)
 	}
 
+	lead := MsgPlain("  ")
+	if strings.TrimSpace(prefix) != "" {
+		lead = MsgPlain(prefix + " ")
+	}
 	return &c.Text{
 		Extra: []c.Component{
-			MsgPlain("  "),
+			lead,
 			openComp,
 			MsgPlain(" "),
 			copyComp,
@@ -611,7 +625,7 @@ func PaginationForAudience(isPlayer bool, baseCmd string, currentPage, totalPage
 	extra := make([]c.Component, 0, totalPages*2+6)
 	if currentPage > 1 {
 		extra = append(extra,
-			PageButton("&8[&b◀ Prev&8]&r", fmt.Sprintf("%s %d", baseCmd, currentPage-1), fmt.Sprintf("&eClick to go to page %d", currentPage-1)),
+			PageButton("&b[◀ Prev]&r", fmt.Sprintf("%s %d", baseCmd, currentPage-1), fmt.Sprintf("&eClick to go to page %d", currentPage-1)),
 			MsgPlain(" "))
 	} else {
 		extra = append(extra, MsgPlain("&8[◀ Prev]&r "))
@@ -639,7 +653,7 @@ func PaginationForAudience(isPlayer bool, baseCmd string, currentPage, totalPage
 	if currentPage < totalPages {
 		extra = append(extra,
 			MsgPlain(" "),
-			PageButton("&8[&bNext ▶&8]&r", fmt.Sprintf("%s %d", baseCmd, currentPage+1), fmt.Sprintf("&eClick to go to page %d", currentPage+1)))
+			PageButton("&b[Next ▶]&r", fmt.Sprintf("%s %d", baseCmd, currentPage+1), fmt.Sprintf("&eClick to go to page %d", currentPage+1)))
 	} else {
 		extra = append(extra, MsgPlain(" &8[Next ▶]&r"))
 	}
@@ -660,7 +674,20 @@ func SendErrorWithHint(src command.Source, errMsg, helpTopic string, examples []
 		for _, ex := range examples {
 			// Keep the example command literal: example.Command may contain
 			// typed color codes like "&a[VIP] " that must not be decoded.
-			if err := src.SendMessage(ClickableCmdComponent(LiteralCmd(ex.Command, color.Aqua), ex.Command, ex.Description)); err != nil {
+			hoverText := &c.Text{Extra: []c.Component{
+				MsgPlain("&eClick to insert into chat:\n&b"),
+				LiteralCmd(ex.Command, color.Aqua),
+				MsgPlain("&r\n&7"),
+				LiteralCmd(ex.Description, color.Gray),
+				MsgPlain("&r"),
+			}}
+			cmdComp := LiteralCmd(ex.Command, color.Aqua)
+			cmdComp.Style().ClickEvent = c.SuggestCommand(ex.Command)
+			cmdComp.Style().HoverEvent = c.ShowText(hoverText)
+			if err := src.SendMessage(&c.Text{Extra: []c.Component{
+				MsgPlain("  &7Try:&r "),
+				cmdComp,
+			}}); err != nil {
 				return err
 			}
 		}
