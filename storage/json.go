@@ -68,9 +68,6 @@ func (js *JSONStorage) ensureDefaults() error {
 	if _, err := os.Stat(js.groupsPath()); os.IsNotExist(err) {
 		defaultGroup := model.NewGroup("default", 0)
 		defaultGroup.DisplayName = "&7Member"
-		defaultGroup.AddNode(model.NewNode("gate.command.server", true))
-		defaultGroup.AddNode(model.NewNode("gate.command.glist", true))
-		defaultGroup.AddNode(model.NewNode("gate.command.ping", true))
 		defaultGroup.AddPrefix(model.PriorityMeta{Priority: 10, Value: "&7[Member] "})
 
 		adminGroup := model.NewGroup("admin", 100)

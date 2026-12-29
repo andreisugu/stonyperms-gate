@@ -158,7 +158,12 @@ func TestPlayerSnapshotInheritanceAndContexts(t *testing.T) {
 }
 
 func TestUnknownUserGetsSyntheticDefaultSnapshot(t *testing.T) {
-	srv, _ := newTestServer(t)
+	srv, mgr := newTestServer(t)
+	def := mgr.GetGroup("default")
+	def.AddNode(model.NewNode("gate.command.server", true))
+	if err := mgr.SaveGroup(def); err != nil {
+		t.Fatalf("seed default node: %v", err)
+	}
 	id := uuid.New()
 
 	rec := doRequest(t, srv.Handler(), http.MethodGet, "/v1/players/"+id.String(), testToken, nil)
@@ -217,7 +222,12 @@ func TestSnapshotETagAndRevision(t *testing.T) {
 }
 
 func TestCheckEndpoint(t *testing.T) {
-	srv, _ := newTestServer(t)
+	srv, mgr := newTestServer(t)
+	def := mgr.GetGroup("default")
+	def.AddNode(model.NewNode("gate.command.server", true))
+	if err := mgr.SaveGroup(def); err != nil {
+		t.Fatalf("seed default node: %v", err)
+	}
 	h := srv.Handler()
 	id := uuid.New()
 

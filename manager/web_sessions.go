@@ -71,6 +71,7 @@ type managerWebState struct {
 	deleteSem       chan struct{}
 	onlineServers   []string
 	knownPerms      []string
+	observedPerms   map[string]struct{}
 	editorSessions  map[string]*editorSessionEntry
 	verboseSessions map[string]*verboseSessionEntry
 	treeSessions    map[string]*treeSessionEntry
@@ -253,6 +254,7 @@ func (m *Manager) getWebState() *managerWebState {
 		deleteCtx:       deleteCtx,
 		deleteCancel:    deleteCancel,
 		deleteSem:       make(chan struct{}, maxConcurrentPasteDeletes),
+		observedPerms:   make(map[string]struct{}),
 		editorSessions:  make(map[string]*editorSessionEntry),
 		verboseSessions: make(map[string]*verboseSessionEntry),
 		treeSessions:    make(map[string]*treeSessionEntry),
@@ -435,10 +437,12 @@ func (m *Manager) CreateEditorSession(opts WebSessionCreateOptions) (*EditorSess
 	st.mu.Unlock()
 
 	catalogPerms, catalogContexts := m.BackendCatalogSnapshot()
-	combinedExtras := make([]string, 0, len(runtimePerms)+len(opts.ExtraPermissions)+len(catalogPerms))
+	observedPerms := m.ObservedPermissions()
+	combinedExtras := make([]string, 0, len(runtimePerms)+len(opts.ExtraPermissions)+len(catalogPerms)+len(observedPerms))
 	combinedExtras = append(combinedExtras, runtimePerms...)
 	combinedExtras = append(combinedExtras, opts.ExtraPermissions...)
 	combinedExtras = append(combinedExtras, catalogPerms...)
+	combinedExtras = append(combinedExtras, observedPerms...)
 
 	mergedContexts := make(map[string][]string, len(opts.ExtraContexts)+len(catalogContexts))
 	for key, values := range opts.ExtraContexts {
@@ -1316,10 +1320,12 @@ func (m *Manager) CreateTreeSessionForPlayer(
 	st.mu.Unlock()
 
 	catalogPerms, _ := m.BackendCatalogSnapshot()
-	mergedExtras := make([]string, 0, len(runtimePerms)+len(extraPerms)+len(catalogPerms))
+	observedPerms := m.ObservedPermissions()
+	mergedExtras := make([]string, 0, len(runtimePerms)+len(extraPerms)+len(catalogPerms)+len(observedPerms))
 	mergedExtras = append(mergedExtras, runtimePerms...)
 	mergedExtras = append(mergedExtras, extraPerms...)
 	mergedExtras = append(mergedExtras, catalogPerms...)
+	mergedExtras = append(mergedExtras, observedPerms...)
 
 	allPerms := collectKnownPermissions(groups, users, mergedExtras)
 	var filtered []string
@@ -2039,14 +2045,49 @@ func collectPotentialContexts(groups []model.Group, users []model.User, servers 
 	return out
 }
 
+const maxObservedPermissions = 20000
+
+// RecordObservedPermission records a permission node queried at runtime by Gate
+// or an installed Gate plugin so editor, tree, and CLI autocomplete only surface
+// declared or genuinely observed permissions.
+func (m *Manager) RecordObservedPermission(perm string) {
+	clean := strings.TrimSpace(perm)
+	if clean == "" || len(clean) > maxEditorPermLen || hasControlChars(clean) {
+		return
+	}
+	st := m.getWebState()
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if st.observedPerms == nil {
+		st.observedPerms = make(map[string]struct{})
+	}
+	if _, exists := st.observedPerms[clean]; exists {
+		return
+	}
+	if len(st.observedPerms) >= maxObservedPermissions {
+		return
+	}
+	st.observedPerms[clean] = struct{}{}
+}
+
+// ObservedPermissions returns a sorted snapshot of runtime-observed permission nodes.
+func (m *Manager) ObservedPermissions() []string {
+	st := m.getWebState()
+	st.mu.Lock()
+	out := make([]string, 0, len(st.observedPerms))
+	for p := range st.observedPerms {
+		out = append(out, p)
+	}
+	st.mu.Unlock()
+	sort.Strings(out)
+	return out
+}
+
 func defaultKnownPermissions() []string {
 	return []string{
 		"*",
 		"gate.*",
-		"gate.command.alert",
-		"gate.command.find",
 		"gate.command.glist",
-		"gate.command.ping",
 		"gate.command.send",
 		"gate.command.server",
 		"stonyperms.*",
@@ -2080,51 +2121,5 @@ func defaultKnownPermissions() []string {
 		"stonyperms.bridge.editor",
 		"stonyperms.bridge.applyedits",
 		"stonyperms.bridge.tree",
-		"bettertab.admin",
-		"bettertab.info",
-		"bettertab.name",
-		"bettertab.nick",
-		"bettertab.whois",
-		"bettertab.name.color",
-		"bettertab.reload",
-		"bettertab.reset",
-		"bettertab.toggle",
-		"discord4gate.admin",
-		"discord4gate.discord",
-		"discord4gate.reload",
-		"discord4gate.status",
-		"hybridforwarding.admin",
-		"hybridforwarding.reload",
-		"simplewhitelist.add",
-		"simplewhitelist.admin",
-		"simplewhitelist.bypass",
-		"simplewhitelist.list",
-		"simplewhitelist.reload",
-		"simplewhitelist.remove",
-		"simplewhitelist.toggle",
-		"simplewhitelist.use",
-		"skinschanger.admin",
-		"skinschanger.bypass.cooldown",
-		"skinschanger.clear",
-		"skinschanger.clearfor",
-		"skinschanger.info",
-		"skinschanger.reload",
-		"skinschanger.set",
-		"skinschanger.setfor",
-		"skinschanger.update",
-		"skinschanger.url",
-		"skinschanger.urlfor",
-		"skinschanger.use",
-		"smartlimbo.admin",
-		"smartlimbo.bypass",
-		"smartlimbo.priority",
-		"smartlimbo.queue",
-		"smartlimbo.reconnect",
-		"smartlimbo.reload",
-		"smartlimbo.status",
-		"minecraft.command.gamemode",
-		"minecraft.command.teleport",
-		"minecraft.command.kick",
-		"minecraft.command.ban",
 	}
 }

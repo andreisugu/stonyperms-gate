@@ -651,9 +651,6 @@ func (s *SQLStorage) initSchemaAndSeed() error {
 	if groupCount == 0 {
 		def := model.NewGroup("default", 0)
 		def.DisplayName = "&7Member"
-		def.AddNode(model.NewNode("gate.command.server", true))
-		def.AddNode(model.NewNode("gate.command.glist", true))
-		def.AddNode(model.NewNode("gate.command.ping", true))
 		def.AddPrefix(model.PriorityMeta{Priority: 10, Value: "&7[Member] "})
 		if err := s.saveGroupTx(tx, def); err != nil {
 			return err

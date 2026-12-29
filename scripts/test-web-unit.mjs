@@ -159,10 +159,12 @@ function loadAppHelpers(locationUrl = "https://stonyperms.github.io/editor") {
     extractFunction(APP_JS, "isStaticAppHost"),
     extractFunction(APP_JS, "isLoopbackHost"),
     extractFunction(APP_JS, "resolveApiOrigin"),
-    "({ esc, md5Bytes, offlinePlayerUuid, bytesToBase64Url, base64UrlToBytes, decodeStrictPasteKey, validateRelayUrl, relayHostLabel, resolveApplyCommandSpec, recoveryCommandForRoute, buildPasteError, parsePasteFragment, sealSp1eEnvelope, openSp1eEnvelope, deleteMetaKeyCaseInsensitive, validateStandaloneImportCode, resolveNewUserEntry, applyMetaDockEntry, parseExpiryInput, gzipBytes, gunzipBytesCapped, readResponseBytesCapped, encodePortableSp1, decodePortableSp1, isStaticAppHost, isLoopbackHost, resolveApiOrigin })",
+    extractFunction(APP_JS, "computeAutocomplete"),
+    "({ esc, md5Bytes, offlinePlayerUuid, bytesToBase64Url, base64UrlToBytes, decodeStrictPasteKey, validateRelayUrl, relayHostLabel, resolveApplyCommandSpec, recoveryCommandForRoute, buildPasteError, parsePasteFragment, sealSp1eEnvelope, openSp1eEnvelope, deleteMetaKeyCaseInsensitive, validateStandaloneImportCode, resolveNewUserEntry, applyMetaDockEntry, parseExpiryInput, gzipBytes, gunzipBytesCapped, readResponseBytesCapped, encodePortableSp1, decodePortableSp1, isStaticAppHost, isLoopbackHost, resolveApiOrigin, computeAutocomplete })",
   ].join("\n;\n");
 
   const sandbox = {
+    STATE: { editor: null },
     window: {
       location: {
         origin: u.origin,
@@ -593,4 +595,53 @@ test("buildPasteError produces clear recovery hints for expired and invalid-key 
   const tampered = buildPasteError(new Error("Unable to decrypt paste — invalid key or tampered ciphertext (OperationError)."), "/editor");
   assert.match(tampered.title, /decrypt/i);
   assert.match(tampered.recovery, /\/sp editor/);
+});
+
+test("computeAutocomplete ranks prefix matches ahead of substring matches", () => {
+  const { STATE, computeAutocomplete } = (() => {
+    const snippet = [
+      extractFunction(APP_JS, "computeAutocomplete"),
+      "({ STATE, computeAutocomplete })",
+    ].join("\n;\n");
+    const sb = {
+      STATE: {
+        editor: {
+          knownPermissions: [
+            "essentials.ban",
+            "minecraft.command.ban",
+            "minecraft.command.ban-ip",
+            "minecraft.command.banlist",
+            "minecraft.command.gamemode",
+            "minecraft.command.weather",
+            "minecraft.commands.entity_selectors",
+            "weather.admin",
+          ],
+          groups: [{ name: "default" }, { name: "mod" }],
+        },
+      },
+    };
+    return vm.runInNewContext(snippet, sb);
+  })();
+  assert.ok(STATE.editor);
+  assert.deepEqual(Array.from(computeAutocomplete("minecraft.command.ban", "PERMISSION")), [
+    "minecraft.command.ban",
+    "minecraft.command.ban-ip",
+    "minecraft.command.banlist",
+  ]);
+  assert.deepEqual(Array.from(computeAutocomplete("weather", "PERMISSION")), [
+    "weather.admin",
+    "minecraft.command.weather",
+  ]);
+  assert.deepEqual(Array.from(computeAutocomplete("entity_selectors", "PERMISSION")), [
+    "minecraft.commands.entity_selectors",
+  ]);
+  assert.deepEqual(
+    Array.from(computeAutocomplete("ban", "PERMISSION")),
+    [
+      "essentials.ban",
+      "minecraft.command.ban",
+      "minecraft.command.ban-ip",
+      "minecraft.command.banlist",
+    ],
+  );
 });

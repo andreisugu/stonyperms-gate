@@ -2076,7 +2076,17 @@
     }
     const perms = STATE.editor.knownPermissions || [];
     if (!q) return perms.slice(0, 12);
-    return perms.filter(p => p.toLowerCase().includes(q)).slice(0, 14);
+    const prefix = [];
+    const contains = [];
+    for (const p of perms) {
+      const lower = p.toLowerCase();
+      if (lower.startsWith(q)) {
+        prefix.push(p);
+      } else if (lower.includes(q)) {
+        contains.push(p);
+      }
+    }
+    return prefix.concat(contains).slice(0, 14);
   }
 
   function renderVerbose() {

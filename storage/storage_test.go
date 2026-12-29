@@ -28,8 +28,12 @@ func TestJSONStorageOperations(t *testing.T) {
 	}
 
 	// Verify defaults
-	if _, ok := bundle.Groups["default"]; !ok {
+	def, ok := bundle.Groups["default"]
+	if !ok {
 		t.Fatalf("expected default group to be created")
+	}
+	if len(def.Nodes) != 0 {
+		t.Fatalf("expected default group to start with no seeded permission nodes, got %+v", def.Nodes)
 	}
 	if _, ok := bundle.Groups["admin"]; !ok {
 		t.Fatalf("expected admin group to be created")

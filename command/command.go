@@ -371,9 +371,6 @@ func buildSuggestions(p *proxy.Proxy, mgr *manager.Manager) SuggestionFunc {
 			"gate.command.server",
 			"gate.command.send",
 			"gate.command.glist",
-			"gate.command.ping",
-			"gate.command.alert",
-			"gate.command.find",
 			"gate.*",
 			"stonyperms.admin",
 			"stonyperms.use",
@@ -399,51 +396,25 @@ func buildSuggestions(p *proxy.Proxy, mgr *manager.Manager) SuggestionFunc {
 			"stonyperms.deletetrack",
 			"stonyperms.listtracks",
 			"stonyperms.*",
-			"simplewhitelist.admin",
-			"simplewhitelist.use",
-			"simplewhitelist.add",
-			"simplewhitelist.remove",
-			"simplewhitelist.list",
-			"simplewhitelist.toggle",
-			"simplewhitelist.reload",
-			"simplewhitelist.bypass",
-			"bettertab.admin",
-			"bettertab.reload",
-			"bettertab.name",
-			"bettertab.name.color",
-			"bettertab.nick",
-			"bettertab.whois",
-			"bettertab.toggle",
-			"bettertab.info",
-			"bettertab.reset",
-			"smartlimbo.admin",
-			"smartlimbo.reload",
-			"smartlimbo.status",
-			"smartlimbo.reconnect",
-			"smartlimbo.queue",
-			"smartlimbo.priority",
-			"smartlimbo.bypass",
-			"discord4gate.admin",
-			"discord4gate.reload",
-			"discord4gate.status",
-			"discord4gate.discord",
-			"hybridforwarding.admin",
-			"hybridforwarding.reload",
-			"skinschanger.admin",
-			"skinschanger.use",
-			"skinschanger.set",
-			"skinschanger.setfor",
-			"skinschanger.url",
-			"skinschanger.urlfor",
-			"skinschanger.clear",
-			"skinschanger.clearfor",
-			"skinschanger.update",
-			"skinschanger.info",
-			"skinschanger.reload",
-			"skinschanger.bypass.cooldown",
-			"minecraft.command.teleport",
-			"minecraft.command.gamemode",
 			"*",
+		}
+		seenPerm := make(map[string]struct{}, len(commonPermNodes))
+		for _, p := range commonPermNodes {
+			seenPerm[p] = struct{}{}
+		}
+		for _, p := range mgr.ObservedPermissions() {
+			if _, ok := seenPerm[p]; !ok {
+				seenPerm[p] = struct{}{}
+				commonPermNodes = append(commonPermNodes, p)
+			}
+		}
+		if catalogPerms, _ := mgr.BackendCatalogSnapshot(); len(catalogPerms) > 0 {
+			for _, p := range catalogPerms {
+				if _, ok := seenPerm[p]; !ok {
+					seenPerm[p] = struct{}{}
+					commonPermNodes = append(commonPermNodes, p)
+				}
+			}
 		}
 
 		durations := []string{"10m", "30m", "1h", "6h", "12h", "1d", "3d", "7d", "14d", "30d", "90d", "1y", "permanent"}

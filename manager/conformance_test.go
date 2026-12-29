@@ -376,8 +376,15 @@ func TestSpecConformanceMutations(t *testing.T) {
 		}
 	}
 
-	// Bulk and search on fresh default storage
+	// Bulk and search on fresh default storage with fixture gate.command.* nodes
 	bulkMgr := newWebTestManager(t)
+	def := bulkMgr.GetGroup("default")
+	for _, key := range []string{"gate.command.server", "gate.command.glist", "gate.command.ping"} {
+		def.AddNode(model.NewNode(key, true))
+	}
+	if err := bulkMgr.SaveGroup(def); err != nil {
+		t.Fatalf("seed conformance fixture: %v", err)
+	}
 	searchRes := bulkMgr.Search(doc.BulkAndSearch.SearchQuery)
 	if len(searchRes.GroupHits) != doc.BulkAndSearch.ExpectedHit {
 		t.Fatalf("search %q hits: got %d, want %d", doc.BulkAndSearch.SearchQuery, len(searchRes.GroupHits), doc.BulkAndSearch.ExpectedHit)

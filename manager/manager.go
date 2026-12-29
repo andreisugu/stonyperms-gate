@@ -1278,6 +1278,7 @@ func (m *Manager) GatePermissionFunc(userID uuid.UUID, contextProvider func() ma
 		}
 		m.mu.RUnlock()
 
+		m.RecordObservedPermission(perm)
 		m.engine.RecordCheck(subject, perm, res, now)
 		switch res.Result {
 		case model.True:

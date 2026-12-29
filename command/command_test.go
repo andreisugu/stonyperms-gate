@@ -425,3 +425,43 @@ func TestGateCommandAliasesDoNotShadowBackendCommands(t *testing.T) {
 		}
 	}
 }
+
+func TestPermissionSuggestionsExcludeHardcodedAndIncludeObservedAndCatalog(t *testing.T) {
+	mgr, cleanup := setupTestManager(t)
+	defer cleanup()
+
+	mgr.RecordObservedPermission("obs.plugin.use")
+	mgr.RegisterBackendCatalog("survival", []string{"backend.plugin.fly"}, nil)
+
+	suggester := buildSuggestions(nil, mgr)
+	builder := &brigodier.SuggestionsBuilder{
+		Input:          "/spg user Alice permission set ",
+		InputLowerCase: "/spg user alice permission set ",
+		Start:          5,
+		Remaining:      "user Alice permission set ",
+	}
+	res := suggester(nil, builder)
+	got := make(map[string]bool, len(res.Suggestions))
+	for _, s := range res.Suggestions {
+		got[s.Text] = true
+	}
+	for _, want := range []string{"obs.plugin.use", "backend.plugin.fly", "stonyperms.admin", "gate.command.glist"} {
+		if !got[want] {
+			t.Fatalf("expected permission suggestion %q, got %v", want, res.Suggestions)
+		}
+	}
+	for _, forbidden := range []string{
+		"bettertab.admin",
+		"simplewhitelist.admin",
+		"skinschanger.admin",
+		"minecraft.command.gamemode",
+		"minecraft.command.teleport",
+		"gate.command.alert",
+		"gate.command.find",
+		"gate.command.ping",
+	} {
+		if got[forbidden] {
+			t.Fatalf("permission suggestions must not hardcode %q", forbidden)
+		}
+	}
+}

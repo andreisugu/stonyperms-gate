@@ -42,6 +42,9 @@ func TestSQLiteStorageFullRoundTripAndPrefixValidation(t *testing.T) {
 	if bundle.Groups["default"] == nil || bundle.Groups["admin"] == nil {
 		t.Fatalf("expected default and admin groups, got %+v", bundle.Groups)
 	}
+	if len(bundle.Groups["default"].Nodes) != 0 {
+		t.Fatalf("expected default group to start with no seeded permission nodes, got %+v", bundle.Groups["default"].Nodes)
+	}
 	if bundle.Tracks["ranks"] == nil || len(bundle.Tracks["ranks"].Groups) != 2 {
 		t.Fatalf("expected default ranks track, got %+v", bundle.Tracks)
 	}
