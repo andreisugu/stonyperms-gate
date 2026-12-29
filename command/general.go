@@ -362,11 +362,13 @@ func makeHelpNavFooter(isPlayer bool, currentPage, totalPages int) c.Component {
 func HandleInfo(mgr *manager.Manager, src command.Source) error {
 	uCount, gCount, tCount, lCount := mgr.Stats()
 	stackCfg := mgr.Engine().GetStackConfig()
+	catServers, catPerms := mgr.BackendCatalogStats()
+	observedCount := len(mgr.ObservedPermissions())
 
 	lines := []string{
 		Header("StonyPerms System Info"),
-		"&bStorage Type:&r &fJSON Flat-File&r",
-		"&bStorage Status:&r &aConnected & Healthy&r",
+		fmt.Sprintf("&bVersion:&r &ev%s&r &8| &bPlatform:&r &fGate&r", strings.TrimPrefix(mgr.PluginVersion(), "v")),
+		fmt.Sprintf("&bStorage:&r &f%s&r &8(&aConnected & Healthy&8)&r", mgr.StorageTarget()),
 		fmt.Sprintf("&bDefault Group:&r &e%s&r", mgr.DefaultGroup()),
 		fmt.Sprintf("&bPrimary Group Calc:&r &e%s&r", mgr.Engine().GetPrimaryGroupCalculation()),
 		fmt.Sprintf("&bPrefix/Suffix Stacking:&r &7prefix=%v, suffix=%v&r", stackCfg.PrefixEnabled, stackCfg.SuffixEnabled),
@@ -376,6 +378,7 @@ func HandleInfo(mgr *manager.Manager, src command.Source) error {
 		fmt.Sprintf("&bLoaded Groups:&r &e%d&r", gCount),
 		fmt.Sprintf("&bLoaded Tracks:&r &e%d&r", tCount),
 		fmt.Sprintf("&bAudit Log Entries:&r &e%d&r", lCount),
+		fmt.Sprintf("&bObserved Perms:&r &e%d&r &8| &bBackend Catalogs:&r &e%d&7 server(s), &e%d&7 node(s)&r", observedCount, catServers, catPerms),
 		fmt.Sprintf("&bVerbose Logging:&r %s&r", FormatBool(mgr.Engine().IsVerboseActive())),
 		Separator(),
 	}

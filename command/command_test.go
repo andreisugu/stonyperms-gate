@@ -14,6 +14,7 @@ import (
 	"go.minekube.com/gate/pkg/util/permission"
 
 	"github.com/andreisugu/stonyperms-gate/manager"
+	"github.com/andreisugu/stonyperms-gate/model"
 	"github.com/andreisugu/stonyperms-gate/storage"
 )
 
@@ -463,5 +464,38 @@ func TestPermissionSuggestionsExcludeHardcodedAndIncludeObservedAndCatalog(t *te
 		if got[forbidden] {
 			t.Fatalf("permission suggestions must not hardcode %q", forbidden)
 		}
+	}
+
+	// Stored group/user nodes must also appear in /spg autocomplete (matching StonyPermsWeb).
+	def := mgr.GetGroup("default")
+	def.AddNode(model.NewNode("minecraft:command.gamemode", true))
+	def.AddNode(model.NewNode("minecraft.", true))
+	if err := mgr.SaveGroup(def); err != nil {
+		t.Fatalf("save default group: %v", err)
+	}
+	resStored := buildSuggestions(nil, mgr)(nil, builder)
+	gotStored := make(map[string]bool, len(resStored.Suggestions))
+	for _, s := range resStored.Suggestions {
+		gotStored[s.Text] = true
+	}
+	for _, want := range []string{"minecraft:command.gamemode", "minecraft."} {
+		if !gotStored[want] {
+			t.Fatalf("expected stored permission %q in /spg suggestions, got %v", want, resStored.Suggestions)
+		}
+	}
+
+	mgr.SetWebConfig(manager.WebConfig{BaseURL: "http://127.0.0.1:8737", PluginVersion: "0.5.9", LiveSave: true})
+	src := &dummySource{}
+	if err := HandleInfo(mgr, src); err != nil {
+		t.Fatalf("HandleInfo: %v", err)
+	}
+	infoText := strings.Join(src.messages, "\n")
+	for _, want := range []string{"v0.5.9", "Gate", "json", "Observed Perms:", "Backend Catalogs:"} {
+		if !strings.Contains(infoText, want) {
+			t.Fatalf("HandleInfo missing %q in:\n%s", want, infoText)
+		}
+	}
+	if strings.Contains(infoText, "JSON Flat-File") {
+		t.Fatalf("HandleInfo should report real storage target instead of hardcoded JSON Flat-File:\n%s", infoText)
 	}
 }

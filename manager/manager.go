@@ -1717,6 +1717,61 @@ func (m *Manager) Stats() (usersCount, groupsCount, tracksCount, logsCount int) 
 	return len(m.users), len(m.groups), len(m.tracks), len(m.logs)
 }
 
+// StorageTarget returns a redacted descriptor for the active storage backend.
+func (m *Manager) StorageTarget() string {
+	m.mu.RLock()
+	store := m.storage
+	m.mu.RUnlock()
+	if store == nil {
+		return "none"
+	}
+	if desc, ok := store.(interface{ DescribeTarget() string }); ok {
+		if target := strings.TrimSpace(desc.DescribeTarget()); target != "" {
+			return target
+		}
+	}
+	if _, ok := store.(*storage.JSONStorage); ok {
+		return "json"
+	}
+	return "custom"
+}
+
+// PluginVersion returns the compiled StonyPerms Gate version (or "(devel)" for untagged builds).
+func (m *Manager) PluginVersion() string {
+	ver := strings.TrimSpace(m.GetWebConfig().PluginVersion)
+	if ver == "" {
+		return "(devel)"
+	}
+	return ver
+}
+
+// StoredPermissionKeys returns sorted unique permission node keys present on stored groups and users.
+func (m *Manager) StoredPermissionKeys() []string {
+	m.mu.RLock()
+	seen := make(map[string]struct{})
+	for _, g := range m.groups {
+		for _, n := range g.Nodes {
+			if k := strings.TrimSpace(n.Key); k != "" {
+				seen[k] = struct{}{}
+			}
+		}
+	}
+	for _, u := range m.users {
+		for _, n := range u.Nodes {
+			if k := strings.TrimSpace(n.Key); k != "" {
+				seen[k] = struct{}{}
+			}
+		}
+	}
+	m.mu.RUnlock()
+	out := make([]string, 0, len(seen))
+	for k := range seen {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
 // -----------------------------------------------------------------------------
 // Background Ticker
 // -----------------------------------------------------------------------------

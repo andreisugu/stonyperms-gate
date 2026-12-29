@@ -164,3 +164,22 @@ func (m *Manager) BackendCatalogs() map[string]BackendCatalog {
 	}
 	return out
 }
+
+// BackendCatalogStats returns the number of fresh backend catalogs and unique permission nodes.
+func (m *Manager) BackendCatalogStats() (servers int, perms int) {
+	st := m.getWebState()
+	cutoff := time.Now().UTC().Add(-maxBackendCatalogAge).Unix()
+	permSet := make(map[string]struct{})
+	st.mu.Lock()
+	for _, cat := range st.backendCatalogs {
+		if cat.UpdatedAt < cutoff {
+			continue
+		}
+		servers++
+		for _, p := range cat.Permissions {
+			permSet[p] = struct{}{}
+		}
+	}
+	st.mu.Unlock()
+	return servers, len(permSet)
+}

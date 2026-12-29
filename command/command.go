@@ -402,6 +402,12 @@ func buildSuggestions(p *proxy.Proxy, mgr *manager.Manager) SuggestionFunc {
 		for _, p := range commonPermNodes {
 			seenPerm[p] = struct{}{}
 		}
+		for _, p := range mgr.StoredPermissionKeys() {
+			if _, ok := seenPerm[p]; !ok {
+				seenPerm[p] = struct{}{}
+				commonPermNodes = append(commonPermNodes, p)
+			}
+		}
 		for _, p := range mgr.ObservedPermissions() {
 			if _, ok := seenPerm[p]; !ok {
 				seenPerm[p] = struct{}{}
