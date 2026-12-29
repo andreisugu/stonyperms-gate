@@ -495,7 +495,7 @@ func handleSubjectPermission(mgr *manager.Manager, src command.Source, subj perm
 			return src.SendMessage(Msg(Prefix+"&cFailed to save: %v&r", err))
 		}
 		mgr.LogAction(getActorName(src), subj.Kind(), subj.Name(), fmt.Sprintf("Set permission '%s' to %v%s", nodeKey, value, optContextSuffix(contexts)))
-		return src.SendMessage(Msg(Prefix+"&aSet &e%s&a to %s &afor %s &e%s&a%s&r", nodeKey, FormatBool(value), subj.Kind(), subj.Name(), optContextSuffix(contexts)))
+		return src.SendMessage(Msg(Prefix+"&aSet &e%s&a to %s &afor %s &e%s&a%s &7(rev %d)&r", nodeKey, FormatBool(value), subj.Kind(), subj.Name(), optContextSuffix(contexts), mgr.Revision()))
 
 	case "unset":
 		if len(rest) < 1 {
@@ -513,7 +513,7 @@ func handleSubjectPermission(mgr *manager.Manager, src command.Source, subj perm
 			return src.SendMessage(Msg(Prefix+"&cFailed to save: %v&r", err))
 		}
 		mgr.LogAction(getActorName(src), subj.Kind(), subj.Name(), fmt.Sprintf("Unset permission '%s'", nodeKey))
-		return src.SendMessage(Msg(Prefix+"&aUnset permission &e%s&a for %s &e%s&a.&r", nodeKey, subj.Kind(), subj.Name()))
+		return src.SendMessage(Msg(Prefix+"&aUnset permission &e%s&a for %s &e%s&a &7(rev %d)&r", nodeKey, subj.Kind(), subj.Name(), mgr.Revision()))
 
 	case "settemp":
 		if len(rest) < 2 {
@@ -558,7 +558,7 @@ func handleSubjectPermission(mgr *manager.Manager, src command.Source, subj perm
 			durLabel = FormatDuration(time.Until(time.Unix(savedNode.Expiry, 0)))
 		}
 		mgr.LogAction(getActorName(src), subj.Kind(), subj.Name(), fmt.Sprintf("Set temp permission '%s' to %v (%s, modifier=%s)", nodeKey, value, durLabel, mod))
-		return src.SendMessage(Msg(Prefix+"&aSet temporary permission &e%s&a to %s &afor %s &e%s&a (duration: &e%s&a, modifier: &b%s&a)%s&r", nodeKey, FormatBool(value), subj.Kind(), subj.Name(), durLabel, mod, optContextSuffix(contexts)))
+		return src.SendMessage(Msg(Prefix+"&aSet temporary permission &e%s&a to %s &afor %s &e%s&a (duration: &e%s&a, modifier: &b%s&a)%s &7(rev %d)&r", nodeKey, FormatBool(value), subj.Kind(), subj.Name(), durLabel, mod, optContextSuffix(contexts), mgr.Revision()))
 
 	case "unsettemp":
 		if len(rest) < 1 {

@@ -269,7 +269,7 @@ func HandleBulkUpdate(mgr *manager.Manager, src command.Source, args []string) e
 	// get the clean plain "Run /spg bulkupdate confirm <code> ..." line.
 	confirmCmd := "/spg bulkupdate confirm " + code
 	_ = src.SendMessage(ButtonRowForAudience(isPlayerSource(src),
-		fmt.Sprintf("&7Run &f%s &7within 60s to apply, or click:", confirmCmd),
+		fmt.Sprintf("&7Run &f%s &7within 60s to apply, or click: ", confirmCmd),
 		[]ChatButton{{
 			Label:      "Confirm Bulk Update",
 			Command:    confirmCmd,

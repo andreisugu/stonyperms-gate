@@ -171,18 +171,18 @@ func compactURLPreview(targetURL string) string {
 // full clickable URL + [Copy] for short session URLs) or a console sender (full raw URL).
 func ClickableURLForAudience(isPlayer bool, buttonLabel, targetURL, hoverHint string) c.Component {
 	if !isPlayer {
-		return ClickableURL("&a&n"+targetURL+"&r", targetURL, hoverHint)
+		return ClickableURL("&b&n"+targetURL+"&r", targetURL, hoverHint)
 	}
 
 	compact := isCompactURL(targetURL)
-	display := "&a&n" + targetURL + "&r"
+	display := "&b&n" + targetURL + "&r"
 	copyLabel := "&7[Copy]&r"
 	if compact {
 		label := strings.TrimSpace(buttonLabel)
 		if label == "" {
 			label = "Open Link"
 		}
-		display = "&a&n[" + label + "]&r"
+		display = "&b&n[" + label + "]&r"
 		copyLabel = "&e[Copy URL]&r"
 	}
 

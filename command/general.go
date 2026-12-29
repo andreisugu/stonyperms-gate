@@ -667,7 +667,7 @@ func HandleCreateGroup(mgr *manager.Manager, src command.Source, args []string) 
 	}
 
 	mgr.LogAction(getActorName(src), "group", name, fmt.Sprintf("Created group '%s' (weight: %d)", name, weight))
-	return src.SendMessage(Msg(Prefix+"&aSuccessfully created group &e%s&a (weight: &e%d&a)!&r", g.Name, g.Weight))
+	return src.SendMessage(Msg(Prefix+"&aCreated group &e%s&a (weight: &e%d&a) &7(rev %d)&r", g.Name, g.Weight, mgr.Revision()))
 }
 
 // HandleDeleteGroup deletes an existing group.
@@ -677,11 +677,12 @@ func HandleDeleteGroup(mgr *manager.Manager, src command.Source, args []string) 
 	}
 
 	name := strings.ToLower(strings.TrimSpace(args[0]))
-	if _, err := mgr.DeleteGroupWithActor(name, getActorName(src)); err != nil {
+	rev, err := mgr.DeleteGroupWithActor(name, getActorName(src))
+	if err != nil {
 		return src.SendMessage(Msg(Prefix+"&cFailed to delete group: %v&r", err))
 	}
 
-	return src.SendMessage(Msg(Prefix+"&aSuccessfully deleted group &e%s&a!&r", name))
+	return src.SendMessage(Msg(Prefix+"&aDeleted group &e%s&a &7(rev %d)&r", name, rev))
 }
 
 // HandleListGroups lists all groups sorted by weight. In-game players receive
