@@ -159,6 +159,14 @@ func ConvertLuckPermsExport(data []byte) (*ExportBundle, error) {
 	return bundle, nil
 }
 
+func normalizeLuckPermsRegexKey(key string) string {
+	trimmed := strings.TrimSpace(key)
+	if strings.HasPrefix(strings.ToLower(trimmed), "r=") {
+		return "r=" + strings.TrimSpace(trimmed[2:])
+	}
+	return "r=" + trimmed
+}
+
 func applyLuckPermsNodeToGroup(g *model.Group, n luckPermsNode, hasWeight *bool) {
 	key := n.Key
 	if strings.TrimSpace(key) == "" {
@@ -267,10 +275,7 @@ func applyLuckPermsNodeToGroup(g *model.Group, n luckPermsNode, hasWeight *bool)
 			}
 		}
 	case "regex_permission":
-		rk := key
-		if !strings.HasPrefix(strings.ToLower(rk), "r=") {
-			rk = "r=" + rk
-		}
+		rk := normalizeLuckPermsRegexKey(key)
 		for _, ctx := range ctxSets {
 			g.Nodes = append(g.Nodes, model.Node{
 				Key:      rk,
@@ -381,10 +386,7 @@ func applyLuckPermsNodeToUser(u *model.User, n luckPermsNode) {
 			}
 		}
 	case "regex_permission":
-		rk := key
-		if !strings.HasPrefix(strings.ToLower(rk), "r=") {
-			rk = "r=" + rk
-		}
+		rk := normalizeLuckPermsRegexKey(key)
 		for _, ctx := range ctxSets {
 			u.Nodes = append(u.Nodes, model.Node{
 				Key:      rk,
