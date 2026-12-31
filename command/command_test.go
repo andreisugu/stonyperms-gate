@@ -381,6 +381,58 @@ func TestGranularPermissionEnforcement(t *testing.T) {
 	}
 }
 
+func TestRefreshReloadsAndReports(t *testing.T) {
+	mgr, cleanup := setupTestManager(t)
+	defer cleanup()
+
+	src := &dummySource{}
+	if err := Dispatch(mgr, src, []string{"creategroup", "vip", "50", "&aVIP"}); err != nil {
+		t.Fatalf("failed creategroup: %v", err)
+	}
+	if err := Dispatch(mgr, src, []string{"user", "Andrei", "parent", "add", "vip"}); err != nil {
+		t.Fatalf("failed user parent add: %v", err)
+	}
+
+	// /spg refresh <user> reports the refreshed user after reloading storage.
+	src.messages = nil
+	if err := Dispatch(mgr, src, []string{"refresh", "Andrei"}); err != nil {
+		t.Fatalf("failed refresh user: %v", err)
+	}
+	if len(src.messages) == 0 || !strings.Contains(src.messages[len(src.messages)-1], "Refreshed") || !strings.Contains(src.messages[len(src.messages)-1], "Andrei") {
+		t.Fatalf("expected refresh report for Andrei, got: %v", src.messages)
+	}
+
+	// /spg refresh without a user reports storage-wide counts.
+	src.messages = nil
+	if err := Dispatch(mgr, src, []string{"refresh"}); err != nil {
+		t.Fatalf("failed refresh all: %v", err)
+	}
+	if len(src.messages) == 0 || !strings.Contains(src.messages[len(src.messages)-1], "Refreshed permissions storage") {
+		t.Fatalf("expected storage refresh report, got: %v", src.messages)
+	}
+
+	// Unknown users are reported, not silently refreshed.
+	src.messages = nil
+	if err := Dispatch(mgr, src, []string{"refresh", "NoSuchUser"}); err != nil {
+		t.Fatalf("failed refresh unknown user: %v", err)
+	}
+	if len(src.messages) == 0 || !strings.Contains(src.messages[len(src.messages)-1], "not found") {
+		t.Fatalf("expected not-found report, got: %v", src.messages)
+	}
+
+	// Refresh follows the info read tier: info-only may refresh, no-perm may not.
+	infoOnly := &limitedSource{perms: map[string]bool{"stonyperms.info": true}}
+	_ = Dispatch(mgr, infoOnly, []string{"refresh"})
+	if len(infoOnly.messages) == 0 || strings.Contains(infoOnly.messages[0], "do not have permission") {
+		t.Fatalf("expected info-only user to refresh, got: %v", infoOnly.messages)
+	}
+	noPerm := &limitedSource{perms: map[string]bool{}}
+	_ = Dispatch(mgr, noPerm, []string{"refresh"})
+	if len(noPerm.messages) == 0 || !strings.Contains(noPerm.messages[0], "do not have permission") {
+		t.Fatalf("expected permission denial for refresh, got: %v", noPerm.messages)
+	}
+}
+
 func TestGroupDispatchMutatesACopy(t *testing.T) {
 	mgr, cleanup := setupTestManager(t)
 	defer cleanup()
