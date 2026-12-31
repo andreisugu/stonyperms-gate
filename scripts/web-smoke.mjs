@@ -355,7 +355,7 @@ async function main() {
       const rows = document.querySelectorAll('.tree-row').length;
       const trueRows = document.querySelectorAll('.tree-val-true').length;
       const falseRows = document.querySelectorAll('.tree-val-false').length;
-      const hasPlayer = (document.querySelector('.tree-target-pill')?.innerText || '').includes('Alex');
+      const hasPlayer = (document.querySelector('.tree-target-pill')?.innerText || '').includes('DemoVIP');
       document.querySelector('[data-tree-res-filter="true"]')?.click();
       await new Promise(r => setTimeout(r, 120));
       const filteredFalseRows = document.querySelectorAll('.tree-val-false').length;
