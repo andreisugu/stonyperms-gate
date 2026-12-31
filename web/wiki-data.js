@@ -881,7 +881,9 @@ allowed_permissions = ["http.outbound", "fs.read.data", "fs.write.data"]</code><
         <tbody>
           <tr><td><code>/sp info</code></td><td><code>stonyperms.info</code></td><td>Show loaded user, group, track counts, storage target, and revision</td></tr>
           <tr><td><code>/stonyperms status</code></td><td><code>stonyperms.admin</code></td><td>Backend/adapter diagnostics: mode, loader, API URL, SSE state, cached players, last error</td></tr>
-          <tr><td><code>/sp sync</code> / <code>/sp reload</code></td><td><code>stonyperms.sync</code></td><td>Reload data from storage without restarting</td></tr>
+          <tr><td><code>/sp reload</code></td><td><code>stonyperms.sync</code></td><td>Reload permissions data from storage without reloading configuration</td></tr>
+          <tr><td><code>/sp reloadconfig</code></td><td><code>stonyperms.sync</code></td><td>Re-read configuration, apply safe changes, then reload permissions data</td></tr>
+          <tr><td><code>/sp sync</code></td><td><code>stonyperms.sync</code></td><td>Reload authoritative permissions data from storage</td></tr>
           <tr><td><code>/sp networksync</code></td><td><code>stonyperms.sync</code></td><td>Reload storage and broadcast a live SSE refresh across all connected backends</td></tr>
           <tr><td><code>/stonyperms refresh [player]</code></td><td><code>stonyperms.admin</code></td><td>Force-refresh cached snapshot(s) from the hub on a backend server</td></tr>
           <tr><td><code>/sp check &lt;user&gt; &lt;perm&gt; [ctx...]</code></td><td><code>stonyperms.check</code></td><td>Trace exact evaluation result (<code>true</code> / <code>false</code> / <code>undefined</code>) and winning source</td></tr>
