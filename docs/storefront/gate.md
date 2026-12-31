@@ -1,10 +1,10 @@
 ![StonyPerms Gate](https://raw.githubusercontent.com/andreisugu/stonyperms-gate/main/docs/assets/storefront-banner-gate.png)
 
-[![Minekube Gate](https://img.shields.io/badge/Minekube_Gate-v0.87.3-2dd4bf?style=flat-square)](https://github.com/minekube/gate)
+[![Minekube Gate](https://img.shields.io/badge/Minekube_Gate-v0.88.5-2dd4bf?style=flat-square)](https://github.com/minekube/gate)
 [![Go](https://img.shields.io/badge/Go-1.26-00ADD8?style=flat-square&logo=go&logoColor=white)](https://pkg.go.dev/github.com/andreisugu/stonyperms-gate)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue?style=flat-square)](https://github.com/andreisugu/stonyperms-gate/blob/main/LICENSE)
 
-**StonyPerms Gate** is a context-aware permissions engine, multi-backend storage manager, embedded **StonyPermsWeb** UI host, and scoped HTTP + live SSE permissions hub for **Minekube Gate** (`v0.87.3`, Go `1.26.9`).
+**StonyPerms Gate** is a context-aware permissions engine, multi-backend storage manager, embedded **StonyPermsWeb** UI host, and scoped HTTP + live SSE permissions hub for **Minekube Gate** (`v0.88.5`, Go `1.26.9`).
 
 Keep your proxy as the single source of truth across your entire Minecraft network — Paper / Folia, Fabric / Quilt, Velocity, and PumpkinMC backends sync live over HTTP + Server-Sent Events with identical evaluation semantics verified against a shared cross-language conformance spec.
 
@@ -130,7 +130,7 @@ Aliases on Gate: `/spg`, `/stonypermsgate` (`/sp` and `/stonyperms` are intentio
 
 | Variant | Platform | Source & Docs |
 | :--- | :--- | :--- |
-| **StonyPerms Gate** *(this listing)* | Minekube Gate (`v0.87.3`) | [GitHub](https://github.com/andreisugu/stonyperms-gate) · [Go Docs](https://pkg.go.dev/github.com/andreisugu/stonyperms-gate) |
+| **StonyPerms Gate** *(this listing)* | Minekube Gate (`v0.88.5`) | [GitHub](https://github.com/andreisugu/stonyperms-gate) · [Go Docs](https://pkg.go.dev/github.com/andreisugu/stonyperms-gate) |
 | **StonyPerms Velocity** | Velocity Proxy Hub & Bridge | [GitHub](https://github.com/andreisugu/stonyperms-java) |
 | **StonyPerms Paper** | Paper / Folia Server (Vault + PlaceholderAPI) | [GitHub](https://github.com/andreisugu/stonyperms-java) |
 | **StonyPerms Fabric** | Fabric / Quilt Server (`fabric-permissions-api`) | [GitHub](https://github.com/andreisugu/stonyperms-java) |
