@@ -440,7 +440,7 @@ func buildSuggestions(p *proxy.Proxy, mgr *manager.Manager) SuggestionFunc {
 		switch argCount {
 		case 1:
 			candidates = []string{
-				"help", "info", "health", "refresh", "sync", "networksync", "check", "search", "bulkupdate", "export", "import", "verbose", "editor", "applyedits", "tree",
+				"help", "info", "health", "refresh", "reload", "reloadconfig", "sync", "networksync", "check", "search", "bulkupdate", "export", "import", "verbose", "editor", "applyedits", "tree",
 				"creategroup", "deletegroup", "listgroups", "createtrack", "deletetrack", "listtracks",
 				"user", "group", "track", "log",
 			}
