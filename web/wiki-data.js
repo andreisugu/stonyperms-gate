@@ -852,7 +852,7 @@ allowed_permissions = ["http.outbound", "fs.read.data", "fs.write.data"]</code><
     heading: "General & Utility Commands",
     lead: "Diagnostics, reload/sync, search, bulk updates, exports, and StonyPermsWeb session launchers.",
     badges: ["Game Servers: /sp, /stonyperms", "Gate: /spg", "Velocity: /spv", "Brigadier Tab-Complete"],
-    keywords: "commands sp spg spv stonypermsgate stonypermsvelocity stonyperms info status sync networksync check search bulkupdate export import editor verbose tree",
+    keywords: "commands sp spg spv stonypermsgate stonypermsvelocity stonyperms info status reload reloadconfig refresh sync networksync check search bulkupdate export import editor verbose tree",
     html: `
       <div class="wiki-callout note">
         <div class="wiki-callout-title">Command Aliases (Exact LuckPerms-Style Platform Separation)</div>
