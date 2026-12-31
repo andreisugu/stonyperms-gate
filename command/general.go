@@ -104,6 +104,7 @@ func HandleHelp(mgr *manager.Manager, src command.Source, args []string) error {
 			MsgPlain(Header("StonyPerms Help: General (Page 1/4)")),
 			ClickableRunCmdForAudience(isPlayer, "&b/spg info&r", "/spg info", "Display system diagnostic statistics & storage health"),
 			ClickableRunCmdForAudience(isPlayer, "&b/spg health&r", "/spg health", "Check hub health, schema version, and revision"),
+			ClickableCmdForAudience(isPlayer, "&b/spg refresh [user]&r", "/spg refresh ", "Reload permissions storage and report the refreshed state"),
 			ClickableRunCmdForAudience(isPlayer, "&b/spg sync&r", "/spg sync", "Hot-reload all permissions data from disk"),
 			ClickableRunCmdForAudience(isPlayer, "&b/spg networksync&r", "/spg networksync", "Sync permissions across Gate and connected backends"),
 			ClickableCmdForAudience(isPlayer, "&b/spg reloadconfig&r", "/spg reloadconfig", "Reload config/stonyperms.toml and refresh permissions data"),
@@ -410,6 +411,26 @@ func HandleSync(mgr *manager.Manager, src command.Source) error {
 	uCount, gCount, tCount, _ := mgr.Stats()
 	mgr.LogAction(getActorName(src), "general", "system", "Reloaded storage data")
 	return src.SendMessage(Msg(Prefix+"&aSuccessfully reloaded! &7(&e%d&7 users, &e%d&7 groups, &e%d&7 tracks)&r", uCount, gCount, tCount))
+}
+
+// HandleRefresh reloads permissions from storage and reports the refreshed
+// state, optionally for one user. This is the hub-side counterpart of the
+// backends' /sp refresh [player] snapshot pull: the hub is the source of
+// truth, so refreshing means re-reading storage and reporting fresh counts.
+func HandleRefresh(mgr *manager.Manager, src command.Source, args []string) error {
+	if err := mgr.Reload(); err != nil {
+		return src.SendMessage(Msg(Prefix+"&cRefresh failed: %v&r", err))
+	}
+	if len(args) > 0 {
+		userName := args[0]
+		user := mgr.GetUserByName(userName)
+		if user == nil {
+			return src.SendMessage(Msg(Prefix+"&cUser '&e%s&c' not found in cache or storage.&r", userName))
+		}
+		return src.SendMessage(Msg(Prefix+"&aRefreshed &e%s&a (primary group &f%s&a, revision &b%d&7)&r", user.Username, user.PrimaryGroup, mgr.Revision()))
+	}
+	uCount, gCount, tCount, _ := mgr.Stats()
+	return src.SendMessage(Msg(Prefix+"&aRefreshed permissions storage &7(&e%d&7 users, &e%d&7 groups, &e%d&7 tracks, rev &b%d&7)&r", uCount, gCount, tCount, mgr.Revision()))
 }
 
 var (

@@ -128,6 +128,11 @@ func Dispatch(mgr *manager.Manager, src command.Source, args []string) error {
 			return nil
 		}
 		return HandleCheck(mgr, src, rest)
+	case "refresh":
+		if !checkPerm(src, "stonyperms.info", "stonyperms.write") {
+			return nil
+		}
+		return HandleRefresh(mgr, src, rest)
 	case "verbose", "v":
 		if !checkPerm(src, "stonyperms.verbose", "stonyperms.write") {
 			return nil
@@ -435,7 +440,7 @@ func buildSuggestions(p *proxy.Proxy, mgr *manager.Manager) SuggestionFunc {
 		switch argCount {
 		case 1:
 			candidates = []string{
-				"help", "info", "health", "sync", "networksync", "check", "search", "bulkupdate", "export", "import", "verbose", "editor", "applyedits", "tree",
+				"help", "info", "health", "refresh", "sync", "networksync", "check", "search", "bulkupdate", "export", "import", "verbose", "editor", "applyedits", "tree",
 				"creategroup", "deletegroup", "listgroups", "createtrack", "deletetrack", "listtracks",
 				"user", "group", "track", "log",
 			}
@@ -445,7 +450,7 @@ func buildSuggestions(p *proxy.Proxy, mgr *manager.Manager) SuggestionFunc {
 			switch root {
 			case "help", "?":
 				candidates = []string{"1", "2", "3", "4", "general", "user", "group", "track", "meta", "bulkupdate", "editor", "log", "contexts"}
-			case "user", "u", "check":
+			case "user", "u", "check", "refresh":
 				candidates = collectKnownUsers("")
 			case "group", "g":
 				candidates = append(candidates, "list")
