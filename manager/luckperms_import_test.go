@@ -58,6 +58,27 @@ const sampleLuckPermsExportJSON = `{
   }
 }`
 
+func TestConvertLuckPermsUppercaseRegexPrefixPreservesPatternCase(t *testing.T) {
+	raw := []byte(`{"groups":{"vip":{"nodes":[{"type":"regex_permission","key":"R=kit\\D","value":true}]}}}`)
+	bundle, err := ConvertLuckPermsExport(raw)
+	if err != nil {
+		t.Fatalf("ConvertLuckPermsExport: %v", err)
+	}
+	if len(bundle.Groups) != 1 || len(bundle.Groups[0].Nodes) != 1 {
+		t.Fatalf("unexpected converted groups: %+v", bundle.Groups)
+	}
+	node := bundle.Groups[0].Nodes[0]
+	if node.Key != `r=kit\D` {
+		t.Fatalf("converted regex key = %q, want %q", node.Key, `r=kit\D`)
+	}
+	if matched, _, _ := model.EvaluateNodeMatch(node.Key, "kitA"); !matched {
+		t.Fatalf("uppercase-prefix regex %q did not match kitA", node.Key)
+	}
+	if matched, _, _ := model.EvaluateNodeMatch(node.Key, "kit1"); matched {
+		t.Fatalf("regex %q lost its uppercase \\D pattern case and matched kit1", node.Key)
+	}
+}
+
 func TestConvertAndImportLuckPermsExportGzip(t *testing.T) {
 	dir := t.TempDir()
 	store, err := storage.NewJSONStorage(dir)

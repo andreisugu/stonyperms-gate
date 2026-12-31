@@ -20,7 +20,7 @@ Export from LuckPerms (`/lp export lp-migration`), copy `lp-migration.json.gz` i
 /spg import luckperms lp-migration.json.gz --replace
 ```
 
-Groups, weights, prefixes/suffixes, inheritance, regex `r=` rules, contexts, temporary expiries, tracks, and users migrate natively — and `/spg` (`/stonypermsgate`) provides full LuckPerms-style CLI command parity while leaving `/sp` and `/stonyperms` free for backend game servers.
+Groups, weights, prefixes/suffixes, inheritance, regex `r=` rules, contexts, temporary expiries, tracks, and users migrate natively — and `/spg` (`/stonypermsgate`) provides broad LuckPerms-style CLI compatibility for migration and common administration while leaving `/sp` and `/stonyperms` free for backend game servers.
 
 > **Supported Versions Policy:** StonyPerms targets the modern unobfuscated Minecraft era — **Minecraft 26.4.1+ / Java 25+** on Paper/Folia, Fabric/Quilt, and NeoForge, while **Minekube Gate**, **Velocity 4.4+**, and **PumpkinMC 0.3.1+** follow their own host versions. Legacy Minecraft `1.8`–`1.21` backports are not supported today and are not a committed roadmap item; a low-priority Paper/Folia compatibility investigation is tracked internally. If you need older versions today, LuckPerms remains the right choice for that line.
 
@@ -37,7 +37,7 @@ Groups, weights, prefixes/suffixes, inheritance, regex `r=` rules, contexts, tem
   - **MariaDB / MySQL** (`go-sql-driver/mysql v1.10.2`) — InnoDB with case-preserving `utf8mb4_bin` meta keys.
   - **PostgreSQL** (`jackc/pgx/v5 v5.13.0`) — transactional upserts and standard TLS modes.
 - **Embedded StonyPermsWeb Suite:** Built-in Web Permissions Editor (`/spg editor`), Verbose Viewer (`/spg verbose record` + `paste`), and Permission Tree (`/spg tree`) with one-click **Live Save**, **SP1E zero-knowledge E2E-encrypted ephemeral pastes**, or portable `sp1_`/`sp2_` `/spg applyedits` codes. Try the [interactive live demo](https://stonyperms.192015145.xyz/).
-- **Scoped HTTP API & Live SSE (`GET /v1/events`):** Dual-tier read/write bearer auth with zero-downtime token rotation, per-IP rate limiting, `ETag` snapshot caching, idempotent audited writes (`Idempotency-Key`), and sub-second backend cache invalidation.
+- **Scoped HTTP API & Live SSE (`GET /v1/events`):** Dual-tier read/write bearer auth with zero-downtime token rotation, per-IP rate limiting, `ETag` snapshot caching, idempotent audited writes (`Idempotency-Key`), and SSE-driven invalidation for connected backends.
 
 ---
 
@@ -106,6 +106,7 @@ Aliases on Gate: `/spg`, `/stonypermsgate` (`/sp` and `/stonyperms` are intentio
 | Command | Action |
 | :--- | :--- |
 | `/spg editor` | Open the Web Permissions Editor (Live Save or portable apply code) |
+| `/spg refresh [user]` | Reload storage and report refreshed counts or one user's refreshed state |
 | `/spg user <player> parent add <group>` | Add a player to a group |
 | `/spg user <player> parent addtemp <group> 7d` | Grant a temporary rank |
 | `/spg group <group> permission set <node> true server=lobby` | Set a server-scoped permission |
@@ -120,7 +121,8 @@ Aliases on Gate: `/spg`, `/stonypermsgate` (`/sp` and `/stonyperms` are intentio
 - **Open source & zero telemetry:** Licensed under Apache-2.0 with zero analytics, zero background update checks, zero obfuscation, and zero dynamic binary downloads.
 - **Explicit, admin-controlled network access only:**
   - The optional HTTP + SSE hub (`[http_api]`) is **disabled by default** and binds to `127.0.0.1:8737` unless configured otherwise.
-  - When `[http_api]` is disabled and an admin explicitly runs `/spg editor`, `/spg tree`, or `/spg verbose paste`, StonyPerms encrypts the session **locally** with AES-256-GCM (the 256-bit key stays strictly in the URL `#fragment`, never sent to any server; 1-hour expiry; deleted on apply) and uploads only ciphertext to the open-source relay `https://stonyperms-paste.192015145.xyz`. Set `web_paste_url = ""` to opt out completely (offline `#data=sp1_` URLs) or point it at your own self-hosted relay.
+  - When `[http_api]` is disabled and an admin explicitly runs `/spg editor`, `/spg tree`, or `/spg verbose paste`, StonyPerms encrypts the session **locally** with AES-256-GCM (the 256-bit key stays strictly in the URL `#fragment`, never sent to any server; 1-hour expiry; deleted on apply) and uploads only ciphertext to the open-source relay `https://stonyperms-paste.192015145.xyz`. Set `web_paste_url = ""` to opt out completely (relay-free `#data=sp1_` URLs) or point it at your own self-hosted relay.
+  - **Uploaded payloads:** Depending on the command, sessions include group/track/user records (usernames, UUIDs, parents, permission/meta/affix/expiry/context data), known or observed permission nodes and context values; tree sessions can include the selected player's username/UUID and per-node results; verbose paste sessions include check subjects, queried permissions, results, sources, and captured call stacks. No upload occurs until an administrator explicitly runs one of these commands. The public relay reports `ttlSeconds=3600` and in-memory storage at its [health endpoint](https://stonyperms-paste.192015145.xyz/v1/health); apply payloads are deleted on apply and expired session blobs are unavailable after TTL.
 
 ---
 
